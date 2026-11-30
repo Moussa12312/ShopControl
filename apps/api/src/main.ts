@@ -30,21 +30,41 @@ async function bootstrap(): Promise<void> {
   app.use(cookieParser());
 
   const allowedOrigins = env.CORS_ORIGINS.split(',')
-    .map((o) => o.trim())
+    .map((o) => o.trim().replace(/\/$/, ''))
     .filter(Boolean);
+
+  // Garantit la prise en charge du domaine de production Unisphere
+  if (!allowedOrigins.includes('https://myshop.unisphere-ai.com')) {
+    allowedOrigins.push('https://myshop.unisphere-ai.com');
+  }
+  if (!allowedOrigins.includes('http://myshop.unisphere-ai.com')) {
+    allowedOrigins.push('http://myshop.unisphere-ai.com');
+  }
 
   app.enableCors({
     origin: (
       origin: string | undefined,
       callback: (err: Error | null, allow?: boolean) => void,
     ) => {
-      // Autorise les requêtes sans origine (curl, outils mobiles, même domaine)
+      // Autorise les requêtes sans origine (curl, outils mobiles, même domaine, SSR)
       if (!origin) return callback(null, true);
-      // En production, vérifie strictement les domaines autorisés
-      if (allowedOrigins.includes(origin) || (env.NODE_ENV !== 'production' && origin.startsWith('http://localhost:'))) {
+
+      const cleanOrigin = origin.trim().replace(/\/$/, '');
+
+      // Vérifie si l'origine correspond à allowedOrigins ou au domaine unisphere-ai.com
+      const isAllowed =
+        allowedOrigins.includes(cleanOrigin) ||
+        cleanOrigin.endsWith('.unisphere-ai.com') ||
+        cleanOrigin === 'https://unisphere-ai.com' ||
+        cleanOrigin.includes('127.0.0.1') ||
+        cleanOrigin.includes('localhost');
+
+      if (isAllowed) {
         return callback(null, true);
       }
-      return callback(new Error('Origine non autorisée par la politique CORS ShopControl.'), false);
+
+      Logger.warn(`[CORS] Origine rejetée : ${origin}`, 'Bootstrap');
+      return callback(null, false);
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
