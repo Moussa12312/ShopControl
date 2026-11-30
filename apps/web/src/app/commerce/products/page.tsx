@@ -113,6 +113,10 @@ export interface ProductVariantItem {
   sku?: string;
   barcode?: string | null;
   salePriceXof: number;
+  promoPriceXof?: number | null;
+  discountPercent?: number | null;
+  savingsXof?: number | null;
+  promoEndsAt?: string | null;
   costPriceXof?: number | null;
   alertThreshold: number;
   initialStockQty?: number;
@@ -132,6 +136,11 @@ interface ProductRow {
   categoryName: string | null;
   unit: string;
   salePriceXof: number;
+  promoPriceXof?: number | null;
+  discountPercent?: number | null;
+  savingsXof?: number | null;
+  promoEndsAt?: string | null;
+  promoName?: string | null;
   costPriceXof: number | null;
   hasCostPrice: boolean;
   alertThreshold: number;
@@ -1267,9 +1276,27 @@ export default function ProductsPage() {
                     >
                       <div>
                         <p className="text-[10px] text-slate-500">Prix vente</p>
-                        <p className="font-extrabold text-slate-900 tabular">
-                          {formatXof(p.salePriceXof)}
-                        </p>
+                        {p.promoPriceXof && p.promoPriceXof < p.salePriceXof ? (
+                          <div>
+                            <p className="font-extrabold text-emerald-600 tabular">
+                              {formatXof(p.promoPriceXof)}
+                            </p>
+                            <div className="flex items-center justify-center gap-1">
+                              <span className="text-[10px] text-slate-400 line-through tabular">
+                                {formatXof(p.salePriceXof)}
+                              </span>
+                              {p.discountPercent ? (
+                                <span className="rounded bg-rose-600 px-1 py-0.2 text-[9px] font-extrabold text-white">
+                                  -{p.discountPercent}%
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="font-extrabold text-slate-900 tabular">
+                            {formatXof(p.salePriceXof)}
+                          </p>
+                        )}
                       </div>
                       {canReadCost ? (
                         <div>
@@ -1431,7 +1458,23 @@ export default function ProductsPage() {
                           )}
                         </td>
                         <td className="px-4 py-3 font-extrabold text-slate-900 tabular whitespace-nowrap">
-                          {formatXof(p.salePriceXof)}
+                          {p.promoPriceXof && p.promoPriceXof < p.salePriceXof ? (
+                            <div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-emerald-600 font-extrabold">{formatXof(p.promoPriceXof)}</span>
+                                {p.discountPercent ? (
+                                  <span className="rounded bg-rose-600 px-1 py-0.2 text-[9px] font-extrabold text-white">
+                                    -{p.discountPercent}%
+                                  </span>
+                                ) : null}
+                              </div>
+                              <span className="text-[11px] text-slate-400 line-through font-normal">
+                                {formatXof(p.salePriceXof)}
+                              </span>
+                            </div>
+                          ) : (
+                            formatXof(p.salePriceXof)
+                          )}
                         </td>
                         {canReadCost ? (
                           <td className="px-4 py-3 text-xs text-slate-600 tabular whitespace-nowrap">

@@ -43,4 +43,55 @@ describe('@shopcontrol/shared — calculs financiers XOF & CMP (Critère #23)', 
     assert.equal(ttc.totalXof, 11800);
     assert.equal(ttc.taxTotalXof, 1800);
   });
+
+  it('calcule correctement la meilleure promotion active, le prix remisé et les économies', () => {
+    const { calculateProductPromotion } = require('./commerce.calc');
+    const now = new Date('2026-11-30T12:00:00Z');
+    const promos = [
+      {
+        id: 'promo-1',
+        name: 'Flash 10%',
+        discountPercent: 10,
+        appliesToAll: true,
+        productIds: [],
+        startsAt: '2026-11-29T00:00:00Z',
+        endsAt: '2026-12-05T00:00:00Z',
+        isActive: true,
+      },
+      {
+        id: 'promo-2',
+        name: 'Super Promo 30%',
+        discountPercent: 30,
+        appliesToAll: false,
+        productIds: ['prod-special'],
+        startsAt: '2026-11-29T00:00:00Z',
+        endsAt: '2026-12-02T00:00:00Z',
+        isActive: true,
+      },
+      {
+        id: 'promo-expired',
+        name: 'Expirée 50%',
+        discountPercent: 50,
+        appliesToAll: true,
+        productIds: [],
+        startsAt: '2026-11-01T00:00:00Z',
+        endsAt: '2026-11-10T00:00:00Z',
+        isActive: true,
+      },
+    ];
+
+    // Produit standard -> bénéficie de la promo globale 10%
+    const resStandard = calculateProductPromotion(10000, 'prod-normal', promos, now);
+    assert.equal(resStandard.discountPercent, 10);
+    assert.equal(resStandard.promoPriceXof, 9000);
+    assert.equal(resStandard.savingsXof, 1000);
+    assert.equal(resStandard.promoName, 'Flash 10%');
+
+    // Produit spécial -> bénéficie de la meilleure promo (30% > 10%)
+    const resSpecial = calculateProductPromotion(20000, 'prod-special', promos, now);
+    assert.equal(resSpecial.discountPercent, 30);
+    assert.equal(resSpecial.promoPriceXof, 14000);
+    assert.equal(resSpecial.savingsXof, 6000);
+    assert.equal(resSpecial.promoName, 'Super Promo 30%');
+  });
 });

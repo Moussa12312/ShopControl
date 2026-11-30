@@ -29,6 +29,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Store,
+  Tag,
   Trash2,
   Truck,
   User,
@@ -72,12 +73,160 @@ function swatchHex(name: string): string {
   return COLOR_HEX_MAP[name.trim().toLowerCase()] || '#0f766e';
 }
 
+export function PromoCountdown({
+  endsAt,
+  compact = false,
+}: {
+  endsAt: string | Date;
+  compact?: boolean;
+}) {
+  const [timeLeft, setTimeLeft] = useState<{
+    days: number;
+    hours: number;
+    minutes: number;
+    seconds: number;
+    expired: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    const calc = () => {
+      const diff = new Date(endsAt).getTime() - Date.now();
+      if (diff <= 0) {
+        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, expired: true });
+        return;
+      }
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+      const minutes = Math.floor((diff / (1000 * 60)) % 60);
+      const seconds = Math.floor((diff / 1000) % 60);
+      setTimeLeft({ days, hours, minutes, seconds, expired: false });
+    };
+
+    calc();
+    const interval = setInterval(calc, 1000);
+    return () => clearInterval(interval);
+  }, [endsAt]);
+
+  if (!timeLeft || timeLeft.expired) return null;
+
+  const pad = (n: number) => String(n).padStart(2, '0');
+
+  if (compact) {
+    return (
+      <span
+        title={`Fin de la promotion : ${new Date(endsAt).toLocaleString()}`}
+        className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 border border-rose-200/60"
+      >
+        <Clock className="h-3 w-3 shrink-0 text-rose-500 animate-pulse" />
+        <span>
+          {timeLeft.days > 0 ? `${timeLeft.days}j ` : ''}
+          {pad(timeLeft.hours)}:{pad(timeLeft.minutes)}:{pad(timeLeft.seconds)}
+        </span>
+      </span>
+    );
+  }
+
+  return (
+    <div
+      title={`Fin de la promotion : ${new Date(endsAt).toLocaleString()}`}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200/80 bg-rose-50/90 px-2 py-0.5 text-[11px] font-semibold text-rose-800 shadow-xs"
+    >
+      <Clock className="h-3 w-3 shrink-0 text-rose-600 animate-pulse" />
+      <span>
+        Offre limitée :{' '}
+        <strong className="font-mono font-bold">
+          {timeLeft.days > 0 ? `${timeLeft.days}j ` : ''}
+          {pad(timeLeft.hours)}h {pad(timeLeft.minutes)}m {pad(timeLeft.seconds)}s
+        </strong>
+      </span>
+    </div>
+  );
+}
+
+export function ProductPriceDisplay({
+  originalPriceXof,
+  promoPriceXof,
+  discountPercent,
+  savingsXof,
+  promoEndsAt,
+  unit,
+  size = 'md',
+}: {
+  originalPriceXof: number;
+  promoPriceXof?: number | null;
+  discountPercent?: number | null;
+  savingsXof?: number | null;
+  promoEndsAt?: string | null;
+  unit?: string;
+  size?: 'sm' | 'md' | 'lg';
+}) {
+  const hasPromo = Boolean(promoPriceXof && promoPriceXof < originalPriceXof);
+
+  if (!hasPromo) {
+    return (
+      <span
+        className={`font-black text-forest-950 tabular ${
+          size === 'lg'
+            ? 'text-lg sm:text-xl'
+            : size === 'sm'
+              ? 'text-xs sm:text-sm'
+              : 'text-sm sm:text-base'
+        }`}
+      >
+        {formatXof(originalPriceXof)}
+        {unit ? <span className="font-normal text-slate-500 text-xs"> / {unit}</span> : null}
+      </span>
+    );
+  }
+
+  return (
+    <div className="space-y-0.5">
+      <div className="flex flex-wrap items-baseline gap-1.5">
+        <span
+          className={`font-black text-emerald-600 tabular ${
+            size === 'lg'
+              ? 'text-lg sm:text-xl'
+              : size === 'sm'
+                ? 'text-xs sm:text-sm'
+                : 'text-sm sm:text-base'
+          }`}
+        >
+          {formatXof(promoPriceXof!)}
+        </span>
+        <span className="text-xs text-slate-400 line-through tabular font-normal">
+          {formatXof(originalPriceXof)}
+        </span>
+        {unit ? <span className="font-normal text-slate-500 text-xs"> / {unit}</span> : null}
+        {discountPercent ? (
+          <span className="rounded-md bg-rose-600 text-white px-1.5 py-0.2 text-[10px] font-extrabold tracking-tight">
+            -{discountPercent}%
+          </span>
+        ) : null}
+      </div>
+      {savingsXof && savingsXof > 0 ? (
+        <p className="text-[11px] font-bold text-emerald-700">
+          Économie : {formatXof(savingsXof)}
+        </p>
+      ) : null}
+      {promoEndsAt ? (
+        <div className="pt-0.5">
+          <PromoCountdown endsAt={promoEndsAt} compact={size === 'sm'} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 interface StorefrontProductVariant {
   id: string;
   name: string;
   sku?: string;
   barcode?: string | null;
   salePriceXof?: number | null;
+  promoPriceXof?: number | null;
+  discountPercent?: number | null;
+  savingsXof?: number | null;
+  promoEndsAt?: string | null;
   stockAvailable?: number;
   isActive?: boolean;
 }
@@ -91,6 +240,11 @@ interface StorefrontProduct {
   categoryName: string | null;
   unit: string;
   salePriceXof: number;
+  promoPriceXof?: number | null;
+  discountPercent?: number | null;
+  savingsXof?: number | null;
+  promoEndsAt?: string | null;
+  promoName?: string | null;
   imageUrls: string[];
   availableSizes?: string[];
   availableColors?: string[];
@@ -422,10 +576,19 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
   };
 
   const resolveProductUnitPrice = (p: StorefrontProduct, soldInBulk: boolean): number => {
+    const unitPrice =
+      p.promoPriceXof != null && p.promoPriceXof < p.salePriceXof
+        ? p.promoPriceXof
+        : p.salePriceXof;
     if (soldInBulk && p.unitsPerBulk && p.unitsPerBulk >= 2) {
-      return p.bulkSalePriceXof ?? p.salePriceXof * p.unitsPerBulk;
+      if (p.bulkSalePriceXof != null) {
+        return p.promoPriceXof != null && p.salePriceXof > 0
+          ? Math.round(p.bulkSalePriceXof * (p.promoPriceXof / p.salePriceXof))
+          : p.bulkSalePriceXof;
+      }
+      return unitPrice * p.unitsPerBulk;
     }
-    return p.salePriceXof;
+    return unitPrice;
   };
 
   const getMaxOrderableQty = (p: StorefrontProduct, soldInBulk: boolean): number => {
@@ -450,7 +613,10 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
     const chosenColor = color || product.availableColors?.[0] || '';
     const variantSuffix = variant ? `__v_${variant.id}` : '';
     const key = `${product.id}__${chosenSize}__${chosenColor}__${soldInBulk ? 'BULK' : 'UNIT'}${variantSuffix}`;
-    const effectivePrice = variant?.salePriceXof ?? product.salePriceXof;
+    const baseEffectivePrice = variant?.salePriceXof ?? product.salePriceXof;
+    const promoEffectivePrice = variant ? (variant.promoPriceXof ?? null) : (product.promoPriceXof ?? null);
+    const discountPercent = variant ? (variant.discountPercent ?? product.discountPercent) : product.discountPercent;
+    const savingsXof = variant ? (variant.savingsXof ?? product.savingsXof) : product.savingsXof;
     setCart((prev) => {
       const existing = prev.find((i) => i.key === key);
       if (existing) {
@@ -464,7 +630,13 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
         ...prev,
         {
           key,
-          product: { ...product, salePriceXof: effectivePrice },
+          product: {
+            ...product,
+            salePriceXof: baseEffectivePrice,
+            promoPriceXof: promoEffectivePrice,
+            discountPercent,
+            savingsXof,
+          },
           selectedSize: chosenSize,
           selectedColor: chosenColor,
           soldInBulk,
@@ -532,6 +704,14 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
     (a, i) => a + resolveProductUnitPrice(i.product, i.soldInBulk) * i.qty,
     0,
   );
+  const rawSubtotalXof = cart.reduce((a, i) => {
+    const rawUnit =
+      i.soldInBulk && i.product.unitsPerBulk && i.product.unitsPerBulk >= 2
+        ? i.product.bulkSalePriceXof ?? i.product.salePriceXof * i.product.unitsPerBulk
+        : i.product.salePriceXof;
+    return a + rawUnit * i.qty;
+  }, 0);
+  const totalSavingsXof = Math.max(0, rawSubtotalXof - subtotalXof);
   const matchedZone = (deliveryCfg.deliveryZones || []).find(
     (z) => z.name.trim().toLowerCase() === deliveryDistrict.trim().toLowerCase(),
   );
@@ -940,16 +1120,27 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                       >
                         {p.name}
                       </button>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs">
-                        <span className="font-black text-forest-950 tabular">
-                          {formatXof(p.salePriceXof)}{' '}
-                          <span className="font-normal text-slate-500">/ {p.unit}</span>
-                        </span>
+                      <div className="mt-1">
+                        <ProductPriceDisplay
+                          originalPriceXof={p.salePriceXof}
+                          promoPriceXof={p.promoPriceXof}
+                          discountPercent={p.discountPercent}
+                          savingsXof={p.savingsXof}
+                          promoEndsAt={p.promoEndsAt}
+                          unit={p.unit}
+                          size="sm"
+                        />
                         {hasBulk ? (
-                          <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 tabular">
-                            {p.bulkUnitLabel || 'carton'} (×{p.unitsPerBulk}) :{' '}
-                            {formatXof(bulkPrice)}
-                          </span>
+                          <div className="mt-1">
+                            <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 tabular">
+                              {p.bulkUnitLabel || 'carton'} (×{p.unitsPerBulk}) :{' '}
+                              {formatXof(
+                                p.promoPriceXof && p.promoPriceXof < p.salePriceXof
+                                  ? Math.round(bulkPrice * (p.promoPriceXof / p.salePriceXof))
+                                  : bulkPrice,
+                              )}
+                            </span>
+                          </div>
                         ) : null}
                       </div>
                     </div>
@@ -1085,9 +1276,14 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
 
                   <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-base font-black text-forest-950 tabular">
-                        {formatXof(p.salePriceXof)}
-                      </p>
+                      <ProductPriceDisplay
+                        originalPriceXof={p.salePriceXof}
+                        promoPriceXof={p.promoPriceXof}
+                        discountPercent={p.discountPercent}
+                        savingsXof={p.savingsXof}
+                        promoEndsAt={p.promoEndsAt}
+                        size="md"
+                      />
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                           p.inStock
@@ -1174,6 +1370,12 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                     >
                       {p.inStock ? 'En stock' : 'Rupture'}
                     </span>
+                    {p.discountPercent ? (
+                      <span className="absolute right-2 top-2 z-10 inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-md">
+                        <Tag className="h-2.5 w-2.5" />
+                        -{p.discountPercent}%
+                      </span>
+                    ) : null}
                     {(p.imageUrls?.length || 0) > 1 ? (
                       <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-forest-950/80 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
                         <Camera className="h-2.5 w-2.5 text-limeglow-400" />
@@ -1215,9 +1417,14 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                     </div>
 
                     <div className="mt-2.5 space-y-2">
-                      <p className="truncate text-sm font-black text-forest-950 tabular sm:text-base">
-                        {formatXof(p.salePriceXof)}
-                      </p>
+                      <ProductPriceDisplay
+                        originalPriceXof={p.salePriceXof}
+                        promoPriceXof={p.promoPriceXof}
+                        discountPercent={p.discountPercent}
+                        savingsXof={p.savingsXof}
+                        promoEndsAt={p.promoEndsAt}
+                        size="md"
+                      />
 
                       <div className="flex items-center gap-1.5 sm:grid sm:grid-cols-2">
                         <button
@@ -1357,36 +1564,54 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                 );
               })()}
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xl font-black text-forest-950 tabular sm:text-2xl">
-                  {formatXof(resolveProductUnitPrice(detailProduct, detailSoldInBulk))}
-                  <span className="ml-1 text-xs font-semibold text-slate-500">
-                    /{' '}
-                    {detailSoldInBulk
-                      ? `${detailProduct.bulkUnitLabel || 'carton'} (×${detailProduct.unitsPerBulk})`
-                      : detailProduct.unit}
-                  </span>
-                </p>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {detailProduct.warrantyMonths ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-800">
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      Garantie {detailProduct.warrantyMonths} mois
-                    </span>
-                  ) : null}
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-bold ${
-                      detailProduct.inStock
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-rose-50 text-rose-700'
-                    }`}
-                  >
-                    {detailProduct.inStock
-                      ? 'En stock'
-                      : 'Rupture de stock'}
-                  </span>
-                </div>
-              </div>
+              {(() => {
+                const effectiveBase = detailSoldInBulk
+                  ? (detailProduct.bulkSalePriceXof ?? detailProduct.salePriceXof * (detailProduct.unitsPerBulk || 1))
+                  : (detailVariant?.salePriceXof ?? detailProduct.salePriceXof);
+                const effectivePromo = detailSoldInBulk
+                  ? (detailProduct.promoPriceXof && detailProduct.salePriceXof > 0
+                      ? Math.round(effectiveBase * (detailProduct.promoPriceXof / detailProduct.salePriceXof))
+                      : null)
+                  : (detailVariant?.promoPriceXof ?? detailProduct.promoPriceXof ?? null);
+                const discount = detailVariant?.discountPercent ?? detailProduct.discountPercent;
+                const savings = effectivePromo && effectivePromo < effectiveBase ? effectiveBase - effectivePromo : null;
+                const unitLabel = detailSoldInBulk
+                  ? `${detailProduct.bulkUnitLabel || 'carton'} (×${detailProduct.unitsPerBulk})`
+                  : detailProduct.unit;
+
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <ProductPriceDisplay
+                      originalPriceXof={effectiveBase}
+                      promoPriceXof={effectivePromo}
+                      discountPercent={discount}
+                      savingsXof={savings}
+                      promoEndsAt={detailProduct.promoEndsAt}
+                      unit={unitLabel}
+                      size="lg"
+                    />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {detailProduct.warrantyMonths ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-800">
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          Garantie {detailProduct.warrantyMonths} mois
+                        </span>
+                      ) : null}
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-bold ${
+                          detailProduct.inStock
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-rose-50 text-rose-700'
+                        }`}
+                      >
+                        {detailProduct.inStock
+                          ? 'En stock'
+                          : 'Rupture de stock'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Choix Détail (Unité) vs Gros (Carton/Sac) si configuré */}
               {detailProduct.unitsPerBulk && detailProduct.unitsPerBulk >= 2 ? (
@@ -1403,7 +1628,15 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                         : 'bg-white text-slate-700'
                     }`}
                   >
-                    Au détail ({detailProduct.unit}) · {formatXof(detailProduct.salePriceXof)}
+                    Au détail ({detailProduct.unit}) ·{' '}
+                    {detailProduct.promoPriceXof && detailProduct.promoPriceXof < detailProduct.salePriceXof ? (
+                      <span className="inline-flex items-baseline gap-1">
+                        <span className="line-through text-slate-400">{formatXof(detailProduct.salePriceXof)}</span>
+                        <span className="text-limeglow-400 font-extrabold">{formatXof(detailProduct.promoPriceXof)}</span>
+                      </span>
+                    ) : (
+                      formatXof(detailProduct.salePriceXof)
+                    )}
                   </button>
                   <button
                     type="button"
@@ -1457,7 +1690,16 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                       >
                         <span className="font-bold text-slate-900">{v.name}</span>
                         {v.salePriceXof != null ? (
-                          <span className="mt-0.5 font-extrabold text-brand-700">{formatXof(v.salePriceXof)}</span>
+                          <div className="mt-0.5 flex flex-wrap items-baseline gap-1">
+                            {v.promoPriceXof && v.promoPriceXof < v.salePriceXof ? (
+                              <>
+                                <span className="font-extrabold text-emerald-600">{formatXof(v.promoPriceXof)}</span>
+                                <span className="text-[10px] text-slate-400 line-through">{formatXof(v.salePriceXof)}</span>
+                              </>
+                            ) : (
+                              <span className="font-extrabold text-brand-700">{formatXof(v.salePriceXof)}</span>
+                            )}
+                          </div>
                         ) : null}
                         {v.stockAvailable != null ? (
                           <span className={`mt-0.5 font-semibold ${v.stockAvailable <= 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
@@ -1704,15 +1946,35 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                                     ? ` [${c.product.bulkUnitLabel || 'carton'} ×${c.product.unitsPerBulk}]`
                                     : ''}
                                 </p>
-                                <p className="text-slate-500 tabular">
-                                  {formatXof(resolveProductUnitPrice(c.product, c.soldInBulk))} ×{' '}
-                                  {c.qty} ={' '}
+                                <div className="flex flex-wrap items-baseline gap-1.5 text-slate-500 tabular">
+                                  {c.product.promoPriceXof && c.product.promoPriceXof < c.product.salePriceXof ? (
+                                    <>
+                                      <span className="font-extrabold text-emerald-600">
+                                        {formatXof(resolveProductUnitPrice(c.product, c.soldInBulk))}
+                                      </span>
+                                      <span className="text-[10px] line-through text-slate-400">
+                                        {formatXof(
+                                          c.soldInBulk && c.product.unitsPerBulk && c.product.unitsPerBulk >= 2
+                                            ? (c.product.bulkSalePriceXof ?? c.product.salePriceXof * c.product.unitsPerBulk)
+                                            : c.product.salePriceXof,
+                                        )}
+                                      </span>
+                                      {c.product.discountPercent ? (
+                                        <span className="rounded bg-rose-600 px-1 py-0.2 text-[9px] font-extrabold text-white">
+                                          -{c.product.discountPercent}%
+                                        </span>
+                                      ) : null}
+                                    </>
+                                  ) : (
+                                    <span>{formatXof(resolveProductUnitPrice(c.product, c.soldInBulk))}</span>
+                                  )}
+                                  <span>× {c.qty} =</span>
                                   <strong className="text-slate-900">
                                     {formatXof(
                                       resolveProductUnitPrice(c.product, c.soldInBulk) * c.qty,
                                     )}
                                   </strong>
-                                </p>
+                                </div>
                               </div>
                             </div>
                             <div className="flex shrink-0 items-center gap-1">
@@ -2015,6 +2277,15 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                       <span>Sous-total articles</span>
                       <span>{formatXof(subtotalXof)}</span>
                     </div>
+                    {totalSavingsXof > 0 ? (
+                      <div className="flex justify-between font-bold text-emerald-600">
+                        <span className="flex items-center gap-1">
+                          <Tag className="h-3 w-3" />
+                          Économie promotions
+                        </span>
+                        <span>-{formatXof(totalSavingsXof)}</span>
+                      </div>
+                    ) : null}
                     {deliveryFeeXof > 0 ? (
                       <div className="flex justify-between text-slate-600">
                         <span>Frais de livraison</span>
@@ -2022,7 +2293,7 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                       </div>
                     ) : null}
                     <div className="flex justify-between border-t border-slate-200 pt-1.5 text-base font-black text-forest-950">
-                      <span>Total estimé</span>
+                      <span>Total à payer</span>
                       <span>{formatXof(grandTotalXof)}</span>
                     </div>
                   </div>

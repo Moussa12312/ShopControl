@@ -50,6 +50,7 @@ import {
   trackOrderLookupSchema,
   updateOrderStatusSchema,
   calculateSaleTotals,
+  calculateProductPromotion,
 } from '@shopcontrol/shared';
 import {
   CurrentOperator,
@@ -249,7 +250,8 @@ export class OrdersService {
         ];
       }
 
-      const [cats, totalCount, prods] = await Promise.all([
+      const now = new Date();
+      const [cats, totalCount, prods, activePromos] = await Promise.all([
         client.category.findMany({
           where: { isActive: true },
           orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
@@ -267,17 +269,33 @@ export class OrdersService {
             stockBalances: true,
           },
         }),
+        client.promotion.findMany({
+          where: {
+            isActive: true,
+            startsAt: { lte: now },
+            endsAt: { gte: now },
+          },
+          orderBy: { discountPercent: 'desc' },
+        }),
       ]);
       categories = cats;
       totalProducts = totalCount;
       products = prods.map((p) => {
+        const promoInfo = calculateProductPromotion(p.salePriceXof, p.id, activePromos, now);
+
         const activeVariants = (p.variants || []).map((v) => {
           const bal = p.stockBalances.find((b) => b.variantKey === v.id);
           const avail = Math.max(0, (bal?.physicalQty ?? 0) - (bal?.reservedQty ?? 0));
+          const vBasePrice = v.salePriceXof ?? p.salePriceXof;
+          const vPromoInfo = calculateProductPromotion(vBasePrice, p.id, activePromos, now);
           return {
             id: v.id,
             name: v.name,
-            salePriceXof: v.salePriceXof ?? p.salePriceXof,
+            salePriceXof: vBasePrice,
+            promoPriceXof: vPromoInfo.promoPriceXof,
+            discountPercent: vPromoInfo.discountPercent,
+            savingsXof: vPromoInfo.savingsXof,
+            promoEndsAt: vPromoInfo.promoEndsAt,
             stockAvailable: avail,
             inStock: avail > 0,
           };
@@ -307,6 +325,11 @@ export class OrdersService {
           categoryName: p.category?.name ?? null,
           unit: p.unit,
           salePriceXof: p.salePriceXof,
+          promoPriceXof: promoInfo.promoPriceXof,
+          discountPercent: promoInfo.discountPercent,
+          savingsXof: promoInfo.savingsXof,
+          promoEndsAt: promoInfo.promoEndsAt,
+          promoName: promoInfo.promoName,
           imageUrls: Array.isArray(p.imageUrls) ? (p.imageUrls as string[]) : [],
           availableSizes: Array.isArray(p.availableSizes) ? (p.availableSizes as string[]) : [],
           availableColors: Array.isArray(p.availableColors) ? (p.availableColors as string[]) : [],
@@ -517,6 +540,16 @@ export class OrdersService {
     }
 
     let subtotalXof = 0;
+    const nowOrder = new Date();
+    const activePromos = await shopClient.promotion.findMany({
+      where: {
+        isActive: true,
+        startsAt: { lte: nowOrder },
+        endsAt: { gte: nowOrder },
+      },
+      orderBy: { discountPercent: 'desc' },
+    });
+
     const resolvedLines: Array<{
       productId: string;
       variantId: string | null;
@@ -588,7 +621,11 @@ export class OrdersService {
           message: `Stock insuffisant pour « ${productName} » (disponible : ${available} ${prod.unit}, demandé : ${requiredUnits} ${prod.unit}).`,
         });
       }
-      const lineTotal = unitPriceXof * item.quantity;
+
+      // Application automatique de la meilleure promotion active
+      const promoInfo = calculateProductPromotion(unitPriceXof, prod.id, activePromos, nowOrder);
+      const effectiveUnitPriceXof = promoInfo.promoPriceXof ?? unitPriceXof;
+      const lineTotal = effectiveUnitPriceXof * item.quantity;
       subtotalXof += lineTotal;
       resolvedLines.push({
         productId: prod.id,
@@ -601,7 +638,7 @@ export class OrdersService {
         unitLabel,
         bulkMultiplier,
         orderedQty: item.quantity,
-        unitPriceXof,
+        unitPriceXof: effectiveUnitPriceXof,
         lineTotalXof: lineTotal,
       });
     }

@@ -30,6 +30,7 @@ import {
   updateCategorySchema,
   updateProductSchema,
   ventilateProductStockSchema,
+  calculateProductPromotion,
 } from '@shopcontrol/shared';
 import {
   CurrentOperator,
@@ -233,7 +234,8 @@ export class CatalogService {
       ];
     }
 
-    const [total, products] = await Promise.all([
+    const now = new Date();
+    const [total, products, activePromos] = await Promise.all([
       client.product.count({ where }),
       client.product.findMany({
         where,
@@ -252,10 +254,15 @@ export class CatalogService {
           },
         },
       }),
+      client.promotion.findMany({
+        where: { isActive: true, startsAt: { lte: now }, endsAt: { gte: now } },
+        orderBy: { discountPercent: 'desc' },
+      }),
     ]);
 
     return {
       items: products.map((p) => {
+        const promoInfo = calculateProductPromotion(p.salePriceXof, p.id, activePromos, now);
         const baseBal = p.stockBalances.find((b) => b.variantKey === 'BASE');
         let totalVariantPhys = 0;
         let totalVariantRes = 0;
@@ -286,6 +293,11 @@ export class CatalogService {
           categoryName: p.category?.name ?? null,
           unit: p.unit,
           salePriceXof: p.salePriceXof,
+          promoPriceXof: promoInfo.promoPriceXof,
+          discountPercent: promoInfo.discountPercent,
+          savingsXof: promoInfo.savingsXof,
+          promoEndsAt: promoInfo.promoEndsAt,
+          promoName: promoInfo.promoName,
           costPriceXof: showCost ? p.costPriceXof : null,
           hasCostPrice: p.costPriceXof !== null,
           alertThreshold: p.alertThreshold,
@@ -321,12 +333,18 @@ export class CatalogService {
             const vBal = p.stockBalances.find((b) => b.variantKey === v.id);
             const vPhys = vBal?.physicalQty ?? 0;
             const vRes = vBal?.reservedQty ?? 0;
+            const vBasePrice = v.salePriceXof ?? p.salePriceXof;
+            const vPromoInfo = calculateProductPromotion(vBasePrice, p.id, activePromos, now);
             return {
               id: v.id,
               name: v.name,
               sku: v.sku,
               barcode: v.barcode,
-              salePriceXof: v.salePriceXof ?? p.salePriceXof,
+              salePriceXof: vBasePrice,
+              promoPriceXof: vPromoInfo.promoPriceXof,
+              discountPercent: vPromoInfo.discountPercent,
+              savingsXof: vPromoInfo.savingsXof,
+              promoEndsAt: vPromoInfo.promoEndsAt,
               costPriceXof: showCost ? (v.costPriceXof ?? p.costPriceXof) : null,
               alertThreshold: v.alertThreshold,
               stockPhysical: vPhys,

@@ -168,3 +168,83 @@ export function calculateSaleTotals(input: SaleCalculationInput): CalculatedSale
     effectiveDiscountPercent,
   };
 }
+
+export interface ActivePromotionLike {
+  id: string;
+  name: string;
+  discountPercent: number | string | { toString(): string };
+  appliesToAll: boolean;
+  productIds: string[];
+  startsAt: string | Date;
+  endsAt: string | Date;
+  isActive?: boolean;
+}
+
+export interface ProductPromotionResult {
+  promoPriceXof: number | null;
+  discountPercent: number | null;
+  savingsXof: number | null;
+  promoEndsAt: string | null;
+  promoName: string | null;
+}
+
+/**
+ * Calcule la meilleure promotion active applicable à un produit ou variante (pas de cumul).
+ * Retourne le prix remisé entier, le pourcentage, le montant économisé et la date de fin.
+ */
+export function calculateProductPromotion(
+  basePriceXof: number,
+  productId: string,
+  promotions: ActivePromotionLike[],
+  now: Date = new Date(),
+): ProductPromotionResult {
+  if (!promotions || promotions.length === 0 || basePriceXof <= 0) {
+    return {
+      promoPriceXof: null,
+      discountPercent: null,
+      savingsXof: null,
+      promoEndsAt: null,
+      promoName: null,
+    };
+  }
+
+  const nowMs = now.getTime();
+  let bestPromo: ActivePromotionLike | null = null;
+  let bestPercent = 0;
+
+  for (const p of promotions) {
+    if (p.isActive === false) continue;
+    const startMs = new Date(p.startsAt).getTime();
+    const endMs = new Date(p.endsAt).getTime();
+    if (nowMs < startMs || nowMs > endMs) continue;
+
+    const applies =
+      p.appliesToAll || (Array.isArray(p.productIds) && p.productIds.includes(productId));
+    const pct = Number(p.discountPercent);
+    if (applies && pct > bestPercent) {
+      bestPercent = pct;
+      bestPromo = p;
+    }
+  }
+
+  if (!bestPromo || bestPercent <= 0) {
+    return {
+      promoPriceXof: null,
+      discountPercent: null,
+      savingsXof: null,
+      promoEndsAt: null,
+      promoName: null,
+    };
+  }
+
+  const promoPriceXof = Math.max(0, Math.round((basePriceXof * (100 - bestPercent)) / 100));
+  const savingsXof = Math.max(0, basePriceXof - promoPriceXof);
+
+  return {
+    promoPriceXof,
+    discountPercent: bestPercent,
+    savingsXof,
+    promoEndsAt: new Date(bestPromo.endsAt).toISOString(),
+    promoName: bestPromo.name,
+  };
+}

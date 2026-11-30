@@ -18,6 +18,7 @@ import {
   Search,
   ShieldCheck,
   ShoppingCart,
+  Tag,
   Trash2,
   Undo2,
   Wallet,
@@ -58,6 +59,10 @@ interface ProductVariant {
   sku?: string;
   barcode?: string | null;
   salePriceXof?: number | null;
+  promoPriceXof?: number | null;
+  discountPercent?: number | null;
+  savingsXof?: number | null;
+  promoEndsAt?: string | null;
   stockAvailable?: number;
   isActive?: boolean;
 }
@@ -68,6 +73,11 @@ interface ProductItem {
   sku: string;
   barcode: string | null;
   salePriceXof: number;
+  promoPriceXof?: number | null;
+  discountPercent?: number | null;
+  savingsXof?: number | null;
+  promoEndsAt?: string | null;
+  promoName?: string | null;
   stockAvailable: number;
   stockAvailableDecimal?: number;
   status: string;
@@ -1076,19 +1086,37 @@ export default function PosPage() {
                       <span>Favoris POS Express (ajout 1 clic)</span>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {pinnedFavorites.map((fav) => (
-                        <button
-                          key={`fav-${fav.id}`}
-                          type="button"
-                          onClick={() => addToCart(fav)}
-                          className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs font-extrabold text-slate-900 shadow-xs transition hover:border-forest-900 hover:bg-forest-900 hover:text-white"
-                        >
-                          <span>{fav.name}</span>
-                          <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-900 tabular">
-                            {formatXof(fav.salePriceXof)}
-                          </span>
-                        </button>
-                      ))}
+                      {pinnedFavorites.map((fav) => {
+                        const favPromoPct = fav.discountPercent ?? activePromos.reduce(
+                          (best, ap) =>
+                            (ap.appliesToAll || ap.productIds.includes(fav.id)) && ap.discountPercent > best ? ap.discountPercent : best,
+                          0,
+                        );
+                        const favPromoPrice = favPromoPct > 0 ? Math.round(fav.salePriceXof * (1 - favPromoPct / 100)) : null;
+
+                        return (
+                          <button
+                            key={`fav-${fav.id}`}
+                            type="button"
+                            onClick={() => addToCart(fav)}
+                            className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs font-extrabold text-slate-900 shadow-xs transition hover:border-forest-900 hover:bg-forest-900 hover:text-white"
+                          >
+                            <span>{fav.name}</span>
+                            {favPromoPrice && favPromoPrice < fav.salePriceXof ? (
+                              <span className="flex items-center gap-1">
+                                <span className="line-through text-slate-400 text-[10px]">{formatXof(fav.salePriceXof)}</span>
+                                <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-black text-white tabular">
+                                  {formatXof(favPromoPrice)}
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-900 tabular">
+                                {formatXof(fav.salePriceXof)}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 ) : null}
@@ -1166,9 +1194,38 @@ export default function PosPage() {
                                 </span>
                               )}
                               <div className="flex flex-col items-end gap-1">
-                                <span className="shrink-0 rounded-xl bg-brand-50 px-2.5 py-1 text-xs font-black text-brand-800 tabular sm:text-sm">
-                                  {formatXof(p.salePriceXof)}
-                                </span>
+                                {(() => {
+                                  const promoPct = p.discountPercent ?? activePromos.reduce(
+                                    (best, ap) =>
+                                      (ap.appliesToAll || ap.productIds.includes(p.id)) && ap.discountPercent > best ? ap.discountPercent : best,
+                                    0,
+                                  );
+                                  const promoPrice = promoPct > 0 ? Math.round(p.salePriceXof * (1 - promoPct / 100)) : null;
+
+                                  if (promoPrice && promoPrice < p.salePriceXof) {
+                                    return (
+                                      <div className="flex flex-col items-end">
+                                        <span className="shrink-0 rounded-xl bg-emerald-100 px-2.5 py-1 text-xs font-black text-emerald-800 tabular sm:text-sm">
+                                          {formatXof(promoPrice)}
+                                        </span>
+                                        <div className="mt-0.5 flex items-center gap-1">
+                                          <span className="text-[10px] text-slate-400 line-through tabular">
+                                            {formatXof(p.salePriceXof)}
+                                          </span>
+                                          <span className="rounded bg-rose-600 px-1 py-0.2 text-[9px] font-extrabold text-white">
+                                            -{promoPct}%
+                                          </span>
+                                        </div>
+                                      </div>
+                                    );
+                                  }
+
+                                  return (
+                                    <span className="shrink-0 rounded-xl bg-brand-50 px-2.5 py-1 text-xs font-black text-brand-800 tabular sm:text-sm">
+                                      {formatXof(p.salePriceXof)}
+                                    </span>
+                                  );
+                                })()}
                                 {inCartQty > 0 ? (
                                   <span className="shrink-0 rounded-full bg-forest-900 px-2 py-0.5 text-[10px] font-bold text-limeglow-400">
                                     ×{inCartQty} au panier
@@ -1299,6 +1356,12 @@ export default function PosPage() {
                               .replace('.', ',')
                             : null;
 
+                        const promoPct = activePromos.reduce(
+                          (best, p) =>
+                            (p.appliesToAll || p.productIds.includes(item.product.id)) && p.discountPercent > best ? p.discountPercent : best,
+                          0,
+                        );
+
                         return (
                           <div
                             key={item.key}
@@ -1312,22 +1375,30 @@ export default function PosPage() {
                                     ? ` [${item.product.bulkUnitLabel || 'carton'} ×${item.product.unitsPerBulk}]`
                                     : ''}
                                 </p>
-                                {item.variantName ? (
-                                  <span className="inline-flex items-center rounded-md bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-800">
-                                    {item.variantName}
-                                  </span>
-                                ) : null}
-                                {item.weightLabel ? (
-                                  <span className="inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                                    ⚖️ {item.weightLabel}
-                                  </span>
-                                ) : null}
-                                <p className="text-xs text-slate-500">
+                                <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                  {item.variantName ? (
+                                    <span className="inline-flex items-center rounded-md bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-800">
+                                      {item.variantName}
+                                    </span>
+                                  ) : null}
+                                  {item.weightLabel ? (
+                                    <span className="inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                                      ⚖️ {item.weightLabel}
+                                    </span>
+                                  ) : null}
+                                  {promoPct > 0 ? (
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                                      <Tag className="h-3 w-3" />
+                                      Promo -{promoPct}%
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <p className="text-xs text-slate-500 mt-1">
                                   {item.weightLabel ? (
                                     <span>
                                       Poids : <strong>{item.weightLabel}</strong> ({item.weightQty} {item.product.unit})
                                       {item.quantity > 1 ? ` × ${item.quantity}` : ''} ={' '}
-                                      <strong>{formatXof(unitPrice)}</strong>
+                                      <strong>{formatXof(promoPct > 0 ? Math.round(unitPrice * (1 - promoPct / 100)) : unitPrice)}</strong>
                                     </span>
                                   ) : computedFractionQty ? (
                                     <span>
@@ -1335,9 +1406,27 @@ export default function PosPage() {
                                       {item.product.unit})
                                     </span>
                                   ) : (
-                                    <span>
-                                      {formatXof(unitPrice)} × {effQty} ={' '}
-                                      <strong>{formatXof(unitPrice * effQty)}</strong>
+                                    <span className="flex flex-wrap items-baseline gap-1">
+                                      {promoPct > 0 ? (
+                                        <>
+                                          <span className="font-extrabold text-emerald-700">
+                                            {formatXof(Math.round(unitPrice * (1 - promoPct / 100)))}
+                                          </span>
+                                          <span className="text-[11px] text-slate-400 line-through">
+                                            {formatXof(unitPrice)}
+                                          </span>
+                                        </>
+                                      ) : (
+                                        <span>{formatXof(unitPrice)}</span>
+                                      )}
+                                      <span>× {effQty} =</span>
+                                      <strong className="text-slate-900">
+                                        {formatXof(
+                                          (promoPct > 0
+                                            ? Math.round(unitPrice * (1 - promoPct / 100))
+                                            : unitPrice) * effQty,
+                                        )}
+                                      </strong>
                                     </span>
                                   )}
                                 </p>
@@ -2196,9 +2285,20 @@ export default function PosPage() {
                     >
                       <span className="font-bold text-slate-900 text-sm">{v.name}</span>
                       {v.salePriceXof != null ? (
-                        <span className="mt-1 rounded-lg bg-limeglow-100 px-2 py-0.5 text-xs font-extrabold text-forest-900">
-                          {formatXof(v.salePriceXof)}
-                        </span>
+                        v.promoPriceXof && v.promoPriceXof < v.salePriceXof ? (
+                          <div className="mt-1 flex items-baseline gap-1">
+                            <span className="rounded-lg bg-emerald-600 px-2 py-0.5 text-xs font-extrabold text-white">
+                              {formatXof(v.promoPriceXof)}
+                            </span>
+                            <span className="text-[10px] text-slate-400 line-through">
+                              {formatXof(v.salePriceXof)}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="mt-1 rounded-lg bg-limeglow-100 px-2 py-0.5 text-xs font-extrabold text-forest-900">
+                            {formatXof(v.salePriceXof)}
+                          </span>
+                        )
                       ) : null}
                       {v.stockAvailable != null ? (
                         <span className={`mt-1 text-[10px] font-semibold ${v.stockAvailable <= 0 ? (variantTarget.stockAvailable > 0 ? 'text-amber-700' : 'text-rose-600') : 'text-emerald-700'}`}>
