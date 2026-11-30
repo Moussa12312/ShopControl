@@ -74,6 +74,53 @@ function swatchHex(name: string): string {
   return COLOR_HEX_MAP[name.trim().toLowerCase()] || '#0f766e';
 }
 
+export function OrangeMoneyLogo({ className = 'h-5 w-5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="32" height="32" rx="7" fill="#FF6600" />
+      <circle cx="16" cy="16" r="10" fill="#000000" />
+      <circle cx="16" cy="16" r="7" fill="#FF6600" />
+      <circle cx="16" cy="16" r="3.5" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
+export function WaveLogo({ className = 'h-5 w-5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="32" height="32" rx="7" fill="#1CA7EC" />
+      <path
+        d="M16 6.5c-3.8 0-6.2 2.8-6.2 7.2 0 2.6 1 5.2 2.6 7.8 1 1.6 2.1 2.8 3.6 2.8s2.6-1.2 3.6-2.8c1.6-2.6 2.6-5.2 2.6-7.8 0-4.4-2.4-7.2-6.2-7.2z"
+        fill="#FFFFFF"
+      />
+      <path
+        d="M16 10.5c-2 0-3.3 1.4-3.3 4.2 0 1.5.5 3.1 1.5 4.6.6 1 1.2 1.6 1.8 1.6s1.2-.6 1.8-1.6c1-1.5 1.5-3.1 1.5-4.6 0-2.8-1.3-4.2-3.3-4.2z"
+        fill="#1CA7EC"
+      />
+      <circle cx="14" cy="12.5" r="0.9" fill="#FFFFFF" />
+      <circle cx="18" cy="12.5" r="0.9" fill="#FFFFFF" />
+      <polygon points="14.8,14.5 17.2,14.5 16,16.5" fill="#FBBF24" />
+    </svg>
+  );
+}
+
+export function MoovMoneyLogo({ className = 'h-5 w-5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="32" height="32" rx="7" fill="#003B71" />
+      <path
+        d="M8.5 22V13c0-2.5 1.8-4 4-4 2 0 3.2 1 3.5 2.5.3-1.5 1.5-2.5 3.5-2.5 2.2 0 4 1.5 4 4v9"
+        stroke="#FF7900"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="12.5" cy="14" r="1.3" fill="#FFFFFF" />
+      <circle cx="19.5" cy="14" r="1.3" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
 export function PromoCountdown({
   endsAt,
   compact = false,
@@ -1945,6 +1992,15 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                       Total : {formatXof(confirmed.totalXof)}
                     </p>
                     <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 px-3 py-1 text-xs font-semibold text-emerald-800">
+                      {paymentChoice === 'ORANGE_MONEY' ? (
+                        <OrangeMoneyLogo className="h-4 w-4" />
+                      ) : paymentChoice === 'WAVE' ? (
+                        <WaveLogo className="h-4 w-4" />
+                      ) : paymentChoice === 'MOOV_MONEY' ? (
+                        <MoovMoneyLogo className="h-4 w-4" />
+                      ) : (
+                        <Receipt className="h-3.5 w-3.5 text-emerald-700" />
+                      )}
                       <span>Paiement :</span>
                       <strong>
                         {paymentChoice === 'ORANGE_MONEY'
@@ -2374,13 +2430,17 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                             setPaymentChoice('ORANGE_MONEY');
                           }
                         }}
-                        className={`flex flex-col items-center justify-center gap-1 rounded-xl border p-2.5 text-center font-bold transition ${
+                        className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border p-2.5 text-center font-bold transition ${
                           paymentChoice !== 'CASH'
                             ? 'border-emerald-600 bg-emerald-50 text-emerald-950 ring-1 ring-emerald-500'
                             : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:bg-slate-100'
                         }`}
                       >
-                        <Phone className="h-4 w-4 text-orange-600" />
+                        <div className="flex items-center -space-x-1">
+                          <OrangeMoneyLogo className="h-4 w-4 shadow-sm" />
+                          <WaveLogo className="h-4 w-4 shadow-sm" />
+                          <MoovMoneyLogo className="h-4 w-4 shadow-sm" />
+                        </div>
                         <span>Mobile Money</span>
                         <span className="text-[10px] font-medium text-slate-500">Orange, Wave, Moov</span>
                       </button>
@@ -2389,115 +2449,186 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                     {/* Détails et instructions de paiement Mobile Money */}
                     {paymentChoice !== 'CASH' ? (
                       <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-slate-800">Choisissez l&apos;opérateur :</span>
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-slate-800 text-xs">Choisissez votre opérateur :</span>
+                          <span className="text-[10px] font-semibold text-emerald-700">Dépôt direct</span>
                         </div>
 
-                        {/* Onglets des opérateurs */}
-                        <div className="grid grid-cols-3 gap-1.5">
+                        {/* Onglets des opérateurs avec logos officiels */}
+                        <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                           <button
                             type="button"
                             onClick={() => setPaymentChoice('ORANGE_MONEY')}
-                            className={`flex flex-col items-center justify-center gap-1 rounded-lg border py-2 px-1 text-center font-bold transition ${
+                            className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border py-2 px-1 text-center font-bold transition ${
                               paymentChoice === 'ORANGE_MONEY'
-                                ? 'border-orange-500 bg-orange-500 text-white shadow-sm'
+                                ? 'border-[#FF6600] bg-orange-50 text-orange-950 ring-2 ring-[#FF6600] shadow-sm'
                                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                             }`}
                           >
-                            <span className="text-xs">Orange Money</span>
+                            <OrangeMoneyLogo className="h-6 w-6" />
+                            <span className="text-[11px] leading-tight">Orange Money</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => setPaymentChoice('WAVE')}
-                            className={`flex flex-col items-center justify-center gap-1 rounded-lg border py-2 px-1 text-center font-bold transition ${
+                            className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border py-2 px-1 text-center font-bold transition ${
                               paymentChoice === 'WAVE'
-                                ? 'border-sky-500 bg-sky-500 text-white shadow-sm'
+                                ? 'border-[#1CA7EC] bg-sky-50 text-sky-950 ring-2 ring-[#1CA7EC] shadow-sm'
                                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                             }`}
                           >
-                            <span className="text-xs">Wave</span>
+                            <WaveLogo className="h-6 w-6" />
+                            <span className="text-[11px] leading-tight">Wave</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => setPaymentChoice('MOOV_MONEY')}
-                            className={`flex flex-col items-center justify-center gap-1 rounded-lg border py-2 px-1 text-center font-bold transition ${
+                            className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border py-2 px-1 text-center font-bold transition ${
                               paymentChoice === 'MOOV_MONEY'
-                                ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                                ? 'border-[#003B71] bg-blue-50 text-blue-950 ring-2 ring-[#003B71] shadow-sm'
                                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                             }`}
                           >
-                            <span className="text-xs">Moov Money</span>
+                            <MoovMoneyLogo className="h-6 w-6" />
+                            <span className="text-[11px] leading-tight">Moov Money</span>
                           </button>
                         </div>
 
                         {/* Boîte informative du numéro de dépôt de la boutique */}
                         {(() => {
                           const depositNumber = getDepositPhoneForOperator(paymentChoice);
+                          const operatorName =
+                            paymentChoice === 'ORANGE_MONEY'
+                              ? 'Orange Money'
+                              : paymentChoice === 'WAVE'
+                                ? 'Wave'
+                                : 'Moov Money';
+
                           return (
-                            <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+                            <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5 shadow-sm">
                               <div className="flex items-center justify-between">
-                                <span className="text-[11px] font-semibold text-slate-500">
-                                  Numéro de dépôt {paymentChoice === 'ORANGE_MONEY' ? 'Orange Money' : paymentChoice === 'WAVE' ? 'Wave' : 'Moov Money'} :
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
+                                  {paymentChoice === 'ORANGE_MONEY' ? (
+                                    <OrangeMoneyLogo className="h-4 w-4" />
+                                  ) : paymentChoice === 'WAVE' ? (
+                                    <WaveLogo className="h-4 w-4" />
+                                  ) : (
+                                    <MoovMoneyLogo className="h-4 w-4" />
+                                  )}
+                                  Numéro de dépôt {operatorName} :
                                 </span>
-                                <span className="font-bold text-forest-950">
+                                <span className="rounded-md bg-forest-900 px-2 py-0.5 text-xs font-black text-limeglow-400">
                                   {formatXof(grandTotalXof)}
                                 </span>
                               </div>
 
                               {depositNumber ? (
-                                <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 p-2 border border-slate-200">
-                                  <span className="font-mono text-sm font-extrabold text-slate-900 select-all">
-                                    {depositNumber}
-                                  </span>
+                                <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 p-2.5 border border-slate-200">
+                                  <div className="min-w-0">
+                                    <p className="text-[9px] text-slate-400 font-semibold uppercase">Numéro à créditer</p>
+                                    <span className="font-mono text-sm sm:text-base font-extrabold text-slate-900 select-all tracking-wide">
+                                      {depositNumber}
+                                    </span>
+                                  </div>
                                   <button
                                     type="button"
                                     onClick={() => handleCopyDepositPhone(depositNumber)}
-                                    className="inline-flex items-center gap-1 rounded-md bg-forest-900 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-forest-800"
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-forest-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-forest-800"
                                   >
                                     {copiedDepositPhone ? (
                                       <>
-                                        <Check className="h-3 w-3 text-limeglow-400" />
+                                        <Check className="h-3.5 w-3.5 text-limeglow-400" />
                                         <span>Copié !</span>
                                       </>
                                     ) : (
                                       <>
-                                        <Copy className="h-3 w-3" />
+                                        <Copy className="h-3.5 w-3.5" />
                                         <span>Copier</span>
                                       </>
                                     )}
                                   </button>
                                 </div>
                               ) : (
-                                <div className="rounded-lg bg-amber-50 p-2 text-[11px] text-amber-800 border border-amber-200">
-                                  Veuillez contacter la boutique pour obtenir le numéro de dépôt.
+                                <div className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800 border border-amber-200 font-medium">
+                                  Veuillez contacter directement la boutique au {shop.phone || 'téléphone'} pour obtenir le numéro de dépôt.
                                 </div>
                               )}
 
-                              <p className="text-[10px] text-slate-500">
-                                Effectuez votre transfert du montant exact de <strong>{formatXof(grandTotalXof)}</strong> sur ce numéro.
+                              <p className="text-[11px] text-slate-600 leading-relaxed">
+                                Effectuez votre transfert de <strong>{formatXof(grandTotalXof)}</strong> sur ce numéro, puis copiez la référence reçue par message pour la coller ci-dessous.
                               </p>
                             </div>
                           );
                         })()}
 
-                        {/* Champ pour coller la référence de transaction ID */}
-                        <div className="space-y-1">
-                          <label className="block text-xs font-bold text-slate-800">
-                            Référence ID de transaction *
-                          </label>
-                          <input
-                            required
-                            value={mobileMoneyRef}
-                            onChange={(e) => setMobileMoneyRef(e.target.value)}
-                            placeholder="Coller la référence ID reçue par message (ex : PP261130.1053.B46976)"
-                            className="sc-input font-mono text-xs border-emerald-400 focus:border-emerald-600 focus:ring-emerald-500"
-                          />
-                          <p className="text-[10px] text-slate-500">
-                            Collez ici l&apos;ID ou la référence contenue dans le SMS de confirmation après votre transfert.
-                          </p>
-                        </div>
+                        {/* Champ pour coller la référence de transaction ID avec EXEMPLES RÉELS */}
+                        {(() => {
+                          const refMeta =
+                            paymentChoice === 'ORANGE_MONEY'
+                              ? {
+                                  name: 'Orange Money',
+                                  sample: 'PP261130.1053.B46976',
+                                  placeholder: 'Coller la référence ID (ex : PP261130.1053.B46976)',
+                                  smsExample: 'Transfert de 15 000 F réussi vers ... ID transaction : PP261130.1053.B46976',
+                                  logo: <OrangeMoneyLogo className="h-4 w-4" />,
+                                }
+                              : paymentChoice === 'WAVE'
+                                ? {
+                                    name: 'Wave',
+                                    sample: 'W-9283748291',
+                                    placeholder: 'Coller la référence ID (ex : W-9283748291 ou T-849201)',
+                                    smsExample: 'Paiement Wave réussi. Transaction ID : W-9283748291',
+                                    logo: <WaveLogo className="h-4 w-4" />,
+                                  }
+                                : {
+                                    name: 'Moov Money',
+                                    sample: 'MP261130.1422.C98765',
+                                    placeholder: 'Coller la référence ID (ex : MP261130.1422.C98765)',
+                                    smsExample: 'Transfert réussi. Réf : MP261130.1422.C98765',
+                                    logo: <MoovMoneyLogo className="h-4 w-4" />,
+                                  };
+
+                          return (
+                            <div className="space-y-2 rounded-xl border border-emerald-300/80 bg-white p-3 shadow-sm">
+                              <div className="flex items-center justify-between">
+                                <label className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                                  {refMeta.logo}
+                                  <span>Référence ID {refMeta.name} *</span>
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() => setMobileMoneyRef(refMeta.sample)}
+                                  className="text-[10px] font-semibold text-emerald-700 hover:underline"
+                                >
+                                  Ex : {refMeta.sample}
+                                </button>
+                              </div>
+
+                              <input
+                                required
+                                value={mobileMoneyRef}
+                                onChange={(e) => setMobileMoneyRef(e.target.value)}
+                                placeholder={refMeta.placeholder}
+                                className="sc-input font-mono text-xs border-emerald-400 focus:border-emerald-600 focus:ring-emerald-500 font-bold text-slate-900"
+                              />
+
+                              {/* Boîte explicative : Exemple concret du SMS reçu */}
+                              <div className="rounded-lg bg-emerald-50/85 border border-emerald-200/90 p-2.5 text-[11px] text-slate-700 space-y-1">
+                                <div className="flex items-center gap-1 font-bold text-emerald-900">
+                                  <span>💬 Exemple dans le message SMS de confirmation :</span>
+                                </div>
+                                <div className="font-mono text-[10.5px] bg-white rounded border border-emerald-200 p-1.5 text-slate-800 break-all select-all">
+                                  « {refMeta.smsExample} »
+                                </div>
+                                <p className="text-[10px] text-emerald-800">
+                                  👉 Copiez l&apos;ID de transaction (ex : <strong className="font-mono underline">{refMeta.sample}</strong>) et collez-la ci-dessus.
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     ) : null}
                   </div>
