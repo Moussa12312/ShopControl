@@ -120,6 +120,9 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    ports:
+      # Accessible localement pour le reverse-proxy Nginx existant du VPS (sans toucher aux ports 80/443)
+      - "127.0.0.1:3200:3000"
     environment:
       NODE_ENV: production
       API_INTERNAL_URL: http://api:4000
@@ -128,6 +131,8 @@ services:
       - shopcontrol-net
 
   caddy:
+    profiles:
+      - with-caddy
     image: caddy:2-alpine
     container_name: shopcontrol-caddy
     restart: always
