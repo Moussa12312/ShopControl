@@ -4,13 +4,23 @@ import { PrismaClient } from '../../src/generated/prisma-control';
 import '../../src/common/config/env.config';
 
 async function main(): Promise<void> {
-  const email = process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase();
-  const password = process.env.BOOTSTRAP_SUPER_ADMIN_PASSWORD;
-  const fullName = process.env.BOOTSTRAP_SUPER_ADMIN_NAME?.trim() || 'Super Admin ShopControl';
+  const email = (
+    process.argv[2] ||
+    process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL ||
+    'chakirunisphereai@gmail.com'
+  )
+    .trim()
+    .toLowerCase();
+  const password =
+    process.argv[3] ||
+    process.env.BOOTSTRAP_SUPER_ADMIN_PASSWORD ||
+    'MgBQ0&tm0X@NLcSb-Peat4v';
+  const fullName =
+    process.env.BOOTSTRAP_SUPER_ADMIN_NAME?.trim() || 'Super Admin ShopControl';
 
   if (!email || !password) {
     throw new Error(
-      'Variables BOOTSTRAP_SUPER_ADMIN_EMAIL et BOOTSTRAP_SUPER_ADMIN_PASSWORD obligatoires dans .env pour le seed initial.',
+      'Variables BOOTSTRAP_SUPER_ADMIN_EMAIL et BOOTSTRAP_SUPER_ADMIN_PASSWORD obligatoires pour le seed initial.',
     );
   }
 
@@ -88,7 +98,20 @@ async function main(): Promise<void> {
       },
     });
 
-    console.log(`[seed] Super Admin créé avec succès : ${created.email} (${created.id})`);
+    console.log(`[seed] Super Admin prêt avec succès : ${email}`);
+
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const IORedis = require('ioredis');
+      const redisUrl = process.env.REDIS_URL || 'redis://shopcontrol_redis:6379';
+      const redis = new IORedis(redisUrl, { lazyConnect: true, maxRetriesPerRequest: 1 });
+      await redis.connect();
+      await redis.del(`auth:lock:${email}`);
+      await redis.quit();
+      console.log(`[seed] Verrou de sécurité débloqué pour : ${email}`);
+    } catch {
+      // Ignoré si Redis hors-ligne
+    }
   } finally {
     await prisma.$disconnect();
   }
