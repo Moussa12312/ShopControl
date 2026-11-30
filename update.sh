@@ -19,7 +19,7 @@ docker network disconnect -f shopcontrol_shopcontrol_net unisphere_nginx 2>/dev/
 docker network rm shopcontrol_shopcontrol_net 2>/dev/null || true
 
 # Remplacement fluide à chaud : Postgres et Redis restent 100% allumés sans interruption
-docker compose -f docker-compose.contabo.yml up -d --no-deps shopcontrol_app
+docker compose -f docker-compose.contabo.yml up -d --force-recreate --no-deps shopcontrol_app
 
 echo "[4/4] Reconnexion au réseau Nginx & Rechargement du proxy..."
 APP_ID=$(docker compose -f docker-compose.contabo.yml ps -q shopcontrol_app)
