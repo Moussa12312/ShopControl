@@ -42,9 +42,9 @@ services:
       - key: JWT_REFRESH_SECRET
         generateValue: true
       - key: TOTP_ENCRYPTION_KEY
-        value: "a3f9c2e81b4d70659f1234a8c7e6d5b49012ef34ab56cd7890ef1234567890ab"
+        sync: false
       - key: BOOTSTRAP_SUPER_ADMIN_EMAIL
-        value: "superadmin@shopcontrol.local"
+        sync: false
       - key: BOOTSTRAP_SUPER_ADMIN_PASSWORD
         sync: false
       - key: BOOTSTRAP_SUPER_ADMIN_NAME

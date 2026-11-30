@@ -1,11 +1,22 @@
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:16-alpine
     container_name: shopcontrol-postgres
     restart: always
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    env_file:
+      - .env.production
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-shopcontrol}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-shopcontrol_secure_password_replace}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_CONTROL_DB:-shopcontrol_control}
     command:
       - postgres
@@ -27,11 +38,16 @@ services:
     image: redis:7-alpine
     container_name: shopcontrol-redis
     restart: always
-    command: ["redis-server", "--appendonly", "yes"]
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    env_file:
+      - .env.production
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD} ping | grep PONG"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -44,21 +60,31 @@ services:
       dockerfile: Dockerfile.api
     container_name: shopcontrol-api
     restart: always
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     env_file:
       - .env.production
     environment:
       NODE_ENV: production
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       API_PORT: 4000
     volumes:
       - uploads_data:/app/uploads
+      - uploads_data:/app/apps/api/uploads
     networks:
       - shopcontrol-net
 
@@ -68,8 +94,18 @@ services:
       dockerfile: Dockerfile.web
     container_name: shopcontrol-web
     restart: always
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     environment:
       NODE_ENV: production
       API_INTERNAL_URL: http://api:4000
@@ -81,6 +117,9 @@ services:
     image: caddy:2-alpine
     container_name: shopcontrol-caddy
     restart: always
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
     ports:
       - "80:80"
       - "443:443"
@@ -95,13 +134,13 @@ services:
     networks:
       - shopcontrol-net
 
-networks:
-  shopcontrol-net:
-    driver: bridge
-
 volumes:
   postgres_data:
   redis_data:
   uploads_data:
   caddy_data:
   caddy_config:
+
+networks:
+  shopcontrol-net:
+    driver: bridge

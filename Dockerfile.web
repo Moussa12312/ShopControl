@@ -1,4 +1,4 @@
-# Multi-stage Dockerfile for ShopControl Web (Next.js)
+# Multi-stage Dockerfile for ShopControl Web (Next.js) - Non-Root (USER node)
 FROM node:20-alpine AS builder
 
 WORKDIR /app
@@ -36,11 +36,15 @@ COPY apps/web/package*.json ./apps/web/
 
 RUN npm ci --omit=dev
 
-COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
-COPY --from=builder /app/apps/web/.next ./apps/web/.next
-COPY --from=builder /app/apps/web/public ./apps/web/public
-COPY --from=builder /app/apps/web/next.config.ts ./apps/web/next.config.ts
+COPY --from=builder --chown=node:node /app/packages/shared/dist ./packages/shared/dist
+COPY --from=builder --chown=node:node /app/apps/web/.next ./apps/web/.next
+COPY --from=builder --chown=node:node /app/apps/web/public ./apps/web/public
+COPY --from=builder --chown=node:node /app/apps/web/next.config.ts ./apps/web/next.config.ts
 
+RUN mkdir -p /app/apps/web/.next/cache && \
+    chown -R node:node /app
+
+USER node
 WORKDIR /app/apps/web
 
 EXPOSE 3000

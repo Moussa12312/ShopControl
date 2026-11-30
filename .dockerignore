@@ -1,0 +1,48 @@
+# Git and version control
+.git
+.github
+.gitignore
+.gitattributes
+
+# Environment and secrets
+.env*
+!.env.example
+!.env.production.example
+
+# Dependencies and caches
+node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.npm
+
+# Build outputs and compilation artifacts
+dist
+.next
+out
+build
+coverage
+*.tsbuildinfo
+*.log
+
+# Database and persistent storage
+.pgdata-dev
+.pgdata-contabo
+*.sqlite
+*.sqlite3
+*.db
+
+# Uploads and temporary media
+uploads
+apps/api/uploads
+tmp
+temp
+
+# Operating system / IDE files
+.DS_Store
+Thumbs.db
+.idea
+.vscode
+*.swp
+*.swo

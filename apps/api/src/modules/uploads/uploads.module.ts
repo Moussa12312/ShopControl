@@ -6,6 +6,9 @@ import {
   Body,
   Controller,
   Get,
+  HttpException,
+  HttpStatus,
+  Logger,
   Module,
   NotFoundException,
   Param,
@@ -21,6 +24,8 @@ import { uploadImageSchema } from '@shopcontrol/shared';
 import { Public, Roles } from '../../common/auth/auth.decorators';
 import { RequestWithAuth } from '../../common/auth/request-context.types';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
+import { ControlPrismaService } from '../../common/database/control-prisma.service';
+import { RedisService } from '../../common/redis/redis.module';
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5 Mo (Section 14.1)
 const SAFE_FILENAME_RE = /^[a-z]+_[a-f0-9-]+\.(jpg|png|webp)$/;
@@ -74,24 +79,61 @@ function detectImageTypeFromMagicBytes(buf: Buffer): { mime: string; ext: 'jpg' 
 @ApiTags('Médias & Uploads')
 @Controller('uploads')
 export class UploadsController {
+  private readonly logger = new Logger(UploadsController.name);
+
+  constructor(
+    private readonly controlPrisma: ControlPrismaService,
+    private readonly redis: RedisService,
+  ) {}
+
   @Post('image')
   @Public()
   @Throttle({ default: { limit: 12, ttl: 60_000 } })
   @ApiOperation({ summary: 'Téléverser une image sécurisée (produit, logo boutique ou pièce jointe photo)' })
-  uploadImage(
+  async uploadImage(
     @Body(new ZodValidationPipe(uploadImageSchema))
     body: { dataUrl: string; purpose: 'product' | 'logo' | 'message' },
     @Req() req: RequestWithAuth,
   ) {
     const isAuth = Boolean(req.user);
-    // Les uploads de produits et de messages nécessitent une session active
-    if (!isAuth && body.purpose !== 'logo') {
-      throw new UnauthorizedException({
-        code: 'AUTH_REQUIRED_FOR_UPLOAD',
-        message: 'Une authentification active est obligatoire pour téléverser des images de produits ou de messages.',
-      });
+
+    // 1. Contrôle d'authentification et application des quotas stricts
+    if (!isAuth) {
+      if (body.purpose !== 'logo') {
+        throw new UnauthorizedException({
+          code: 'AUTH_REQUIRED_FOR_UPLOAD',
+          message: 'Une authentification active est obligatoire pour téléverser des images de produits ou de messages.',
+        });
+      }
+      // Quota anonyme strict pour création de compte / logo : max 5 téléversements par heure par IP
+      const clientIp = req.ips?.length ? req.ips[0] : req.ip || 'unknown';
+      const anonQuotaKey = `upload_quota:ip:${clientIp}`;
+      const count = await this.redis.incrWithTtl(anonQuotaKey, 3600);
+      if (count > 5) {
+        throw new HttpException(
+          {
+            code: 'UPLOAD_QUOTA_EXCEEDED',
+            message: 'Quota horaire de téléversement anonyme atteint pour cette adresse IP (max 5 logos par heure).',
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    } else if (req.user) {
+      // Quota utilisateur authentifié : max 100 uploads par heure
+      const userQuotaKey = `upload_quota:user:${req.user.userId}`;
+      const count = await this.redis.incrWithTtl(userQuotaKey, 3600);
+      if (count > 100) {
+        throw new HttpException(
+          {
+            code: 'UPLOAD_QUOTA_EXCEEDED',
+            message: 'Quota horaire de téléversement atteint pour ce compte (max 100 images par heure).',
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
     }
 
+    // 2. Validation du format et de la taille
     const match = body.dataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
     if (!match) {
       throw new BadRequestException({
@@ -108,6 +150,7 @@ export class UploadsController {
       });
     }
 
+    // 3. Vérification des octets magiques
     const detected = detectImageTypeFromMagicBytes(buffer);
     if (!detected) {
       throw new BadRequestException({
@@ -116,10 +159,11 @@ export class UploadsController {
       });
     }
 
+    // 4. Écriture asynchrone non bloquante sur disque
     const dir = resolveUploadsDir();
     const filename = `${body.purpose}_${crypto.randomUUID()}.${detected.ext}`;
     const fullPath = path.join(dir, filename);
-    fs.writeFileSync(fullPath, buffer);
+    await fs.promises.writeFile(fullPath, buffer);
 
     return {
       url: `/api/v1/uploads/${filename}`,
@@ -156,9 +200,66 @@ export class UploadsController {
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.sendFile(fullPath);
   }
+
+  @Post('cleanup')
+  @Roles('SUPER_ADMIN')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Nettoyer les fichiers téléversés orphelins (> 24h et non référencés en base)' })
+  async cleanupOrphans() {
+    return this.cleanupOrphanFiles();
+  }
+
+  /**
+   * Scanne le répertoire des uploads et supprime les fichiers temporaires orphelins âgés de plus de 24h
+   */
+  async cleanupOrphanFiles(): Promise<{ scannedCount: number; deletedCount: number }> {
+    const dir = resolveUploadsDir();
+    let entries: string[] = [];
+    try {
+      entries = await fs.promises.readdir(dir);
+    } catch {
+      return { scannedCount: 0, deletedCount: 0 };
+    }
+
+    const oneDayAgo = Date.now() - 24 * 3600 * 1000;
+    let deletedCount = 0;
+
+    for (const filename of entries) {
+      if (!SAFE_FILENAME_RE.test(filename)) continue;
+      const fullPath = path.join(dir, filename);
+      try {
+        const stats = await fs.promises.stat(fullPath);
+        if (stats.mtimeMs < oneDayAgo) {
+          // Vérifier si le fichier est référencé dans les logos ou pièces jointes du Control Plane
+          const [referencedLogo, referencedAttachment] = await Promise.all([
+            this.controlPrisma.shop.findFirst({
+              where: { logoUrl: { contains: filename } },
+              select: { id: true },
+            }),
+            this.controlPrisma.message.findFirst({
+              where: { attachmentUrl: { contains: filename } },
+              select: { id: true },
+            }),
+          ]);
+
+          if (!referencedLogo && !referencedAttachment) {
+            await fs.promises.unlink(fullPath);
+            deletedCount++;
+            this.logger.log(`Fichier orphelin supprimé : ${filename}`);
+          }
+        }
+      } catch (err: any) {
+        this.logger.warn(`Impossible de vérifier/supprimer ${filename}: ${err?.message}`);
+      }
+    }
+
+    return { scannedCount: entries.length, deletedCount };
+  }
 }
 
 @Module({
   controllers: [UploadsController],
+  providers: [UploadsController],
+  exports: [UploadsController],
 })
 export class UploadsModule {}

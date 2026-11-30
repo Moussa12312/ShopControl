@@ -14,6 +14,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { z } from 'zod';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   calculateSaleTotals,
@@ -73,11 +74,18 @@ export class SalesService {
   async listSales(
     shopId: string,
     user: AuthenticatedUser,
-    params: { status?: string; search?: string; serial?: string; page?: number; limit?: number },
+    params: {
+      status?: string;
+      search?: string;
+      serial?: string;
+      page?: number;
+      limit?: number;
+      cursor?: string;
+    },
   ) {
     const client = await this.shopDbManager.getClientForShop(shopId);
     const page = Math.max(1, params.page || 1);
-    const limit = Math.min(100, Math.max(1, params.limit || 25));
+    const limit = Math.min(200, Math.max(1, params.limit || 25));
     const showCost = this.canReadCosts(user, shopId);
 
     const where: Record<string, unknown> = {};
@@ -104,8 +112,10 @@ export class SalesService {
       client.sale.findMany({
         where,
         orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
         take: limit,
+        ...(params.cursor
+          ? { skip: 1, cursor: { id: params.cursor } }
+          : { skip: (page - 1) * limit }),
         include: {
           client: { select: { id: true, fullName: true, phone: true } },
           lines: true,
@@ -148,6 +158,7 @@ export class SalesService {
       total,
       page,
       limit,
+      nextCursor: sales.length === limit ? sales[sales.length - 1].id : null,
     };
   }
 
@@ -1268,6 +1279,7 @@ export class SalesController {
     @Query('serial') serial?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('cursor') cursor?: string,
   ) {
     return this.salesService.listSales(shopId, user, {
       status,
@@ -1275,6 +1287,7 @@ export class SalesController {
       serial,
       page: page ? Number(page) : 1,
       limit: limit ? Number(limit) : 25,
+      cursor,
     });
   }
 
@@ -1285,7 +1298,7 @@ export class SalesController {
   @ApiOperation({ summary: 'Valider une vente comptoir (transaction atomique stock + caisse + créance)' })
   create(
     @Param('shopId') shopId: string,
-    @Body(new ZodValidationPipe(createSaleSchema)) body: any,
+    @Body(new ZodValidationPipe(createSaleSchema)) body: z.infer<typeof createSaleSchema>,
     @CurrentUser() user: AuthenticatedUser,
     @CurrentOperator() operator: DeclaredOperatorContext | undefined,
     @Req() req: RequestWithAuth,
@@ -1311,7 +1324,7 @@ export class SalesController {
   @ApiOperation({ summary: 'Synchroniser une vente comptoir capturée hors-ligne (Option B, idempotente)' })
   syncOffline(
     @Param('shopId') shopId: string,
-    @Body(new ZodValidationPipe(createSaleSchema)) body: any,
+    @Body(new ZodValidationPipe(createSaleSchema)) body: z.infer<typeof createSaleSchema>,
     @CurrentUser() user: AuthenticatedUser,
     @CurrentOperator() operator: DeclaredOperatorContext | undefined,
     @Req() req: RequestWithAuth,
@@ -1338,7 +1351,7 @@ export class SalesController {
   cancel(
     @Param('shopId') shopId: string,
     @Param('saleId') saleId: string,
-    @Body(new ZodValidationPipe(cancelSaleSchema)) body: any,
+    @Body(new ZodValidationPipe(cancelSaleSchema)) body: z.infer<typeof cancelSaleSchema>,
     @CurrentUser() user: AuthenticatedUser,
     @CurrentOperator() operator: DeclaredOperatorContext | undefined,
     @Req() req: RequestWithAuth,
@@ -1358,7 +1371,7 @@ export class SalesController {
   createReturn(
     @Param('shopId') shopId: string,
     @Param('saleId') saleId: string,
-    @Body(new ZodValidationPipe(createSaleReturnSchema)) body: any,
+    @Body(new ZodValidationPipe(createSaleReturnSchema)) body: z.infer<typeof createSaleReturnSchema>,
     @CurrentUser() user: AuthenticatedUser,
     @CurrentOperator() operator: DeclaredOperatorContext | undefined,
     @Req() req: RequestWithAuth,
@@ -1378,7 +1391,7 @@ export class SalesController {
   createRefund(
     @Param('shopId') shopId: string,
     @Param('saleId') saleId: string,
-    @Body(new ZodValidationPipe(createSaleRefundSchema)) body: any,
+    @Body(new ZodValidationPipe(createSaleRefundSchema)) body: z.infer<typeof createSaleRefundSchema>,
     @CurrentUser() user: AuthenticatedUser,
     @CurrentOperator() operator: DeclaredOperatorContext | undefined,
     @Req() req: RequestWithAuth,

@@ -1,4 +1,5 @@
 import * as crypto from 'crypto';
+import { z } from 'zod';
 import * as argon2 from 'argon2';
 import * as jwt from 'jsonwebtoken';
 import {
@@ -43,6 +44,7 @@ import {
   normalizeShopType,
   OnlineOrderStatus,
   PaymentMethodConfig,
+  ReceiptSettingsConfig,
   TaxMode,
   TenantStatus,
   trackOrderLookupSchema,
@@ -337,7 +339,7 @@ export class OrdersService {
         shopType,
         businessProfile,
         logoUrl: shop.logoUrl,
-        slogan: (receiptSettings as any).slogan || '',
+        slogan: (receiptSettings as Partial<ReceiptSettingsConfig>)?.slogan || '',
         phone: shop.phone,
         email: shop.email,
         address: shop.address,
@@ -1843,7 +1845,7 @@ export class OrdersController {
   @ApiOperation({ summary: 'Passer une commande client (avec ou sans compte) sur la vitrine' })
   createPublicOrder(
     @Param('slug') slug: string,
-    @Body(new ZodValidationPipe(createPublicOrderSchema)) body: any,
+    @Body(new ZodValidationPipe(createPublicOrderSchema)) body: z.infer<typeof createPublicOrderSchema>,
     @Req() req: RequestWithAuth,
   ) {
     const ip =
@@ -1926,7 +1928,7 @@ export class OrdersController {
   updateStatus(
     @Param('shopId') shopId: string,
     @Param('orderId') orderId: string,
-    @Body(new ZodValidationPipe(updateOrderStatusSchema)) body: any,
+    @Body(new ZodValidationPipe(updateOrderStatusSchema)) body: z.infer<typeof updateOrderStatusSchema>,
     @CurrentUser() user: AuthenticatedUser,
     @CurrentOperator() operator: DeclaredOperatorContext | undefined,
     @Req() req: RequestWithAuth,
@@ -1939,9 +1941,7 @@ export class OrdersController {
           ? 'orders:refuse'
           : body.status === 'IN_DELIVERY'
             ? 'orders:deliver'
-            : body.status === 'CONTACTED'
-              ? 'orders:contact'
-              : 'orders:prepare';
+            : 'orders:prepare';
       if (!perms || !perms[needed]) {
         throw new ForbiddenException({
           code: 'PERMISSION_DENIED',
@@ -1966,7 +1966,7 @@ export class OrdersController {
   completeOrder(
     @Param('shopId') shopId: string,
     @Param('orderId') orderId: string,
-    @Body(new ZodValidationPipe(completeOrderToSaleSchema)) body: any,
+    @Body(new ZodValidationPipe(completeOrderToSaleSchema)) body: z.infer<typeof completeOrderToSaleSchema>,
     @CurrentUser() user: AuthenticatedUser,
     @CurrentOperator() operator: DeclaredOperatorContext | undefined,
     @Req() req: RequestWithAuth,

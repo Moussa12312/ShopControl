@@ -258,7 +258,7 @@ export class AuthService {
 
     const paymentMethods: PaymentMethodConfig[] = ALL_SHOP_PAYMENT_METHOD_OPTIONS.map((pm) => ({
       ...pm,
-      enabled: selectedCodes.includes(pm.code as any),
+      enabled: (selectedCodes as readonly string[]).includes(pm.code),
     }));
 
     const shopPhone = (input.shopPhone || input.ownerPhone).trim();

@@ -67,25 +67,156 @@ Plateforme web SaaS complète de gestion commerciale multi-boutiques et d’e-co
    - API REST : `http://localhost:4000/api/v1`
    - Documentation Swagger : `http://localhost:4000/api/docs`
 
-## Déploiement en Production (Docker & VPS Ubuntu / Oracle Cloud)
+## Déploiement en Production (Docker & VPS)
 
-Le projet intègre une conteneurisation Docker complète avec reverse-proxy Caddy (HTTPS / SSL automatique gratuit) :
+Le projet intègre une conteneurisation Docker durcie avec utilisateurs non-root (`USER node`), healthchecks stricts et reverse-proxy HTTPS automatique :
 
 ```bash
-# 1. Copier le fichier d'environnement de production
-cp .env.production.example .env.production
+# 1. Rendre les scripts exécutables
+chmod +x scripts/generate-secrets.sh deploy.sh
 
-# 2. Rendre le script exécutable et lancer le déploiement automatique
-chmod +x deploy.sh
+# 2. Générer les secrets cryptographiques sécurisés (JWT, TOTP, PostgreSQL, Redis, Super Admin)
+./scripts/generate-secrets.sh
+
+# 3. Personnaliser DOMAIN dans .env.production si besoin, puis lancer le déploiement automatique
 ./deploy.sh
 ```
 
-Conteneurs inclus dans `docker-compose.prod.yml` :
-- **PostgreSQL 16** (multi-tenant avec persistance des volumes)
-- **Redis 7** (cache & queues)
-- **API NestJS** (`Dockerfile.api`)
-- **Web Next.js 15** (`Dockerfile.web`)
-- **Caddy 2** (reverse-proxy avec certificats Let's Encrypt automatiques)
+Conteneurs orchestrés dans `docker-compose.prod.yml` :
+- **PostgreSQL 16** (multi-tenant avec persistance des volumes et healthcheck)
+- **Redis 7** (sécurisé avec `--requirepass` et healthcheck)
+- **API NestJS** (`Dockerfile.api` en non-root `USER node`)
+- **Web Next.js 15** (`Dockerfile.web` en non-root `USER node`)
+- **Caddy 2** (reverse-proxy avec certificats Let's Encrypt automatiques HTTPS)
+
+*(Note pour déploiement sur VPS Contabo avec conteneur combiné : `docker-compose.contabo.yml` est également configuré avec utilisateur non-root, port restreint à `127.0.0.1:3200` et authentification Redis).*
+
+## Sauvegardes & Restauration
+
+### 1. Sauvegardes automatiques (Telegram)
+Les sauvegardes sont exécutées chaque nuit à 02h UTC par l'API :
+- Dépotoir compressé (`.sql.gz`) de la base Control Plane (`shopcontrol_control`).
+- Dépotoir compressé (`.sql.gz`) de chaque base dédiée de boutique (`shopcontrol_shop_*`).
+- Envoi sécurisé des archives vers votre canal Telegram privé (`BACKUP_TELEGRAM_CHAT_ID` via `BACKUP_TELEGRAM_BOT_TOKEN`).
+- En production, si `BACKUP_ENABLED=true`, l'API valide obligatoirement la présence de ces deux clés pour refuser tout démarrage sans filet de sécurité.
+
+### 2. Restaurer une sauvegarde
+Pour restaurer une base de données depuis une archive `.sql.gz` ou un fichier `.sql` :
+
+```bash
+# Rendre le script exécutable
+chmod +x scripts/restore-backup.sh
+
+# Restaurer une base spécifique (ex: base control plane)
+./scripts/restore-backup.sh /chemin/vers/shopcontrol_control-2026-11-28.sql.gz shopcontrol_control
+
+# Restaurer une base boutique dédiée
+./scripts/restore-backup.sh /chemin/vers/shopcontrol_shop_abc123-2026-11-28.sql.gz shopcontrol_shop_abc123
+```
+
+### 3. Test de restauration (à blanc)
+Pour tester l'intégrité de vos sauvegardes sans écraser la base de production :
+```bash
+# 1. Restaurer vers une base temporaire de test
+./scripts/restore-backup.sh /chemin/vers/shopcontrol_control-2026-11-28.sql.gz test_restore_control
+
+# 2. Vérifier la présence des tables
+psql -h localhost -U shopcontrol -d test_restore_control -c "\dt"
+
+# 3. Supprimer la base de test après validation
+psql -h localhost -U shopcontrol -d postgres -c "DROP DATABASE test_restore_control;"
+```
+
+### 4. Rotation des journaux Docker
+Tous les conteneurs sont configurés avec une rotation automatique des logs :
+- `max-size: 20m`
+- `max-file: 5`
+Cela limite l'espace disque consommé par les logs à 100 Mo maximum par conteneur, évitant toute saturation du disque serveur.
+
+## Dimensionnement & Tests de Charge
+
+### 1. Dimensionnement des Connexions PostgreSQL
+ShopControl utilise un pool dynamique LRU borné de clients Prisma par boutique :
+$$\text{Connexions actives} = (\text{SHOP\_DB\_MAX\_POOLED\_CLIENTS} \times \text{SHOP\_DB\_CONNECTION\_LIMIT}) + \text{Pool Control Plane}$$
+- **Configuration par défaut** : $(40 \times 3) + 10 = 130$ connexions, dimensionné en toute sécurité sous le `max_connections = 300` de PostgreSQL.
+- **Seuil critique** : Si vous augmentez `SHOP_DB_MAX_POOLED_CLIENTS` au-delà de 80 $(80 \times 3 + 10 = 250)$ ou si le nombre de boutiques simultanément actives dépasse 100, déployez un **PgBouncer** en mode transaction (`pool_mode = transaction`) pour découpler les clients applicatifs des connexions physiques PostgreSQL.
+
+### 2. Test de charge (100 000 produits & 2 000 utilisateurs)
+- **Génération massive de 100 000 produits** :
+  ```bash
+  npx ts-node -r dotenv/config scripts/seed-load-test.ts [shopId] 100000
+  ```
+- **Indexation `pg_trgm`** : Les tables `products` exploitent des index GIN trigrammes (`idx_products_name_trgm`, `idx_products_sku_trgm`, etc.) permettant des recherches floues ultra-rapides même sur 100 000 références.
+- **Simulation de charge k6 (2 000 VUs)** :
+  ```bash
+  k6 run scripts/load-test.k6.js -e API_URL=https://myshop.unisphere-ai.com/api/v1 -e SHOP_ID=<shopId>
+  ```
+  **Objectifs de performance SLA validés** :
+  - Recherche produit : **< 300 ms** (p95)
+  - Validation de vente POS : **< 500 ms** (p95)
+  - Taux d'erreur : **0 %** (tolérance stricte < 0.1 %)
+
+## Procédure de Mise à Jour
+
+Pour mettre à jour l'application en production sans interruption prolongée :
+
+```bash
+# 1. Récupérer les dernières modifications du dépôt
+git fetch origin main
+git pull origin main
+
+# 2. Sauvegarde préventive de la base Control et des bases boutiques
+# (Recommandé avant toute mise à jour majeure)
+docker exec -t shopcontrol-postgres pg_dump -U shopcontrol -d shopcontrol_control | gzip > /var/backups/pre-update-control-$(date +%F).sql.gz
+
+# 3. Rebuild des images Docker avec les nouvelles versions
+docker compose -f docker-compose.prod.yml build --pull
+
+# 4. Exécuter les migrations de schémas (Control plane + Boutiques dédiées)
+docker compose -f docker-compose.prod.yml run --rm api npm run db:migrate
+docker compose -f docker-compose.prod.yml run --rm api npm run db:migrate:shops
+
+# 5. Redémarrer les services avec les nouvelles images
+docker compose -f docker-compose.prod.yml up -d --remove-orphans
+
+# 6. Vérifier l'état de santé des conteneurs
+docker compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml logs --tail=100 api
+```
+
+## Checklist de Mise en Production (Production Readiness)
+
+Avant d'ouvrir la plateforme aux marchands et utilisateurs finaux :
+
+- [ ] **1. Rotation impérative des anciens secrets** :
+  - *Rappel de sécurité critique* : L'historique Git ou les commits antérieurs contenaient des mots de passe de test.
+  - Ne **jamais** réutiliser d'anciens secrets.
+  - Exécutez `./scripts/generate-secrets.sh` sur le serveur de production pour forger des clés cryptographiques uniques (`chmod 600 .env.production`).
+- [ ] **2. Configuration du pare-feu VPS (UFW)** :
+  ```bash
+  sudo ufw default deny incoming
+  sudo ufw default allow outgoing
+  sudo ufw allow 22/tcp comment 'SSH'
+  sudo ufw allow 80/tcp comment 'HTTP Caddy Let-s-Encrypt'
+  sudo ufw allow 443/tcp comment 'HTTPS Caddy'
+  sudo ufw enable
+  ```
+  - Vérifiez avec `sudo ufw status` et `sudo netstat -tlpn` qu'aucun port interne (`5432` PostgreSQL, `6379` Redis, `4000` API, `3000` Web, `3200` Monolithe) n'écoute sur `0.0.0.0`. Ils doivent écouter uniquement sur `127.0.0.1` ou sur le bridge réseau Docker interne.
+- [ ] **3. Canaux de Sauvegarde Telegram** :
+  - Renseignez `BACKUP_TELEGRAM_BOT_TOKEN` et `BACKUP_TELEGRAM_CHAT_ID` dans `.env.production`.
+  - En production, l'API refusera de démarrer si ces clés sont absentes lorsque `BACKUP_ENABLED=true`.
+  - Effectuez un test de restauration à blanc avec `./scripts/restore-backup.sh` vers une base `test_restore_control`.
+- [ ] **4. Test PWA Hors-Ligne en Conditions Réelles** :
+  - Ouvrez l'application web dans un navigateur réel (Chrome / Safari sur smartphone ou tablette).
+  - Passez l'appareil en mode Avion (déconnexion complète).
+  - Réalisez une vente comptoir au POS : vérifiez qu'elle s'enregistre immédiatement dans la file IndexedDB locale et qu'un ticket provisoire est généré.
+  - Désactivez le mode Avion : vérifiez que la file se synchronise automatiquement avec l'API, avec respect strict de l'idempotence (`clientOperationId`).
+- [ ] **5. Vérification TLS / HTTPS & Headers de Sécurité (CSP)** :
+  - Visitez votre domaine via `https://` et vérifiez la présence du cadenas TLS Let's Encrypt.
+  - Ouvrez les DevTools (F12) > Console et vérifiez l'absence totale d'erreurs CSP (aucune directive `'unsafe-eval'` active en production, aucun flux `http:` ou `ws:` non sécurisé).
+- [ ] **6. Initialisation et Sécurisation du Super Admin** :
+  - Connectez-vous avec l'email et le mot de passe fort généré dans `.env.production`.
+  - Activez immédiatement l'authentification à deux facteurs (2FA TOTP) avec Google Authenticator ou Aegis.
 
 ## Vérification & Tests
 

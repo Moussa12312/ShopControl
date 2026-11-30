@@ -1,6 +1,6 @@
 # ============================================================================
-# Dockerfile Tout-en-Un (Web Next.js + API NestJS) pour Hugging Face Spaces
-# Offre 16 Go de RAM + 2 vCPU Gratuits (port public 7860, API interne 4000)
+# Dockerfile Tout-en-Un (Web Next.js + API NestJS)
+# Exécution sécurisée en non-root (USER node)
 # ============================================================================
 
 FROM node:20-alpine AS builder
@@ -37,7 +37,7 @@ ENV API_INTERNAL_URL=http://127.0.0.1:4000
 RUN npm run build
 
 # ============================================================================
-# Image finale d'exécution (Runner)
+# Image finale d'exécution (Runner) - Non-Root (USER node)
 # ============================================================================
 FROM node:20-alpine AS runner
 
@@ -58,16 +58,20 @@ COPY apps/web/package*.json ./apps/web/
 
 RUN npm ci --omit=dev
 
-COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
-COPY --from=builder /app/apps/api/dist ./apps/api/dist
-COPY --from=builder /app/apps/api/prisma ./apps/api/prisma
-COPY --from=builder /app/apps/api/src/generated ./apps/api/src/generated
-COPY --from=builder /app/apps/web/.next ./apps/web/.next
-COPY --from=builder /app/apps/web/public ./apps/web/public
-COPY --from=builder /app/apps/web/next.config.ts ./apps/web/next.config.ts
+COPY --from=builder --chown=node:node /app/packages/shared/dist ./packages/shared/dist
+COPY --from=builder --chown=node:node /app/apps/api/dist ./apps/api/dist
+COPY --from=builder --chown=node:node /app/apps/api/prisma ./apps/api/prisma
+COPY --from=builder --chown=node:node /app/apps/api/src/generated ./apps/api/src/generated
+COPY --from=builder --chown=node:node /app/apps/web/.next ./apps/web/.next
+COPY --from=builder --chown=node:node /app/apps/web/public ./apps/web/public
+COPY --from=builder --chown=node:node /app/apps/web/next.config.ts ./apps/web/next.config.ts
 
 COPY start-hf.sh /app/start-hf.sh
-RUN chmod +x /app/start-hf.sh && mkdir -p /app/uploads /app/apps/api/uploads && chmod -R 777 /app
+RUN chmod +x /app/start-hf.sh && \
+    mkdir -p /app/uploads /app/apps/api/uploads /app/apps/web/.next/cache && \
+    chown -R node:node /app
+
+USER node
 
 EXPOSE 7860
 

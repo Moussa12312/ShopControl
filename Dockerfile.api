@@ -1,4 +1,4 @@
-# Multi-stage Dockerfile for ShopControl API
+# Multi-stage Dockerfile for ShopControl API - Non-Root (USER node)
 FROM node:20-alpine AS builder
 
 WORKDIR /app
@@ -36,11 +36,15 @@ COPY apps/api/package*.json ./apps/api/
 
 RUN npm ci --omit=dev
 
-COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
-COPY --from=builder /app/apps/api/dist ./apps/api/dist
-COPY --from=builder /app/apps/api/prisma ./apps/api/prisma
-COPY --from=builder /app/apps/api/src/generated ./apps/api/src/generated
+COPY --from=builder --chown=node:node /app/packages/shared/dist ./packages/shared/dist
+COPY --from=builder --chown=node:node /app/apps/api/dist ./apps/api/dist
+COPY --from=builder --chown=node:node /app/apps/api/prisma ./apps/api/prisma
+COPY --from=builder --chown=node:node /app/apps/api/src/generated ./apps/api/src/generated
 
+RUN mkdir -p /app/uploads /app/apps/api/uploads && \
+    chown -R node:node /app
+
+USER node
 WORKDIR /app/apps/api
 
 EXPOSE 4000

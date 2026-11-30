@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
-echo "=== Déploiement Automatique ShopControl sur VPS Ubuntu ==="
+echo "=== Déploiement Sécurisé ShopControl sur VPS Ubuntu ==="
 
 # 1. Mise à jour système et installation Docker si non présent
 if ! command -v docker &> /dev/null; then
@@ -20,11 +20,12 @@ if ! command -v docker &> /dev/null; then
     sudo usermod -aG docker "$USER"
 fi
 
-# 2. Vérification fichier d'environnement
+# 2. Vérification stricte du fichier d'environnement de production
 if [ ! -f .env.production ]; then
-    echo "Création du fichier .env.production à partir du modèle..."
-    cp .env.production.example .env.production
-    echo "ATTENTION : Veuillez vérifier et personnaliser .env.production avant de relancer !"
+    echo "[-] ERREUR CRITIQUE : Le fichier .env.production n'existe pas." >&2
+    echo "[!] Veuillez d'abord exécuter : ./scripts/generate-secrets.sh" >&2
+    echo "[!] Vérifiez et ajustez vos paramètres dans .env.production avant de relancer deploy.sh." >&2
+    exit 1
 fi
 
 # 3. Ouverture des ports pare-feu Ubuntu (iptables / ufw)
@@ -35,11 +36,6 @@ if command -v ufw &> /dev/null; then
     sudo ufw --force enable || true
 fi
 
-# Pour Oracle Cloud iptables spécifique :
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT 2>/dev/null || true
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT 2>/dev/null || true
-sudo netfilter-persistent save 2>/dev/null || true
-
 # 4. Lancement des conteneurs
 echo "Construction et démarrage des conteneurs..."
 docker compose -f docker-compose.prod.yml build
@@ -48,7 +44,8 @@ docker compose -f docker-compose.prod.yml up -d
 # 5. Attente et migration initiale
 echo "Attente de l'initialisation de la base de données..."
 sleep 10
-docker compose -f docker-compose.prod.yml exec api npm run db:migrate || true
+# Retrait du || true : toute erreur de migration interrompt immédiatement le script et est visible
+docker compose -f docker-compose.prod.yml exec api npm run db:migrate
 
 echo "=== Déploiement terminé avec succès ! ==="
 docker compose -f docker-compose.prod.yml ps

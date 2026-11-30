@@ -15,6 +15,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { z } from 'zod';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   CategorySellingMode,
@@ -204,11 +205,12 @@ export class CatalogService {
       status?: string;
       page?: number;
       limit?: number;
+      cursor?: string;
     },
   ) {
     const client = await this.shopDbManager.getClientForShop(shopId);
     const page = Math.max(1, params.page || 1);
-    const limit = Math.min(1000, Math.max(1, params.limit || 50));
+    const limit = Math.min(200, Math.max(1, params.limit || 50));
     const showCost = this.canReadCosts(user, shopId);
 
     const where: Record<string, unknown> = {};
@@ -235,9 +237,11 @@ export class CatalogService {
       client.product.count({ where }),
       client.product.findMany({
         where,
-        orderBy: [{ isPinnedPos: 'desc' }, { name: 'asc' }],
-        skip: (page - 1) * limit,
+        orderBy: [{ isPinnedPos: 'desc' }, { id: 'asc' }],
         take: limit,
+        ...(params.cursor
+          ? { skip: 1, cursor: { id: params.cursor } }
+          : { skip: (page - 1) * limit }),
         include: {
           category: { select: { id: true, name: true } },
           variants: { where: { isActive: true }, orderBy: { name: 'asc' } },
@@ -336,6 +340,7 @@ export class CatalogService {
       total,
       page,
       limit,
+      nextCursor: products.length === limit ? products[products.length - 1].id : null,
     };
   }
 
@@ -989,7 +994,7 @@ export class CatalogController {
   @ApiOperation({ summary: 'Créer une catégorie produit' })
   createCategory(
     @Param('shopId') shopId: string,
-    @Body(new ZodValidationPipe(createCategorySchema)) body: any,
+    @Body(new ZodValidationPipe(createCategorySchema)) body: z.infer<typeof createCategorySchema>,
   ) {
     return this.catalogService.createCategory(shopId, body);
   }
@@ -1009,7 +1014,7 @@ export class CatalogController {
   updateCategory(
     @Param('shopId') shopId: string,
     @Param('categoryId') categoryId: string,
-    @Body(new ZodValidationPipe(updateCategorySchema)) body: any,
+    @Body(new ZodValidationPipe(updateCategorySchema)) body: z.infer<typeof updateCategorySchema>,
   ) {
     return this.catalogService.updateCategory(shopId, categoryId, body);
   }
@@ -1026,6 +1031,7 @@ export class CatalogController {
     @Query('status') status?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('cursor') cursor?: string,
   ) {
     return this.catalogService.listProducts(shopId, user, {
       search,
@@ -1033,6 +1039,7 @@ export class CatalogController {
       status,
       page: page ? Number(page) : 1,
       limit: limit ? Number(limit) : 50,
+      cursor,
     });
   }
 
@@ -1042,7 +1049,7 @@ export class CatalogController {
   @ApiOperation({ summary: 'Créer un produit dans la base dédiée de la boutique' })
   createProduct(
     @Param('shopId') shopId: string,
-    @Body(new ZodValidationPipe(createProductSchema)) body: any,
+    @Body(new ZodValidationPipe(createProductSchema)) body: z.infer<typeof createProductSchema>,
     @CurrentUser() user: AuthenticatedUser,
     @CurrentOperator() operator: DeclaredOperatorContext | undefined,
     @Req() req: RequestWithAuth,
@@ -1061,7 +1068,7 @@ export class CatalogController {
   updateProduct(
     @Param('shopId') shopId: string,
     @Param('productId') productId: string,
-    @Body(new ZodValidationPipe(updateProductSchema)) body: any,
+    @Body(new ZodValidationPipe(updateProductSchema)) body: z.infer<typeof updateProductSchema>,
     @CurrentUser() user: AuthenticatedUser,
     @CurrentOperator() operator: DeclaredOperatorContext | undefined,
     @Req() req: RequestWithAuth,
@@ -1098,7 +1105,7 @@ export class CatalogController {
   ventilateStock(
     @Param('shopId') shopId: string,
     @Param('productId') productId: string,
-    @Body(new ZodValidationPipe(ventilateProductStockSchema)) body: any,
+    @Body(new ZodValidationPipe(ventilateProductStockSchema)) body: z.infer<typeof ventilateProductStockSchema>,
     @CurrentUser() user: AuthenticatedUser,
     @CurrentOperator() operator: DeclaredOperatorContext | undefined,
     @Req() req: RequestWithAuth,

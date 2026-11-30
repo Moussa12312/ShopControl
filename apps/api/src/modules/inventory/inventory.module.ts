@@ -1,4 +1,5 @@
 import * as crypto from 'crypto';
+import { z } from 'zod';
 import { Response } from 'express';
 import {
   Body,
@@ -828,11 +829,18 @@ export class InventoryService {
 
   async listMovements(
     shopId: string,
-    params: { productId?: string; movementType?: string; search?: string; page?: number; limit?: number },
+    params: {
+      productId?: string;
+      movementType?: string;
+      search?: string;
+      page?: number;
+      limit?: number;
+      cursor?: string;
+    },
   ) {
     const client = await this.shopDbManager.getClientForShop(shopId);
     const page = Math.max(1, params.page || 1);
-    const limit = Math.min(100, Math.max(1, params.limit || 30));
+    const limit = Math.min(200, Math.max(1, params.limit || 30));
 
     const where: Record<string, unknown> = {};
     if (params.productId) where.productId = params.productId;
@@ -852,8 +860,10 @@ export class InventoryService {
       client.stockMovement.findMany({
         where,
         orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
         take: limit,
+        ...(params.cursor
+          ? { skip: 1, cursor: { id: params.cursor } }
+          : { skip: (page - 1) * limit }),
         include: {
           product: {
             select: {
@@ -895,6 +905,7 @@ export class InventoryService {
       total,
       page,
       limit,
+      nextCursor: items.length === limit ? items[items.length - 1].id : null,
     };
   }
 
@@ -1475,12 +1486,14 @@ export class InventoryController {
     @Query('movementType') movementType?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('cursor') cursor?: string,
   ) {
     return this.inventoryService.listMovements(shopId, {
       productId,
       movementType,
       page: page ? Number(page) : 1,
       limit: limit ? Number(limit) : 30,
+      cursor,
     });
   }
 
@@ -1499,7 +1512,7 @@ export class InventoryController {
   @ApiOperation({ summary: 'Enregistrer une correction / perte de stock motivée et tracée' })
   adjust(
     @Param('shopId') shopId: string,
-    @Body(new ZodValidationPipe(stockAdjustmentSchema)) body: any,
+    @Body(new ZodValidationPipe(stockAdjustmentSchema)) body: z.infer<typeof stockAdjustmentSchema>,
     @CurrentUser() user: AuthenticatedUser,
     @CurrentOperator() operator: DeclaredOperatorContext | undefined,
     @Req() req: RequestWithAuth,
@@ -1518,7 +1531,7 @@ export class InventoryController {
   @ApiOperation({ summary: 'Valider un inventaire physique (comparaison théorique vs compté)' })
   inventory(
     @Param('shopId') shopId: string,
-    @Body(new ZodValidationPipe(physicalInventorySchema)) body: any,
+    @Body(new ZodValidationPipe(physicalInventorySchema)) body: z.infer<typeof physicalInventorySchema>,
     @CurrentUser() user: AuthenticatedUser,
     @CurrentOperator() operator: DeclaredOperatorContext | undefined,
     @Req() req: RequestWithAuth,
@@ -1545,7 +1558,7 @@ export class InventoryController {
   @ApiOperation({ summary: 'Enregistrer un nouveau lot avec date de péremption (DLC) et créditer le stock' })
   createBatch(
     @Param('shopId') shopId: string,
-    @Body(new ZodValidationPipe(createProductBatchSchema)) body: any,
+    @Body(new ZodValidationPipe(createProductBatchSchema)) body: z.infer<typeof createProductBatchSchema>,
     @CurrentUser() user: AuthenticatedUser,
     @CurrentOperator() operator: DeclaredOperatorContext | undefined,
     @Req() req: RequestWithAuth,
@@ -1565,7 +1578,7 @@ export class InventoryController {
   writeOffBatch(
     @Param('shopId') shopId: string,
     @Param('batchId') batchId: string,
-    @Body(new ZodValidationPipe(writeOffBatchSchema)) body: any,
+    @Body(new ZodValidationPipe(writeOffBatchSchema)) body: z.infer<typeof writeOffBatchSchema>,
     @CurrentUser() user: AuthenticatedUser,
     @CurrentOperator() operator: DeclaredOperatorContext | undefined,
     @Req() req: RequestWithAuth,

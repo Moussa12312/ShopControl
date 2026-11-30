@@ -45,7 +45,7 @@ const envSchema = z
     CORS_ORIGINS: z.string().default('http://localhost:3000'),
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET doit contenir au moins 32 caractères.'),
     JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET doit contenir au moins 32 caractères.'),
-    JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(604800).default(86400),
+    JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(604800).default(1800),
     SESSION_TTL_OWNER_HOURS: z.coerce.number().int().min(1).max(8760).default(720),
     SESSION_TTL_AGENT_HOURS: z.coerce.number().int().min(1).max(8760).default(720),
     SESSION_TTL_SUPER_ADMIN_HOURS: z.coerce.number().int().min(1).max(8760).default(720),
@@ -66,41 +66,93 @@ const envSchema = z
     // Sauvegarde quotidienne vers un canal Telegram privé.
     BACKUP_ENABLED: z
       .enum(['true', 'false'])
-      .default('false')
+      .default(process.env.NODE_ENV === 'production' ? 'true' : 'false')
       .transform((v) => v === 'true'),
     BACKUP_TELEGRAM_BOT_TOKEN: z.string().optional().transform((v) => v || undefined),
     BACKUP_TELEGRAM_CHAT_ID: z.string().optional().transform((v) => v || undefined),
     PG_DUMP_PATH: z.string().default('pg_dump'),
+    BOOTSTRAP_SUPER_ADMIN_EMAIL: z.string().email().optional(),
+    BOOTSTRAP_SUPER_ADMIN_PASSWORD: z.string().optional(),
+    BOOTSTRAP_SUPER_ADMIN_NAME: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {
-      if (DEV_INSECURE_SECRETS.has(data.JWT_ACCESS_SECRET) || data.JWT_ACCESS_SECRET.includes('dev_')) {
+      if (
+        DEV_INSECURE_SECRETS.has(data.JWT_ACCESS_SECRET) ||
+        data.JWT_ACCESS_SECRET.toLowerCase().includes('dev_') ||
+        data.JWT_ACCESS_SECRET.toLowerCase().includes('change')
+      ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['JWT_ACCESS_SECRET'],
           message: 'En production, JWT_ACCESS_SECRET ne peut pas utiliser la valeur de développement.',
         });
       }
-      if (DEV_INSECURE_SECRETS.has(data.JWT_REFRESH_SECRET) || data.JWT_REFRESH_SECRET.includes('dev_')) {
+      if (
+        DEV_INSECURE_SECRETS.has(data.JWT_REFRESH_SECRET) ||
+        data.JWT_REFRESH_SECRET.toLowerCase().includes('dev_') ||
+        data.JWT_REFRESH_SECRET.toLowerCase().includes('change')
+      ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['JWT_REFRESH_SECRET'],
           message: 'En production, JWT_REFRESH_SECRET ne peut pas utiliser la valeur de développement.',
         });
       }
-      if (DEV_INSECURE_SECRETS.has(data.TOTP_ENCRYPTION_KEY)) {
+      if (
+        DEV_INSECURE_SECRETS.has(data.TOTP_ENCRYPTION_KEY) ||
+        data.TOTP_ENCRYPTION_KEY.toLowerCase().includes('change')
+      ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['TOTP_ENCRYPTION_KEY'],
           message: 'En production, TOTP_ENCRYPTION_KEY ne peut pas utiliser la clé hexadécimale d’exemple.',
         });
       }
-      if (data.POSTGRES_PASSWORD === 'shopcontrol_dev_change_me') {
+      const pgLower = data.POSTGRES_PASSWORD.toLowerCase();
+      if (
+        DEV_INSECURE_SECRETS.has(data.POSTGRES_PASSWORD) ||
+        pgLower.includes('change') ||
+        pgLower.includes('replace')
+      ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['POSTGRES_PASSWORD'],
-          message: 'En production, POSTGRES_PASSWORD doit être un mot de passe sécurisé non-par-défaut.',
+          message: 'En production, POSTGRES_PASSWORD doit être un mot de passe sécurisé et ne doit pas contenir "change" ou "replace".',
         });
+      }
+      if (data.BOOTSTRAP_SUPER_ADMIN_PASSWORD) {
+        const adminPass = data.BOOTSTRAP_SUPER_ADMIN_PASSWORD;
+        if (adminPass.length < 12) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['BOOTSTRAP_SUPER_ADMIN_PASSWORD'],
+            message: 'En production, BOOTSTRAP_SUPER_ADMIN_PASSWORD doit contenir au moins 12 caractères.',
+          });
+        }
+        if (adminPass.toLowerCase().includes('change')) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['BOOTSTRAP_SUPER_ADMIN_PASSWORD'],
+            message: 'En production, BOOTSTRAP_SUPER_ADMIN_PASSWORD ne doit pas contenir "change".',
+          });
+        }
+      }
+      if (data.BACKUP_ENABLED) {
+        if (!data.BACKUP_TELEGRAM_BOT_TOKEN) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['BACKUP_TELEGRAM_BOT_TOKEN'],
+            message: 'Lorsque BACKUP_ENABLED est activé, BACKUP_TELEGRAM_BOT_TOKEN est obligatoire.',
+          });
+        }
+        if (!data.BACKUP_TELEGRAM_CHAT_ID) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['BACKUP_TELEGRAM_CHAT_ID'],
+            message: 'Lorsque BACKUP_ENABLED est activé, BACKUP_TELEGRAM_CHAT_ID est obligatoire.',
+          });
+        }
       }
     }
   });
