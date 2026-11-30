@@ -102,8 +102,9 @@ sed -i "s|^TOTP_ENCRYPTION_KEY=.*|TOTP_ENCRYPTION_KEY=${TOTP_KEY}|" "$ENV_FILE"
 sed -i "s|^BOOTSTRAP_SUPER_ADMIN_PASSWORD=.*|BOOTSTRAP_SUPER_ADMIN_PASSWORD=${ADMIN_PASS}|" "$ENV_FILE"
 
 # Reconstruire les URLs PostgreSQL avec le nouveau mot de passe
-sed -i "s|^DATABASE_URL=.*|DATABASE_URL=postgresql://shopcontrol:${PG_PASS}@shopcontrol_postgres:5432/shopcontrol_control?schema=public|" "$ENV_FILE"
-sed -i "s|^POSTGRES_ADMIN_URL=.*|POSTGRES_ADMIN_URL=postgresql://shopcontrol:${PG_PASS}@shopcontrol_postgres:5432/postgres|" "$ENV_FILE"
+sed -i "s|^DATABASE_URL=.*|DATABASE_URL=postgresql://shopcontrol:${PG_PASS}@postgres:5432/shopcontrol_control?schema=public|" "$ENV_FILE"
+sed -i "s|^POSTGRES_ADMIN_URL=.*|POSTGRES_ADMIN_URL=postgresql://shopcontrol:${PG_PASS}@postgres:5432/postgres|" "$ENV_FILE"
+sed -i "s|^REDIS_URL=.*|REDIS_URL=redis://:${REDIS_PASS}@redis:6379|" "$ENV_FILE"
 
 # Restriction stricte des permissions
 chmod 600 "$ENV_FILE" 2>/dev/null || true
