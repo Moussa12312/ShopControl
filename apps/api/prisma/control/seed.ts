@@ -18,13 +18,43 @@ async function main(): Promise<void> {
   await prisma.$connect();
 
   try {
+    const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
+
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
-      console.log(`[seed] Super Admin déjà présent : ${existing.email} (${existing.id})`);
+      await prisma.user.update({
+        where: { id: existing.id },
+        data: {
+          role: 'SUPER_ADMIN',
+          passwordHash,
+          isActive: true,
+          failedLoginCount: 0,
+          lockedUntil: null,
+        },
+      });
+      console.log(`[seed] Super Admin mis à jour avec succès : ${existing.email} (${existing.id})`);
       return;
     }
 
-    const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
+    const oldSuperAdmin = await prisma.user.findFirst({
+      where: { role: 'SUPER_ADMIN' },
+    });
+    if (oldSuperAdmin) {
+      await prisma.user.update({
+        where: { id: oldSuperAdmin.id },
+        data: {
+          email,
+          fullName,
+          passwordHash,
+          isActive: true,
+          failedLoginCount: 0,
+          lockedUntil: null,
+        },
+      });
+      console.log(`[seed] Super Admin migré avec succès vers : ${email} (${oldSuperAdmin.id})`);
+      return;
+    }
+
     const created = await prisma.user.create({
       data: {
         role: 'SUPER_ADMIN',
