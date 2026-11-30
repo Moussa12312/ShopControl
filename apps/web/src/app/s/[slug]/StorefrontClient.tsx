@@ -197,11 +197,6 @@ export function ProductPriceDisplay({
           {formatXof(originalPriceXof)}
         </span>
         {unit ? <span className="font-normal text-slate-500 text-xs"> / {unit}</span> : null}
-        {discountPercent ? (
-          <span className="rounded-md bg-rose-600 text-white px-1.5 py-0.2 text-[10px] font-extrabold tracking-tight">
-            -{discountPercent}%
-          </span>
-        ) : null}
       </div>
       {savingsXof && savingsXof > 0 ? (
         <p className="text-[11px] font-bold text-emerald-700">
@@ -1094,6 +1089,11 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                           <Package className="h-6 w-6" />
                         </span>
                       )}
+                      {p.discountPercent ? (
+                        <span className="absolute right-1 top-1 z-10 rounded-full bg-rose-600 px-1 py-0.2 text-[8px] font-extrabold text-white shadow-xs">
+                          -{p.discountPercent}%
+                        </span>
+                      ) : null}
                     </button>
 
                     <div className="min-w-0 flex-1">
@@ -1242,6 +1242,11 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                             <Package className="h-8 w-8" />
                           </span>
                         )}
+                        {p.discountPercent ? (
+                          <span className="absolute right-1 top-1 z-10 rounded-full bg-rose-600 px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow-xs">
+                            -{p.discountPercent}%
+                          </span>
+                        ) : null}
                       </button>
 
                       <div className="min-w-0 flex-1">
@@ -1508,6 +1513,13 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                       ) : (
                         <Package className="h-12 w-12 text-slate-300" />
                       )}
+
+                      {detailProduct.discountPercent ? (
+                        <span className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-1 text-xs font-extrabold text-white shadow-md">
+                          <Tag className="h-3 w-3" />
+                          -{detailProduct.discountPercent}%
+                        </span>
+                      ) : null}
 
                       {photos.length > 1 ? (
                         <>
