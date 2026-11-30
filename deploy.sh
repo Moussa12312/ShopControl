@@ -52,9 +52,36 @@ COMPOSE_CMD="docker compose --env-file .env.production -f docker-compose.contabo
 $COMPOSE_CMD build
 $COMPOSE_CMD up -d --remove-orphans
 
-# 6. Attente et vérification de santé
+# 6. Reconnexion automatique au proxy Nginx Unisphere
+echo "Reconnexion au proxy Nginx et rechargement..."
+APP_ID=$(docker compose -f docker-compose.contabo.yml ps -q shopcontrol_app 2>/dev/null || true)
+if [ -n "$APP_ID" ] && docker ps -q -f name=unisphere_nginx | grep -q .; then
+    docker network connect shopcontrol_net unisphere_nginx 2>/dev/null || true
+    for net in $(docker inspect unisphere_nginx --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{"\n"}}{{end}}' 2>/dev/null); do
+        if [ -n "$net" ]; then
+            docker network connect "$net" "$APP_ID" 2>/dev/null || true
+        fi
+    done
+    for net in $(docker inspect "$APP_ID" --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{"\n"}}{{end}}' 2>/dev/null); do
+        if [ -n "$net" ]; then
+            docker network connect "$net" unisphere_nginx 2>/dev/null || true
+        fi
+    done
+    docker exec unisphere_nginx nginx -s reload 2>/dev/null || true
+fi
+
+# 7. Attente et vérification de santé
 echo "Attente du démarrage des services..."
-sleep 10
+for i in $(seq 1 30); do
+  if curl -sf -o /dev/null http://127.0.0.1:3200 2>/dev/null; then
+    echo "✅ Serveur local prêt !"
+    break
+  fi
+  sleep 2
+done
+
+echo "Test de l'accès public HTTPS..."
+curl -I https://myshop.unisphere-ai.com || true
 
 echo "=== Déploiement terminé avec succès ! ==="
 $COMPOSE_CMD ps
