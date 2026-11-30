@@ -28,6 +28,10 @@ if [ ! -f .env.production ]; then
     exit 1
 fi
 
+# Synchronisation de sécurité vers .env local (lu nativement par Docker Compose)
+cp -f .env.production .env
+chmod 600 .env
+
 # 3. Ouverture des ports pare-feu Ubuntu (iptables / ufw)
 if command -v ufw &> /dev/null; then
     sudo ufw allow 22/tcp || true
