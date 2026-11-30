@@ -13,6 +13,7 @@ import {
   Copy,
   ExternalLink,
   Eye,
+  LayoutGrid,
   LogOut,
   MapPin,
   MessageCircle,
@@ -281,6 +282,9 @@ interface StorefrontData {
       defaultDeliveryFeeXof: number;
       deliveryZones?: Array<{ name: string; feeXof: number }>;
       whatsappNumber?: string;
+      depositPhoneOrange?: string;
+      depositPhoneWave?: string;
+      depositPhoneMoov?: string;
       allowOutOfHoursOrders: boolean;
       outOfHoursMessage?: string;
     };
@@ -391,6 +395,31 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
   const [orderErr, setOrderErr] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState<OrderConfirmation | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  // Choix de paiement vitrine : Espèces / Livraison ou Mobile Money (Orange Money, Wave, Moov Money)
+  const [paymentChoice, setPaymentChoice] = useState<'CASH' | 'ORANGE_MONEY' | 'WAVE' | 'MOOV_MONEY'>('CASH');
+  const [mobileMoneyRef, setMobileMoneyRef] = useState('');
+  const [copiedDepositPhone, setCopiedDepositPhone] = useState(false);
+
+  const getDepositPhoneForOperator = (op: 'ORANGE_MONEY' | 'WAVE' | 'MOOV_MONEY') => {
+    if (op === 'ORANGE_MONEY' && deliveryCfg.depositPhoneOrange?.trim()) {
+      return deliveryCfg.depositPhoneOrange.trim();
+    }
+    if (op === 'WAVE' && deliveryCfg.depositPhoneWave?.trim()) {
+      return deliveryCfg.depositPhoneWave.trim();
+    }
+    if (op === 'MOOV_MONEY' && deliveryCfg.depositPhoneMoov?.trim()) {
+      return deliveryCfg.depositPhoneMoov.trim();
+    }
+    return deliveryCfg.whatsappNumber?.trim() || shop.phone?.trim() || '';
+  };
+
+  const handleCopyDepositPhone = (num: string) => {
+    if (!num) return;
+    void navigator.clipboard?.writeText(num);
+    setCopiedDepositPhone(true);
+    setTimeout(() => setCopiedDepositPhone(false), 2000);
+  };
 
   // Chat public amélioré
   const [chatOpen, setChatOpen] = useState(false);
@@ -740,6 +769,10 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cart.length === 0) return;
+    if (paymentChoice !== 'CASH' && !mobileMoneyRef.trim()) {
+      setOrderErr('Veuillez renseigner la référence ID de transfert reçue par message pour finaliser votre commande Mobile Money.');
+      return;
+    }
     setOrderErr(null);
     setSubmitting(true);
     try {
@@ -752,6 +785,8 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
           deliveryDistrict: fulfillmentMode === 'DELIVERY' ? deliveryDistrict.trim() || undefined : undefined,
           deliveryAddress: fulfillmentMode === 'DELIVERY' ? deliveryAddress.trim() || undefined : undefined,
           deliveryNotes: deliveryNotes.trim() || undefined,
+          paymentMethod: paymentChoice,
+          paymentReference: paymentChoice !== 'CASH' ? mobileMoneyRef.trim() : undefined,
           websiteHp,
           items: cart.map((c) => ({
             productId: c.product.id,
@@ -956,48 +991,107 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
             </div>
           ) : null}
 
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-200/60" />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Rechercher un produit…"
-                className="w-full rounded-xl border border-white/15 bg-white/10 py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-emerald-200/60 focus:border-limeglow-400 focus:bg-white/15"
-              />
-            </div>
+          {/* Barre de recherche */}
+          <div className="relative w-full">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-200/60" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Rechercher un produit…"
+              className="w-full rounded-xl border border-white/15 bg-white/10 py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-emerald-200/60 focus:border-limeglow-400 focus:bg-white/15"
+            />
+          </div>
 
-            {categories.length > 0 ? (
-              <div className="flex w-full max-w-full min-w-0 gap-1.5 overflow-x-auto pb-1 sm:w-auto sm:max-w-[60%] sm:pb-0">
+          {/* Catégories façon Statuts WhatsApp / Stories Instagram */}
+          {categories.length > 0 ? (
+            <div className="mt-3.5 pt-3 border-t border-white/10">
+              <div className="flex items-start gap-3 sm:gap-4 overflow-x-auto pb-2 scrollbar-none scroll-smooth">
+                {/* 1. Statut "Tout le catalogue" */}
                 <button
                   type="button"
                   onClick={() => setCatId('')}
-                  className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                    catId === ''
-                      ? 'bg-white text-forest-950'
-                      : 'bg-white/10 text-emerald-100 hover:bg-white/20'
-                  }`}
+                  className="flex flex-col items-center gap-1.5 shrink-0 focus:outline-none group"
                 >
-                  Tout ({products.length})
-                </button>
-                {categories.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setCatId(c.id)}
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                      catId === c.id
-                        ? 'bg-white text-forest-950'
-                        : 'bg-white/10 text-emerald-100 hover:bg-white/20'
+                  <div
+                    className={`relative flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full transition-all duration-200 ${
+                      catId === ''
+                        ? 'p-[2.5px] bg-gradient-to-tr from-lime-400 via-emerald-400 to-teal-300 ring-2 ring-limeglow-400/90 shadow-lg shadow-limeglow-500/20 scale-105'
+                        : 'p-[2px] bg-white/20 hover:bg-white/40 group-hover:scale-105'
                     }`}
                   >
-                    {c.name}
-                  </button>
-                ))}
+                    <div className="w-full h-full rounded-full bg-forest-900 flex items-center justify-center overflow-hidden">
+                      <LayoutGrid className={`w-5 h-5 sm:w-6 sm:h-6 transition ${catId === '' ? 'text-limeglow-300' : 'text-emerald-100 group-hover:text-white'}`} />
+                    </div>
+                    {catId === '' ? (
+                      <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-limeglow-400 border-2 border-forest-950 flex items-center justify-center">
+                        <span className="w-1.5 h-1.5 rounded-full bg-forest-950" />
+                      </span>
+                    ) : null}
+                  </div>
+                  <span
+                    className={`text-[11px] font-semibold text-center truncate max-w-[70px] sm:max-w-[80px] transition ${
+                      catId === '' ? 'text-limeglow-300 font-bold' : 'text-emerald-100/80 group-hover:text-white'
+                    }`}
+                  >
+                    Tout ({products.length})
+                  </span>
+                </button>
+
+                {/* 2. Statuts des Catégories avec photo représentative */}
+                {categories.map((c) => {
+                  const representativeProduct = products.find(
+                    (p) => p.categoryId === c.id && p.imageUrls && p.imageUrls.length > 0 && p.imageUrls[0],
+                  );
+                  const imageUrl = representativeProduct?.imageUrls?.[0];
+                  const isSelected = catId === c.id;
+
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setCatId(c.id)}
+                      className="flex flex-col items-center gap-1.5 shrink-0 focus:outline-none group"
+                    >
+                      <div
+                        className={`relative flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full transition-all duration-200 ${
+                          isSelected
+                            ? 'p-[2.5px] bg-gradient-to-tr from-lime-400 via-emerald-400 to-teal-300 ring-2 ring-limeglow-400/90 shadow-lg shadow-limeglow-500/20 scale-105'
+                            : 'p-[2px] bg-white/20 hover:bg-white/40 group-hover:scale-105'
+                        }`}
+                      >
+                        <div className="w-full h-full rounded-full bg-forest-900 flex items-center justify-center overflow-hidden">
+                          {imageUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={imageUrl}
+                              alt={c.name}
+                              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
+                            />
+                          ) : (
+                            <Tag className={`w-5 h-5 transition ${isSelected ? 'text-limeglow-300' : 'text-emerald-200 group-hover:text-white'}`} />
+                          )}
+                        </div>
+                        {isSelected ? (
+                          <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-limeglow-400 border-2 border-forest-950 flex items-center justify-center">
+                            <span className="w-1.5 h-1.5 rounded-full bg-forest-950" />
+                          </span>
+                        ) : null}
+                      </div>
+                      <span
+                        className={`text-[11px] font-semibold text-center truncate max-w-[70px] sm:max-w-[80px] transition ${
+                          isSelected ? 'text-limeglow-300 font-bold' : 'text-emerald-100/80 group-hover:text-white'
+                        }`}
+                        title={c.name}
+                      >
+                        {c.name}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -1850,6 +1944,23 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                     <p className="mt-1 text-sm font-bold text-slate-700 tabular">
                       Total : {formatXof(confirmed.totalXof)}
                     </p>
+                    <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 px-3 py-1 text-xs font-semibold text-emerald-800">
+                      <span>Paiement :</span>
+                      <strong>
+                        {paymentChoice === 'ORANGE_MONEY'
+                          ? 'Orange Money'
+                          : paymentChoice === 'WAVE'
+                            ? 'Wave'
+                            : paymentChoice === 'MOOV_MONEY'
+                              ? 'Moov Money'
+                              : 'À la livraison / au retrait'}
+                      </strong>
+                      {mobileMoneyRef.trim() ? (
+                        <span className="font-mono text-[11px] text-emerald-950 font-bold">
+                          (Réf : {mobileMoneyRef.trim()})
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
 
                   {confirmed.outOfHours && confirmed.outOfHoursMessage ? (
@@ -2233,6 +2344,162 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                       className="hidden"
                       aria-hidden="true"
                     />
+                  </div>
+
+                  {/* Mode de règlement de la commande (Espèces / Livraison VS Mobile Money) */}
+                  <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-3.5 text-xs shadow-sm">
+                    <p className="font-extrabold uppercase tracking-wide text-slate-700">
+                      Mode de paiement *
+                    </p>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPaymentChoice('CASH')}
+                        className={`flex flex-col items-center justify-center gap-1 rounded-xl border p-2.5 text-center font-bold transition ${
+                          paymentChoice === 'CASH'
+                            ? 'border-emerald-600 bg-emerald-50 text-emerald-950 ring-1 ring-emerald-500'
+                            : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Receipt className="h-4 w-4 text-emerald-600" />
+                        <span>À la livraison / retrait</span>
+                        <span className="text-[10px] font-medium text-slate-500">Payer en espèces</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (paymentChoice === 'CASH') {
+                            setPaymentChoice('ORANGE_MONEY');
+                          }
+                        }}
+                        className={`flex flex-col items-center justify-center gap-1 rounded-xl border p-2.5 text-center font-bold transition ${
+                          paymentChoice !== 'CASH'
+                            ? 'border-emerald-600 bg-emerald-50 text-emerald-950 ring-1 ring-emerald-500'
+                            : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Phone className="h-4 w-4 text-orange-600" />
+                        <span>Mobile Money</span>
+                        <span className="text-[10px] font-medium text-slate-500">Orange, Wave, Moov</span>
+                      </button>
+                    </div>
+
+                    {/* Détails et instructions de paiement Mobile Money */}
+                    {paymentChoice !== 'CASH' ? (
+                      <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-slate-800">Choisissez l&apos;opérateur :</span>
+                        </div>
+
+                        {/* Onglets des opérateurs */}
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setPaymentChoice('ORANGE_MONEY')}
+                            className={`flex flex-col items-center justify-center gap-1 rounded-lg border py-2 px-1 text-center font-bold transition ${
+                              paymentChoice === 'ORANGE_MONEY'
+                                ? 'border-orange-500 bg-orange-500 text-white shadow-sm'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span className="text-xs">Orange Money</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setPaymentChoice('WAVE')}
+                            className={`flex flex-col items-center justify-center gap-1 rounded-lg border py-2 px-1 text-center font-bold transition ${
+                              paymentChoice === 'WAVE'
+                                ? 'border-sky-500 bg-sky-500 text-white shadow-sm'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span className="text-xs">Wave</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setPaymentChoice('MOOV_MONEY')}
+                            className={`flex flex-col items-center justify-center gap-1 rounded-lg border py-2 px-1 text-center font-bold transition ${
+                              paymentChoice === 'MOOV_MONEY'
+                                ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span className="text-xs">Moov Money</span>
+                          </button>
+                        </div>
+
+                        {/* Boîte informative du numéro de dépôt de la boutique */}
+                        {(() => {
+                          const depositNumber = getDepositPhoneForOperator(paymentChoice);
+                          return (
+                            <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[11px] font-semibold text-slate-500">
+                                  Numéro de dépôt {paymentChoice === 'ORANGE_MONEY' ? 'Orange Money' : paymentChoice === 'WAVE' ? 'Wave' : 'Moov Money'} :
+                                </span>
+                                <span className="font-bold text-forest-950">
+                                  {formatXof(grandTotalXof)}
+                                </span>
+                              </div>
+
+                              {depositNumber ? (
+                                <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 p-2 border border-slate-200">
+                                  <span className="font-mono text-sm font-extrabold text-slate-900 select-all">
+                                    {depositNumber}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyDepositPhone(depositNumber)}
+                                    className="inline-flex items-center gap-1 rounded-md bg-forest-900 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-forest-800"
+                                  >
+                                    {copiedDepositPhone ? (
+                                      <>
+                                        <Check className="h-3 w-3 text-limeglow-400" />
+                                        <span>Copié !</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="h-3 w-3" />
+                                        <span>Copier</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="rounded-lg bg-amber-50 p-2 text-[11px] text-amber-800 border border-amber-200">
+                                  Veuillez contacter la boutique pour obtenir le numéro de dépôt.
+                                </div>
+                              )}
+
+                              <p className="text-[10px] text-slate-500">
+                                Effectuez votre transfert du montant exact de <strong>{formatXof(grandTotalXof)}</strong> sur ce numéro.
+                              </p>
+                            </div>
+                          );
+                        })()}
+
+                        {/* Champ pour coller la référence de transaction ID */}
+                        <div className="space-y-1">
+                          <label className="block text-xs font-bold text-slate-800">
+                            Référence ID de transaction *
+                          </label>
+                          <input
+                            required
+                            value={mobileMoneyRef}
+                            onChange={(e) => setMobileMoneyRef(e.target.value)}
+                            placeholder="Coller la référence ID reçue par message (ex : PP261130.1053.B46976)"
+                            className="sc-input font-mono text-xs border-emerald-400 focus:border-emerald-600 focus:ring-emerald-500"
+                          />
+                          <p className="text-[10px] text-slate-500">
+                            Collez ici l&apos;ID ou la référence contenue dans le SMS de confirmation après votre transfert.
+                          </p>
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
 
                   {orderErr ? (

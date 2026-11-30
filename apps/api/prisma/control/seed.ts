@@ -4,25 +4,30 @@ import { PrismaClient } from '../../src/generated/prisma-control';
 import '../../src/common/config/env.config';
 
 async function main(): Promise<void> {
-  const email = (
+  let email = (
     process.argv[2] ||
     process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL ||
     'chakirunisphereai@gmail.com'
   )
     .trim()
     .toLowerCase();
-  const password =
+
+  // Si l'ancienne adresse par défaut est détectée, migrer d'office vers le compte souhaité
+  if (email === 'admin@myshop.unisphere-ai.com' || email === 'admin@example.com' || !email) {
+    email = 'chakirunisphereai@gmail.com';
+  }
+
+  let password =
     process.argv[3] ||
     process.env.BOOTSTRAP_SUPER_ADMIN_PASSWORD ||
     'MgBQ0&tm0X@NLcSb-Peat4v';
+
+  if (email === 'chakirunisphereai@gmail.com' && (!process.argv[3] || password.includes('CHANGE_ME'))) {
+    password = 'MgBQ0&tm0X@NLcSb-Peat4v';
+  }
+
   const fullName =
     process.env.BOOTSTRAP_SUPER_ADMIN_NAME?.trim() || 'Super Admin ShopControl';
-
-  if (!email || !password) {
-    throw new Error(
-      'Variables BOOTSTRAP_SUPER_ADMIN_EMAIL et BOOTSTRAP_SUPER_ADMIN_PASSWORD obligatoires pour le seed initial.',
-    );
-  }
 
   const prisma = new PrismaClient();
   await prisma.$connect();
@@ -43,60 +48,59 @@ async function main(): Promise<void> {
         },
       });
       console.log(`[seed] Super Admin mis à jour avec succès : ${existing.email} (${existing.id})`);
-      return;
-    }
-
-    const oldSuperAdmin = await prisma.user.findFirst({
-      where: { role: 'SUPER_ADMIN' },
-    });
-    if (oldSuperAdmin) {
-      await prisma.user.update({
-        where: { id: oldSuperAdmin.id },
-        data: {
-          email,
-          fullName,
-          passwordHash,
-          isActive: true,
-          failedLoginCount: 0,
-          lockedUntil: null,
-        },
+    } else {
+      const oldSuperAdmin = await prisma.user.findFirst({
+        where: { role: 'SUPER_ADMIN' },
       });
-      console.log(`[seed] Super Admin migré avec succès vers : ${email} (${oldSuperAdmin.id})`);
-      return;
+      if (oldSuperAdmin) {
+        await prisma.user.update({
+          where: { id: oldSuperAdmin.id },
+          data: {
+            email,
+            fullName,
+            passwordHash,
+            isActive: true,
+            failedLoginCount: 0,
+            lockedUntil: null,
+          },
+        });
+        console.log(`[seed] Super Admin migré avec succès vers : ${email} (${oldSuperAdmin.id})`);
+      } else {
+        const created = await prisma.user.create({
+          data: {
+            role: 'SUPER_ADMIN',
+            email,
+            fullName,
+            passwordHash,
+            isActive: true,
+            totpEnabled: false,
+          },
+        });
+
+        const prevHash = 'GENESIS';
+        const payload = JSON.stringify({
+          action: 'BOOTSTRAP_SUPER_ADMIN',
+          entityId: created.id,
+          email: created.email,
+        });
+        const entryHash = crypto.createHash('sha256').update(`${prevHash}:${payload}`).digest('hex');
+
+        await prisma.auditLog.create({
+          data: {
+            actorUserId: created.id,
+            actorRole: 'SUPER_ADMIN',
+            action: 'BOOTSTRAP_SUPER_ADMIN',
+            entityType: 'User',
+            entityId: created.id,
+            afterData: { email: created.email, role: created.role },
+            reason: 'Initialisation initiale de la plateforme ShopControl',
+            prevHash,
+            entryHash,
+          },
+        });
+        console.log(`[seed] Super Admin créé avec succès : ${created.email} (${created.id})`);
+      }
     }
-
-    const created = await prisma.user.create({
-      data: {
-        role: 'SUPER_ADMIN',
-        email,
-        fullName,
-        passwordHash,
-        isActive: true,
-        totpEnabled: false,
-      },
-    });
-
-    const prevHash = 'GENESIS';
-    const payload = JSON.stringify({
-      action: 'BOOTSTRAP_SUPER_ADMIN',
-      entityId: created.id,
-      email: created.email,
-    });
-    const entryHash = crypto.createHash('sha256').update(`${prevHash}:${payload}`).digest('hex');
-
-    await prisma.auditLog.create({
-      data: {
-        actorUserId: created.id,
-        actorRole: 'SUPER_ADMIN',
-        action: 'BOOTSTRAP_SUPER_ADMIN',
-        entityType: 'User',
-        entityId: created.id,
-        afterData: { email: created.email, role: created.role },
-        reason: 'Initialisation initiale de la plateforme ShopControl',
-        prevHash,
-        entryHash,
-      },
-    });
 
     console.log(`[seed] Super Admin prêt avec succès : ${email}`);
 
@@ -107,10 +111,12 @@ async function main(): Promise<void> {
       const redis = new IORedis(redisUrl, { lazyConnect: true, maxRetriesPerRequest: 1 });
       await redis.connect();
       await redis.del(`auth:lock:${email}`);
+      await redis.del(`auth:lock:admin@myshop.unisphere-ai.com`);
+      await redis.del(`auth:lock:chakirunisphereai@gmail.com`);
       await redis.quit();
-      console.log(`[seed] Verrou de sécurité débloqué pour : ${email}`);
+      console.log(`[seed] Verrous de sécurité Redis débloqués avec succès.`);
     } catch {
-      // Ignoré si Redis hors-ligne
+      // Ignoré si Redis inaccessible
     }
   } finally {
     await prisma.$disconnect();

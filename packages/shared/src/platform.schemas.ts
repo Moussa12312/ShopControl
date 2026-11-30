@@ -60,6 +60,9 @@ export const deliveryConfigSchema = z.object({
     .optional()
     .default('Votre commande sera traitée dès la prochaine ouverture de la boutique.'),
   whatsappNumber: z.string().trim().max(30).optional().default(''),
+  depositPhoneOrange: z.string().trim().max(30).optional().default(''),
+  depositPhoneWave: z.string().trim().max(30).optional().default(''),
+  depositPhoneMoov: z.string().trim().max(30).optional().default(''),
   maxOrderQty: z.number().int().min(1).max(1000).default(100),
   maxOrderAmountXof: xofInt.default(5_000_000),
   maxOrdersPerPhonePerHour: z.number().int().min(1).max(50).default(5),
@@ -75,6 +78,9 @@ export const DEFAULT_DELIVERY_CONFIG: DeliveryConfig = {
   allowOutOfHoursOrders: true,
   outOfHoursMessage: 'Votre commande sera traitée dès la prochaine ouverture de la boutique.',
   whatsappNumber: '',
+  depositPhoneOrange: '',
+  depositPhoneWave: '',
+  depositPhoneMoov: '',
   maxOrderQty: 100,
   maxOrderAmountXof: 5_000_000,
   maxOrdersPerPhonePerHour: 5,
@@ -141,6 +147,8 @@ export const createPublicOrderSchema = z.object({
   deliveryAddress: z.string().trim().max(255).optional(),
   deliveryDistrict: z.string().trim().max(100).optional(),
   deliveryNotes: z.string().trim().max(400).optional(),
+  paymentMethod: z.enum(['CASH', 'ORANGE_MONEY', 'WAVE', 'MOOV_MONEY']).optional().default('CASH'),
+  paymentReference: z.string().trim().max(100).optional(),
   marketingConsent: z.boolean().default(false),
   websiteHp: z.string().max(120).optional(), // champ pot-de-miel anti-robot discret (doit rester vide)
   items: z

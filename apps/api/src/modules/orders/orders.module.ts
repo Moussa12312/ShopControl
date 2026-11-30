@@ -672,6 +672,23 @@ export class OrdersService {
       linkedClientId = existingByPhone?.id ?? null;
     }
 
+    const paymentLabel =
+      input.paymentMethod === 'ORANGE_MONEY'
+        ? 'Orange Money'
+        : input.paymentMethod === 'WAVE'
+          ? 'Wave'
+          : input.paymentMethod === 'MOOV_MONEY'
+            ? 'Moov Money'
+            : 'À la livraison / au retrait (Espèces)';
+
+    const paymentInfoNote = input.paymentReference
+      ? `[Paiement: ${paymentLabel} | Réf: ${input.paymentReference}]`
+      : `[Paiement: ${paymentLabel}]`;
+
+    const fullDeliveryNotes = input.deliveryNotes?.trim()
+      ? `${paymentInfoNote} ${input.deliveryNotes.trim()}`
+      : paymentInfoNote;
+
     const created = await shopClient.onlineOrder.create({
       data: {
         orderNumber,
@@ -683,7 +700,7 @@ export class OrdersService {
         clientPhone: cleanPhone,
         deliveryAddress: effectiveFulfillmentMode === 'DELIVERY' ? input.deliveryAddress?.trim() || null : null,
         deliveryDistrict: effectiveFulfillmentMode === 'DELIVERY' ? input.deliveryDistrict?.trim() || null : null,
-        deliveryNotes: input.deliveryNotes?.trim() || null,
+        deliveryNotes: fullDeliveryNotes,
         deliveryFeeXof,
         subtotalXof,
         totalXof,
@@ -696,9 +713,7 @@ export class OrdersService {
           create: {
             fromStatus: null,
             toStatus: 'NEW',
-            reason: linkedClientId
-              ? 'Commande soumise depuis la vitrine QR (compte client)'
-              : 'Commande soumise depuis la vitrine QR sans compte',
+            reason: `${linkedClientId ? 'Vitrine QR (compte client)' : 'Vitrine QR sans compte'} · ${paymentLabel}${input.paymentReference ? ` (Réf: ${input.paymentReference})` : ''}`,
           },
         },
       },
@@ -711,7 +726,7 @@ export class OrdersService {
       type: 'ORDER',
       priority: 'URGENT',
       title: `Nouvelle commande ${orderNumber}`,
-      message: `${created.clientName} (${formatXof(created.totalXof)}) — ${
+      message: `${created.clientName} (${formatXof(created.totalXof)}) — ${paymentLabel} — ${
         created.fulfillmentMode === 'DELIVERY' ? 'Livraison' : 'Retrait boutique'
       }.`,
       targetPath: '/commerce/orders',

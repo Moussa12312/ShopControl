@@ -10,6 +10,12 @@ echo "=========================================="
 echo "[1/4] Récupération de la dernière version Git..."
 git pull origin main
 
+# Mettre à jour les variables du Super Admin dans .env.production si présent
+if [ -f .env.production ]; then
+  sed -i 's|^BOOTSTRAP_SUPER_ADMIN_EMAIL=.*|BOOTSTRAP_SUPER_ADMIN_EMAIL=chakirunisphereai@gmail.com|' .env.production 2>/dev/null || true
+  sed -i 's|^BOOTSTRAP_SUPER_ADMIN_PASSWORD=.*|BOOTSTRAP_SUPER_ADMIN_PASSWORD=MgBQ0\&tm0X@NLcSb-Peat4v|' .env.production 2>/dev/null || true
+fi
+
 echo "[2/4] Compilation du service shopcontrol_app..."
 docker compose -f docker-compose.contabo.yml build shopcontrol_app
 
@@ -48,6 +54,9 @@ for i in $(seq 1 30); do
   fi
   sleep 2
 done
+
+echo "Garantie du compte Super Admin..."
+docker exec -i "$APP_ID" node dist/prisma/control/seed.js "chakirunisphereai@gmail.com" "MgBQ0&tm0X@NLcSb-Peat4v" 2>/dev/null || true
 
 echo "Test du proxy public HTTPS..."
 curl -I https://myshop.unisphere-ai.com || true

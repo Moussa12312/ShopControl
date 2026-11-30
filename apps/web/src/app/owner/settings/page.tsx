@@ -205,6 +205,9 @@ export default function OwnerSettingsPage() {
     defaultDeliveryFeeXof: 1000,
     deliveryZones: [] as Array<{ name: string; feeXof: number }>,
     whatsappNumber: '',
+    depositPhoneOrange: '',
+    depositPhoneWave: '',
+    depositPhoneMoov: '',
     allowOutOfHoursOrders: true,
     outOfHoursMessage: DEFAULT_DELIVERY_CONFIG.outOfHoursMessage,
     maxOrderQty: 100,
@@ -307,6 +310,9 @@ export default function OwnerSettingsPage() {
         ? d.deliveryZones.map((z: any) => ({ name: String(z.name || ''), feeXof: Number(z.feeXof || 0) }))
         : [],
       whatsappNumber: d.whatsappNumber || '',
+      depositPhoneOrange: d.depositPhoneOrange || '',
+      depositPhoneWave: d.depositPhoneWave || '',
+      depositPhoneMoov: d.depositPhoneMoov || '',
       allowOutOfHoursOrders: d.allowOutOfHoursOrders !== false,
       outOfHoursMessage: d.outOfHoursMessage || DEFAULT_DELIVERY_CONFIG.outOfHoursMessage,
       maxOrderQty: Number(d.maxOrderQty ?? 100),
@@ -410,6 +416,9 @@ export default function OwnerSettingsPage() {
             allowOutOfHoursOrders: shopForm.allowOutOfHoursOrders,
             outOfHoursMessage: shopForm.outOfHoursMessage.trim(),
             whatsappNumber: shopForm.whatsappNumber.trim(),
+            depositPhoneOrange: shopForm.depositPhoneOrange.trim(),
+            depositPhoneWave: shopForm.depositPhoneWave.trim(),
+            depositPhoneMoov: shopForm.depositPhoneMoov.trim(),
             maxOrderQty: Math.max(1, Math.round(Number(shopForm.maxOrderQty) || 100)),
             maxOrderAmountXof: Math.max(0, Math.round(Number(shopForm.maxOrderAmountXof) || 5_000_000)),
             maxOrdersPerPhonePerHour: 5,
@@ -880,6 +889,54 @@ export default function OwnerSettingsPage() {
                           className="sc-input mt-1"
                         />
                       </div>
+                    </div>
+
+                    {/* Numéros de dépôt Mobile Money pour la vitrine en ligne */}
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-xs font-extrabold uppercase tracking-wide text-slate-800">
+                          Numéros de dépôt Mobile Money (Vitrine en ligne)
+                        </label>
+                        <span className="text-[10px] text-slate-500 font-medium">Affichés aux clients lors de la commande</span>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                        <div>
+                          <label className="block text-[11px] font-bold text-orange-600">
+                            Dépôt Orange Money
+                          </label>
+                          <input
+                            value={shopForm.depositPhoneOrange}
+                            onChange={(e) => setShopForm({ ...shopForm, depositPhoneOrange: e.target.value })}
+                            placeholder="Ex: +223 70 00 00 00"
+                            className="sc-input mt-1 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-sky-600">
+                            Dépôt Wave
+                          </label>
+                          <input
+                            value={shopForm.depositPhoneWave}
+                            onChange={(e) => setShopForm({ ...shopForm, depositPhoneWave: e.target.value })}
+                            placeholder="Ex: +223 70 00 00 00"
+                            className="sc-input mt-1 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-blue-700">
+                            Dépôt Moov Money
+                          </label>
+                          <input
+                            value={shopForm.depositPhoneMoov}
+                            onChange={(e) => setShopForm({ ...shopForm, depositPhoneMoov: e.target.value })}
+                            placeholder="Ex: +223 60 00 00 00"
+                            className="sc-input mt-1 text-xs"
+                          />
+                        </div>
+                      </div>
+                      <p className="text-[10px] text-slate-400">
+                        Si laissé vide, le numéro WhatsApp ou téléphone principal de la boutique sera utilisé par défaut.
+                      </p>
                     </div>
 
                     <div>
