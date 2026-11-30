@@ -478,7 +478,16 @@ export class AuthService {
       });
     }
 
-    const secret = decryptAes256Gcm(user.totpSecretEncrypted, env.TOTP_ENCRYPTION_KEY);
+    let secret: string;
+    try {
+      secret = decryptAes256Gcm(user.totpSecretEncrypted, env.TOTP_ENCRYPTION_KEY);
+    } catch {
+      throw new UnauthorizedException({
+        code: 'INVALID_2FA_SECRET',
+        message: 'Clé 2FA expirée ou non synchronisée avec le serveur. Veuillez réinitialiser votre compte.',
+      });
+    }
+
     if (!verifyTotpCode(secret, input.code)) {
       await this.auditService.recordControl({
         merchantId: user.merchantId,

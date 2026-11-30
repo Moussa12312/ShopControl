@@ -45,9 +45,11 @@ async function main(): Promise<void> {
           isActive: true,
           failedLoginCount: 0,
           lockedUntil: null,
+          totpEnabled: false,
+          totpSecretEncrypted: null,
         },
       });
-      console.log(`[seed] Super Admin mis à jour avec succès : ${existing.email} (${existing.id})`);
+      console.log(`[seed] Super Admin mis à jour avec succès (2FA réinitialisé) : ${existing.email} (${existing.id})`);
     } else {
       const oldSuperAdmin = await prisma.user.findFirst({
         where: { role: 'SUPER_ADMIN' },
@@ -62,9 +64,11 @@ async function main(): Promise<void> {
             isActive: true,
             failedLoginCount: 0,
             lockedUntil: null,
+            totpEnabled: false,
+            totpSecretEncrypted: null,
           },
         });
-        console.log(`[seed] Super Admin migré avec succès vers : ${email} (${oldSuperAdmin.id})`);
+        console.log(`[seed] Super Admin migré avec succès (2FA réinitialisé) vers : ${email} (${oldSuperAdmin.id})`);
       } else {
         const created = await prisma.user.create({
           data: {
@@ -74,6 +78,7 @@ async function main(): Promise<void> {
             passwordHash,
             isActive: true,
             totpEnabled: false,
+            totpSecretEncrypted: null,
           },
         });
 
