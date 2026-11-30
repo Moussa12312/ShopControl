@@ -79,7 +79,10 @@ export function ReceiptModal({
     const linesText = !isCredit && Array.isArray(snap.lines)
       ? snap.lines.map((l: any) => `• ${l.quantity}x ${l.productName} : ${formatXof(l.lineTotalXof)}`).join('\n')
       : `Motif : ${snap.reason || 'Remboursement'}`;
-    const msg = `${shop.name || 'ShopControl'}\n${title}\n${linesText}\n${totalLine}\n${cfg.footerText || 'Merci pour votre confiance !'}`;
+    const loyaltyLine = snap.loyalty
+      ? `\n⭐ Fidélité : +${snap.loyalty.pointsEarned} pts (Solde : ${snap.loyalty.currentPoints} pts${snap.loyalty.tierName ? ` · Rang ${snap.loyalty.tierName}` : ''})`
+      : '';
+    const msg = `${shop.name || 'ShopControl'}\n${title}\n${linesText}\n${totalLine}${loyaltyLine}\n${cfg.footerText || 'Merci pour votre confiance !'}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
   };
 
@@ -313,6 +316,25 @@ export function ReceiptModal({
                         {p.transactionRef ? ` (Réf: ${p.transactionRef})` : ''}
                       </p>
                     ))}
+                  </div>
+                ) : null}
+
+                {/* Section Programme de Fidélité */}
+                {snap.loyalty ? (
+                  <div className="mt-2.5 rounded-lg border border-dashed border-violet-300 bg-violet-50/70 p-2 text-center text-[10px] text-violet-950">
+                    <p className="font-extrabold uppercase tracking-wide text-violet-900">
+                      ★ PROGRAMME FIDÉLITÉ ★
+                    </p>
+                    <p className="mt-0.5 font-bold">
+                      Points gagnés : <span className="text-emerald-700 font-black">+{snap.loyalty.pointsEarned} pts</span>
+                      {' · '}
+                      Nouveau solde : <span className="text-violet-800 font-black">{snap.loyalty.currentPoints} pts</span>
+                    </p>
+                    {snap.loyalty.tierName ? (
+                      <p className="mt-0.5 text-[9px] font-semibold text-violet-700">
+                        Statut : {snap.loyalty.tierName}
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
               </>

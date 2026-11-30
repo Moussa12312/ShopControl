@@ -35,7 +35,7 @@ import {
   TaxMode,
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
-import { PosGrowthPanel } from '@/components/commerce/PosGrowthPanel';
+import { PosGrowthPanel, AppliedReward } from '@/components/commerce/PosGrowthPanel';
 import {
   cacheShopProducts,
   enqueueOfflineSale,
@@ -187,11 +187,17 @@ export default function PosPage() {
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [discountPercent, setDiscountPercent] = useState(0);
+  const [loyaltyTier, setLoyaltyTier] = useState<{ name: string; discountPercent: number; badgeColor: string } | null>(null);
+  const [appliedReward, setAppliedReward] = useState<AppliedReward | null>(null);
   const [cashRoundingStep, setCashRoundingStep] = useState<0 | 5 | 25>(0);
   const [paymentMethodCode, setPaymentMethodCode] = useState('');
   const [amountPaidXof, setAmountPaidXof] = useState<string>('');
   const [transactionRef, setTransactionRef] = useState('');
   const [selectedClientId, setSelectedClientId] = useState('');
+  useEffect(() => {
+    setLoyaltyTier(null);
+    setAppliedReward(null);
+  }, [selectedClientId]);
   const [debtDueDate, setDebtDueDate] = useState('');
   const [newClientName, setNewClientName] = useState('');
   const [newClientPhone, setNewClientPhone] = useState('');
@@ -302,8 +308,41 @@ export default function PosPage() {
     return item.product.salePriceXof;
   };
 
+  const effectiveTierDiscount = loyaltyTier?.discountPercent ?? 0;
+  const effectiveDiscountPercent = Math.max(discountPercent, effectiveTierDiscount);
+
+  const resolveGlobalDiscount = useCallback((): { globalDiscountType: 'NONE' | 'PERCENT' | 'AMOUNT'; globalDiscountValue: number } => {
+    if (appliedReward && appliedReward.discountType === 'FIXED') {
+      const gross = cart.reduce((acc, c) => {
+        const qty = c.customAmountXof && c.customAmountXof > 0 ? 1 : c.quantity;
+        const price = resolveCartItemUnitPrice(c);
+        return acc + qty * price;
+      }, 0);
+      const tierDiscountXof = effectiveDiscountPercent > 0 ? Math.round((gross * effectiveDiscountPercent) / 100) : 0;
+      return {
+        globalDiscountType: 'AMOUNT',
+        globalDiscountValue: tierDiscountXof + appliedReward.discountValue,
+      };
+    }
+
+    const rewardPercent = appliedReward && appliedReward.discountType === 'PERCENT' ? appliedReward.discountValue : 0;
+    const combinedPercent = Math.min(100, effectiveDiscountPercent + rewardPercent);
+    if (combinedPercent > 0) {
+      return {
+        globalDiscountType: 'PERCENT',
+        globalDiscountValue: combinedPercent,
+      };
+    }
+
+    return {
+      globalDiscountType: 'NONE',
+      globalDiscountValue: 0,
+    };
+  }, [appliedReward, cart, effectiveDiscountPercent]);
+
   const totals = useMemo(() => {
     if (cart.length === 0) return null;
+    const { globalDiscountType, globalDiscountValue } = resolveGlobalDiscount();
     return calculateSaleTotals({
       lines: cart.map((c) => {
         // Même règle que le serveur : meilleure promotion active du produit, sans cumul.
@@ -318,13 +357,13 @@ export default function PosPage() {
           ...(promoPct > 0 ? { discountType: 'PERCENT' as const, discountValue: promoPct } : {}),
         };
       }),
-      globalDiscountType: discountPercent > 0 ? 'PERCENT' : 'NONE',
-      globalDiscountValue: discountPercent,
+      globalDiscountType,
+      globalDiscountValue,
       taxMode,
       defaultTaxRateBps: taxRateBps,
       cashRoundingStep: paymentMethodCode === 'CASH' ? cashRoundingStep : 0,
     });
-  }, [cart, discountPercent, taxMode, taxRateBps, paymentMethodCode, cashRoundingStep, activePromos]);
+  }, [cart, resolveGlobalDiscount, taxMode, taxRateBps, paymentMethodCode, cashRoundingStep, activePromos]);
 
   const isDebt = paymentMethodCode === DEBT_METHOD;
   const activeMethod = isDebt
@@ -751,8 +790,7 @@ export default function PosPage() {
             : {}),
         ...(c.serialNumber.trim() ? { serialNumber: c.serialNumber.trim() } : {}),
       })),
-      globalDiscountType: discountPercent > 0 ? 'PERCENT' : 'NONE',
-      globalDiscountValue: discountPercent,
+      ...resolveGlobalDiscount(),
       cashRoundingStep: paymentMethodCode === 'CASH' ? cashRoundingStep : 0,
       payments:
         effectivePaid > 0
@@ -772,6 +810,8 @@ export default function PosPage() {
         const queued = await enqueueOfflineSale(shopId, payload, totals.totalXof);
         setCart([]);
         setDiscountPercent(0);
+        setLoyaltyTier(null);
+        setAppliedReward(null);
         setAmountPaidXof('');
         setTransactionRef('');
         setDebtDueDate('');
@@ -798,6 +838,8 @@ export default function PosPage() {
       setCart([]);
       setMobilePosPane('catalog');
       setDiscountPercent(0);
+      setLoyaltyTier(null);
+      setAppliedReward(null);
       setAmountPaidXof('');
       setTransactionRef('');
       setSelectedClientId('');
@@ -1664,6 +1706,10 @@ export default function PosPage() {
                     <PosGrowthPanel
                       shopId={shopId}
                       clientId={selectedClientId}
+                      onTierChange={setLoyaltyTier}
+                      onApplyReward={setAppliedReward}
+                      appliedReward={appliedReward}
+                      onClearReward={() => setAppliedReward(null)}
                     />
                   ) : null}
 
@@ -1757,8 +1803,11 @@ export default function PosPage() {
                         <span>{formatXof(totals.grossSubtotalXof)}</span>
                       </div>
                       {totals.discountTotalXof > 0 ? (
-                        <div className="flex justify-between text-xs text-emerald-700">
-                          <span>Remise ({totals.effectiveDiscountPercent} %)</span>
+                        <div className="flex justify-between text-xs font-semibold text-emerald-700">
+                          <span>
+                            Remise {totals.effectiveDiscountPercent > 0 ? `(${totals.effectiveDiscountPercent} %)` : ''}
+                            {appliedReward ? ` · 🎁 ${appliedReward.name}` : ''}
+                          </span>
                           <span>- {formatXof(totals.discountTotalXof)}</span>
                         </div>
                       ) : null}

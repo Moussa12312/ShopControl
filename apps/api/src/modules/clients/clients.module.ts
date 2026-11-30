@@ -73,6 +73,9 @@ export class ClientsService {
           where: { status: { in: ['OPEN', 'PARTIALLY_PAID'] } },
           select: { remainingAmountXof: true, dueDate: true },
         },
+        loyaltyAccount: {
+          include: { tier: true },
+        },
         _count: { select: { sales: true, onlineOrders: true } },
       },
     });
@@ -95,6 +98,19 @@ export class ClientsService {
         (r) => r.dueDate && r.dueDate.getTime() < nowMs,
       ).length,
       outstandingDebtXof: c.receivables.reduce((acc, r) => acc + r.remainingAmountXof, 0),
+      loyalty: c.loyaltyAccount
+        ? {
+            currentPoints: c.loyaltyAccount.currentPoints,
+            lifetimePoints: c.loyaltyAccount.lifetimePoints,
+            tier: c.loyaltyAccount.tier
+              ? {
+                  name: c.loyaltyAccount.tier.name,
+                  discountPercent: Number(c.loyaltyAccount.tier.discountPercent),
+                  badgeColor: c.loyaltyAccount.tier.badgeColor,
+                }
+              : null,
+          }
+        : null,
       createdAt: c.createdAt.toISOString(),
     }));
   }

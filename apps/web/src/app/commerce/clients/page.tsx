@@ -3,8 +3,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Award,
   CalendarClock,
   CheckCircle2,
+  Gift,
   HandCoins,
   MessageCircle,
   Plus,
@@ -39,6 +41,15 @@ interface ClientRow {
   overdueDebtsCount?: number;
   hasAccount?: boolean;
   salesCount: number;
+  loyalty?: {
+    currentPoints: number;
+    lifetimePoints: number;
+    tier: {
+      name: string;
+      discountPercent: number;
+      badgeColor: string;
+    } | null;
+  } | null;
 }
 
 interface ReceivablePaymentRow {
@@ -696,6 +707,23 @@ export default function ClientsReceivablesPage() {
                         {c.phone}
                         {c.address ? ` · ${c.address}` : ''}
                       </p>
+                      {c.loyalty ? (
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 text-violet-900 px-2 py-0.5 text-[10px] font-bold">
+                            <Gift className="h-3 w-3 text-violet-600" />
+                            {c.loyalty.currentPoints} pts
+                          </span>
+                          {c.loyalty.tier ? (
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white shadow-xs"
+                              style={{ background: c.loyalty.tier.badgeColor }}
+                            >
+                              {c.loyalty.tier.name}
+                              {c.loyalty.tier.discountPercent > 0 ? ` (-${c.loyalty.tier.discountPercent}%)` : ''}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </div>
                   </div>
 
@@ -752,6 +780,7 @@ export default function ClientsReceivablesPage() {
                 <thead className="bg-porcelain-50 text-left text-xs font-bold uppercase text-slate-500">
                   <tr>
                     <th className="px-4 py-3">Client</th>
+                    <th className="px-4 py-3">Fidélité</th>
                     <th className="px-4 py-3">Plafond crédit</th>
                     <th className="px-4 py-3">Dette en cours</th>
                     <th className="px-4 py-3">Ventes</th>
@@ -775,6 +804,27 @@ export default function ClientsReceivablesPage() {
                           {c.phone}
                           {c.address ? ` · ${c.address}` : ''}
                         </p>
+                      </td>
+                      <td className="px-4 py-3">
+                        {c.loyalty ? (
+                          <div className="flex flex-col gap-0.5">
+                            <span className="font-extrabold text-violet-950 font-mono">
+                              {c.loyalty.currentPoints} pts
+                            </span>
+                            {c.loyalty.tier ? (
+                              <span
+                                className="inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.2 text-[10px] font-bold text-white shadow-xs"
+                                style={{ background: c.loyalty.tier.badgeColor }}
+                              >
+                                <Award className="h-2.5 w-2.5" />
+                                {c.loyalty.tier.name}
+                                {c.loyalty.tier.discountPercent > 0 ? ` (-${c.loyalty.tier.discountPercent}%)` : ''}
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400 text-[11px]">—</span>
+                        )}
                       </td>
                       <td className="px-4 py-3 font-medium tabular">
                         {c.creditLimitXof > 0 ? formatXof(c.creditLimitXof) : 'Libre'}

@@ -345,13 +345,45 @@ export class GrowthService {
 
   async getLoyaltyOverview(shopId: string) {
     const client = await this.shopDbManager.getClientForShop(shopId);
-    const [rule, tiers, rewards] = await Promise.all([
+    let [rule, tiers, rewards] = await Promise.all([
       client.loyaltyRule.findFirst(),
       client.loyaltyTier.findMany({ orderBy: { minLifetimePoints: 'asc' } }),
       client.loyaltyReward.findMany({ where: { isActive: true }, orderBy: { pointsCost: 'asc' } }),
     ]);
+
+    // Initialisation automatique par défaut si la boutique n'a pas encore configuré
+    if (!rule) {
+      rule = await client.loyaltyRule.create({
+        data: { isEnabled: true, pointsPer100Xof: 1, minSaleXof: 500 },
+      });
+    }
+
+    if (tiers.length === 0) {
+      await client.loyaltyTier.createMany({
+        data: [
+          { name: 'Bronze', minLifetimePoints: 0, discountPercent: 0, badgeColor: '#cd7f32' },
+          { name: 'Argent', minLifetimePoints: 500, discountPercent: 2, badgeColor: '#9ca3af' },
+          { name: 'Or', minLifetimePoints: 1500, discountPercent: 5, badgeColor: '#f59e0b' },
+          { name: 'Platine', minLifetimePoints: 5000, discountPercent: 10, badgeColor: '#06b6d4' },
+        ],
+      });
+      tiers = await client.loyaltyTier.findMany({ orderBy: { minLifetimePoints: 'asc' } });
+    }
+
+    if (rewards.length === 0) {
+      await client.loyaltyReward.createMany({
+        data: [
+          { name: 'Remise 5% immédiate', pointsCost: 50, discountType: 'PERCENT', discountValue: 5 },
+          { name: 'Bon de 1 000 FCFA', pointsCost: 100, discountType: 'FIXED', discountValue: 1000 },
+          { name: 'Remise 10% immédiate', pointsCost: 200, discountType: 'PERCENT', discountValue: 10 },
+          { name: 'Bon de 2 500 FCFA', pointsCost: 250, discountType: 'FIXED', discountValue: 2500 },
+        ],
+      });
+      rewards = await client.loyaltyReward.findMany({ where: { isActive: true }, orderBy: { pointsCost: 'asc' } });
+    }
+
     return {
-      rule: rule ?? { isEnabled: false, pointsPer100Xof: 1, minSaleXof: 500 },
+      rule,
       tiers: tiers.map((t) => ({ ...t, discountPercent: Number(t.discountPercent) })),
       rewards: rewards.map((r) => ({ ...r, discountValue: Number(r.discountValue) })),
     };
@@ -420,8 +452,13 @@ export class GrowthService {
   private async awardLoyalty(shopId: string, sale: SaleHookInput): Promise<void> {
     if (!sale.clientId) return;
     const client = await this.shopDbManager.getClientForShop(shopId);
-    const rule = await client.loyaltyRule.findFirst();
-    if (!rule?.isEnabled || sale.totalXof < rule.minSaleXof) return;
+    let rule = await client.loyaltyRule.findFirst();
+    if (!rule) {
+      rule = await client.loyaltyRule.create({
+        data: { isEnabled: true, pointsPer100Xof: 1, minSaleXof: 500 },
+      });
+    }
+    if (!rule.isEnabled || sale.totalXof < rule.minSaleXof) return;
     const points = computeLoyaltyPoints(sale.totalXof, rule.pointsPer100Xof, rule.minSaleXof);
     if (points <= 0) return;
 
@@ -440,6 +477,26 @@ export class GrowthService {
       });
       if (tier && tier.id !== account.tierId) {
         await tx.loyaltyAccount.update({ where: { id: account.id }, data: { tierId: tier.id } });
+      }
+
+      // Mettre à jour le ticket de vente pour inclure les points de fidélité gagnés
+      const doc = await tx.saleDocument.findFirst({ where: { saleId: sale.id } });
+      if (doc && doc.snapshot && typeof doc.snapshot === 'object') {
+        const snap = doc.snapshot as Record<string, unknown>;
+        await tx.saleDocument.update({
+          where: { id: doc.id },
+          data: {
+            snapshot: {
+              ...snap,
+              loyalty: {
+                pointsEarned: points,
+                currentPoints: account.currentPoints,
+                tierName: tier?.name ?? null,
+                badgeColor: tier?.badgeColor ?? null,
+              },
+            } as object,
+          },
+        });
       }
     });
   }
