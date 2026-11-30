@@ -74,50 +74,39 @@ function swatchHex(name: string): string {
   return COLOR_HEX_MAP[name.trim().toLowerCase()] || '#0f766e';
 }
 
-export function OrangeMoneyLogo({ className = 'h-5 w-5' }: { className?: string }) {
+export function OrangeMoneyLogo({ className = 'h-6 w-6' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect width="32" height="32" rx="7" fill="#FF6600" />
-      <circle cx="16" cy="16" r="10" fill="#000000" />
-      <circle cx="16" cy="16" r="7" fill="#FF6600" />
-      <circle cx="16" cy="16" r="3.5" fill="#FFFFFF" />
-    </svg>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/orange-money-icon.svg"
+      alt="Orange Money"
+      className={`shrink-0 object-contain rounded-md ${className}`}
+      loading="lazy"
+    />
   );
 }
 
-export function WaveLogo({ className = 'h-5 w-5' }: { className?: string }) {
+export function WaveLogo({ className = 'h-6 w-6' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect width="32" height="32" rx="7" fill="#1CA7EC" />
-      <path
-        d="M16 6.5c-3.8 0-6.2 2.8-6.2 7.2 0 2.6 1 5.2 2.6 7.8 1 1.6 2.1 2.8 3.6 2.8s2.6-1.2 3.6-2.8c1.6-2.6 2.6-5.2 2.6-7.8 0-4.4-2.4-7.2-6.2-7.2z"
-        fill="#FFFFFF"
-      />
-      <path
-        d="M16 10.5c-2 0-3.3 1.4-3.3 4.2 0 1.5.5 3.1 1.5 4.6.6 1 1.2 1.6 1.8 1.6s1.2-.6 1.8-1.6c1-1.5 1.5-3.1 1.5-4.6 0-2.8-1.3-4.2-3.3-4.2z"
-        fill="#1CA7EC"
-      />
-      <circle cx="14" cy="12.5" r="0.9" fill="#FFFFFF" />
-      <circle cx="18" cy="12.5" r="0.9" fill="#FFFFFF" />
-      <polygon points="14.8,14.5 17.2,14.5 16,16.5" fill="#FBBF24" />
-    </svg>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/wave-icon.png"
+      alt="Wave Mobile Money"
+      className={`shrink-0 object-contain rounded-full ${className}`}
+      loading="lazy"
+    />
   );
 }
 
-export function MoovMoneyLogo({ className = 'h-5 w-5' }: { className?: string }) {
+export function MoovMoneyLogo({ className = 'h-6 w-6' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect width="32" height="32" rx="7" fill="#003B71" />
-      <path
-        d="M8.5 22V13c0-2.5 1.8-4 4-4 2 0 3.2 1 3.5 2.5.3-1.5 1.5-2.5 3.5-2.5 2.2 0 4 1.5 4 4v9"
-        stroke="#FF7900"
-        strokeWidth="2.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="12.5" cy="14" r="1.3" fill="#FFFFFF" />
-      <circle cx="19.5" cy="14" r="1.3" fill="#FFFFFF" />
-    </svg>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/moov-money.png"
+      alt="Moov Money"
+      className={`shrink-0 object-contain rounded-md bg-white ${className}`}
+      loading="lazy"
+    />
   );
 }
 
@@ -2459,40 +2448,40 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                           <button
                             type="button"
                             onClick={() => setPaymentChoice('ORANGE_MONEY')}
-                            className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border py-2 px-1 text-center font-bold transition ${
+                            className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border py-2.5 px-1.5 text-center font-bold transition ${
                               paymentChoice === 'ORANGE_MONEY'
                                 ? 'border-[#FF6600] bg-orange-50 text-orange-950 ring-2 ring-[#FF6600] shadow-sm'
                                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                             }`}
                           >
-                            <OrangeMoneyLogo className="h-6 w-6" />
-                            <span className="text-[11px] leading-tight">Orange Money</span>
+                            <OrangeMoneyLogo className="h-8 w-8" />
+                            <span className="text-[11px] leading-tight font-extrabold">Orange Money</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => setPaymentChoice('WAVE')}
-                            className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border py-2 px-1 text-center font-bold transition ${
+                            className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border py-2.5 px-1.5 text-center font-bold transition ${
                               paymentChoice === 'WAVE'
                                 ? 'border-[#1CA7EC] bg-sky-50 text-sky-950 ring-2 ring-[#1CA7EC] shadow-sm'
                                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                             }`}
                           >
-                            <WaveLogo className="h-6 w-6" />
-                            <span className="text-[11px] leading-tight">Wave</span>
+                            <WaveLogo className="h-8 w-8" />
+                            <span className="text-[11px] leading-tight font-extrabold">Wave</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => setPaymentChoice('MOOV_MONEY')}
-                            className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border py-2 px-1 text-center font-bold transition ${
+                            className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border py-2.5 px-1.5 text-center font-bold transition ${
                               paymentChoice === 'MOOV_MONEY'
                                 ? 'border-[#003B71] bg-blue-50 text-blue-950 ring-2 ring-[#003B71] shadow-sm'
                                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                             }`}
                           >
-                            <MoovMoneyLogo className="h-6 w-6" />
-                            <span className="text-[11px] leading-tight">Moov Money</span>
+                            <MoovMoneyLogo className="h-8 w-8" />
+                            <span className="text-[11px] leading-tight font-extrabold">Moov Money</span>
                           </button>
                         </div>
 
