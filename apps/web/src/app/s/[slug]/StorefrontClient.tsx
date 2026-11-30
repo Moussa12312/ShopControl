@@ -504,8 +504,28 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
   };
 
   useEffect(() => {
-    const saved = typeof window !== 'undefined' ? localStorage.getItem(`sc_chat_${shop.slug}`) : null;
-    if (saved) setChatToken(saved);
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = localStorage.getItem(`sc_chat_${shop.slug}`);
+      if (saved) setChatToken(saved);
+
+      const rawGuest = localStorage.getItem(`sc_customer_info_${shop.slug}`);
+      if (rawGuest) {
+        const guest = JSON.parse(rawGuest);
+        if (guest.clientName) {
+          setClientName((prev) => prev || guest.clientName);
+          setChatName((prev) => prev || guest.clientName);
+        }
+        if (guest.clientPhone) {
+          setClientPhone((prev) => prev || guest.clientPhone);
+          setChatPhone((prev) => prev || guest.clientPhone);
+        }
+        if (guest.deliveryDistrict) setDeliveryDistrict((prev) => prev || guest.deliveryDistrict);
+        if (guest.deliveryAddress) setDeliveryAddress((prev) => prev || guest.deliveryAddress);
+      }
+    } catch {
+      // Ignore
+    }
   }, [shop.slug]);
 
   useEffect(() => {
@@ -745,6 +765,19 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
       });
       setConfirmed(res);
       setCart([]);
+      try {
+        localStorage.setItem(
+          `sc_customer_info_${shop.slug}`,
+          JSON.stringify({
+            clientName: clientName.trim(),
+            clientPhone: clientPhone.trim(),
+            deliveryDistrict: deliveryDistrict.trim(),
+            deliveryAddress: deliveryAddress.trim(),
+          }),
+        );
+      } catch {
+        // Ignore
+      }
       void loadCustomerProfile();
     } catch (err) {
       setOrderErr(err instanceof ApiError ? err.message : 'Impossible d’enregistrer votre commande.');
