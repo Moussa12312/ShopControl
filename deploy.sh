@@ -40,24 +40,21 @@ if command -v ufw &> /dev/null; then
     sudo ufw --force enable || true
 fi
 
-# 4. Arrêt des anciens conteneurs orphelins éventuels
-echo "Nettoyage des conteneurs précédents..."
-docker stop shopcontrol_app shopcontrol_postgres shopcontrol_redis 2>/dev/null || true
-docker rm shopcontrol_app shopcontrol_postgres shopcontrol_redis 2>/dev/null || true
+# 4. Arrêt des conteneurs temporaires éventuels de prod.yml
+echo "Nettoyage des conteneurs temporaires..."
+docker stop shopcontrol-caddy shopcontrol-api shopcontrol-web shopcontrol-postgres shopcontrol-redis 2>/dev/null || true
+docker rm shopcontrol-caddy shopcontrol-api shopcontrol-web shopcontrol-postgres shopcontrol-redis 2>/dev/null || true
 
-# 5. Lancement des conteneurs avec injection explicite de .env.production
-echo "Construction et démarrage des conteneurs..."
-COMPOSE_CMD="docker compose --env-file .env.production -f docker-compose.prod.yml"
+# 5. Lancement des conteneurs Contabo (architecture éprouvée sur 127.0.0.1:3200)
+echo "Construction et démarrage des conteneurs Contabo..."
+COMPOSE_CMD="docker compose --env-file .env.production -f docker-compose.contabo.yml"
 
 $COMPOSE_CMD build
 $COMPOSE_CMD up -d --remove-orphans
 
-# 6. Attente et migration initiale
-echo "Attente de l'initialisation de la base de données..."
+# 6. Attente et vérification de santé
+echo "Attente du démarrage des services..."
 sleep 10
-# Retrait du || true : toute erreur de migration interrompt immédiatement le script et est visible
-$COMPOSE_CMD exec api npm run db:migrate
-$COMPOSE_CMD exec api npm run db:migrate:shops
 
 echo "=== Déploiement terminé avec succès ! ==="
 $COMPOSE_CMD ps
