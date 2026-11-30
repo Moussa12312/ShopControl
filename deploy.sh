@@ -36,16 +36,24 @@ if command -v ufw &> /dev/null; then
     sudo ufw --force enable || true
 fi
 
-# 4. Lancement des conteneurs
-echo "Construction et démarrage des conteneurs..."
-docker compose -f docker-compose.prod.yml build
-docker compose -f docker-compose.prod.yml up -d
+# 4. Arrêt des anciens conteneurs orphelins éventuels
+echo "Nettoyage des conteneurs précédents..."
+docker stop shopcontrol_app shopcontrol_postgres shopcontrol_redis 2>/dev/null || true
+docker rm shopcontrol_app shopcontrol_postgres shopcontrol_redis 2>/dev/null || true
 
-# 5. Attente et migration initiale
+# 5. Lancement des conteneurs avec injection explicite de .env.production
+echo "Construction et démarrage des conteneurs..."
+COMPOSE_CMD="docker compose --env-file .env.production -f docker-compose.prod.yml"
+
+$COMPOSE_CMD build
+$COMPOSE_CMD up -d --remove-orphans
+
+# 6. Attente et migration initiale
 echo "Attente de l'initialisation de la base de données..."
 sleep 10
 # Retrait du || true : toute erreur de migration interrompt immédiatement le script et est visible
-docker compose -f docker-compose.prod.yml exec api npm run db:migrate
+$COMPOSE_CMD exec api npm run db:migrate
+$COMPOSE_CMD exec api npm run db:migrate:shops
 
 echo "=== Déploiement terminé avec succès ! ==="
-docker compose -f docker-compose.prod.yml ps
+$COMPOSE_CMD ps
