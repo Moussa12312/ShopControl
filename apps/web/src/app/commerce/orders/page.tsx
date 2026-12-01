@@ -72,6 +72,38 @@ interface BlockedPhoneRow {
   createdAt: string;
 }
 
+interface ParsedOrderPayment {
+  code: 'ORANGE_MONEY' | 'WAVE' | 'MOOV_MONEY' | 'CASH';
+  label: string;
+  reference: string;
+  cleanNotes: string;
+}
+
+function parseOrderPaymentNotes(deliveryNotes: string | null): ParsedOrderPayment | null {
+  if (!deliveryNotes) return null;
+  const match = deliveryNotes.match(/^\[Paiement:\s*([^|\]]+?)(?:\s*\|\s*Réf:\s*([^\]]+))?\]\s*(.*)$/i);
+  if (!match) {
+    return {
+      code: 'CASH',
+      label: 'À la livraison / au retrait',
+      reference: '',
+      cleanNotes: deliveryNotes.trim(),
+    };
+  }
+  const rawLabel = match[1].trim();
+  const reference = (match[2] || '').trim();
+  const cleanNotes = (match[3] || '').trim();
+  const lower = rawLabel.toLowerCase();
+  const code: ParsedOrderPayment['code'] = lower.includes('orange')
+    ? 'ORANGE_MONEY'
+    : lower.includes('wave')
+      ? 'WAVE'
+      : lower.includes('moov')
+        ? 'MOOV_MONEY'
+        : 'CASH';
+  return { code, label: rawLabel, reference, cleanNotes };
+}
+
 export default function OrdersPage() {
   const { activeOperator } = useAuth();
   const { shopId, activeShop, selectShop, isOwner } = useActiveOperationalShop();
@@ -410,7 +442,10 @@ export default function OrdersPage() {
           />
         ) : (
           <div className="space-y-3">
-            {orders.map((o) => (
+            {orders.map((o) => {
+              const paymentInfo = parseOrderPaymentNotes(o.deliveryNotes);
+              const isMobileMoney = paymentInfo && paymentInfo.code !== 'CASH';
+              return (
               <div key={o.id} className="sc-card p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
@@ -446,6 +481,33 @@ export default function OrdersPage() {
                     {o.fulfillmentMode === 'DELIVERY' && (o.deliveryAddress || o.deliveryDistrict) ? (
                       <p className="text-xs text-slate-600">
                         Adresse : {[o.deliveryDistrict, o.deliveryAddress].filter(Boolean).join(' — ')}
+                      </p>
+                    ) : null}
+                    {paymentInfo ? (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                            paymentInfo.code === 'ORANGE_MONEY'
+                              ? 'bg-orange-100 text-orange-900 border border-orange-200'
+                              : paymentInfo.code === 'WAVE'
+                                ? 'bg-sky-100 text-sky-900 border border-sky-200'
+                                : paymentInfo.code === 'MOOV_MONEY'
+                                  ? 'bg-blue-100 text-blue-900 border border-blue-200'
+                                  : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {paymentInfo.label}
+                        </span>
+                        {paymentInfo.reference ? (
+                          <span className="inline-flex items-center rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-0.5 font-mono text-[11px] font-extrabold text-emerald-900">
+                            Réf SMS : {paymentInfo.reference}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {paymentInfo?.cleanNotes ? (
+                      <p className="text-xs text-slate-600">
+                        Note client : {paymentInfo.cleanNotes}
                       </p>
                     ) : null}
                     <p className="text-[11px] text-slate-400">
@@ -567,9 +629,16 @@ export default function OrdersPage() {
                         disabled={busy}
                         onClick={() => {
                           setCompleteTarget(o);
-                          setPayMethod('CASH');
+                          const matchedMethod =
+                            isMobileMoney &&
+                            paymentMethods.some((m) => m.code === paymentInfo.code)
+                              ? paymentInfo.code
+                              : paymentMethods.some((m) => m.code === 'CASH')
+                                ? 'CASH'
+                                : (paymentMethods[0]?.code || 'CASH');
+                          setPayMethod(matchedMethod);
                           setPayAmount(o.totalXof);
-                          setPayRef('');
+                          setPayRef(paymentInfo?.reference || '');
                         }}
                         className="sc-btn-lime text-xs"
                       >
@@ -593,7 +662,8 @@ export default function OrdersPage() {
                   ) : null}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
 

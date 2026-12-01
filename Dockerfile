@@ -14,7 +14,7 @@ COPY packages/shared/package*.json ./packages/shared/
 COPY apps/api/package*.json ./apps/api/
 COPY apps/web/package*.json ./apps/web/
 
-RUN npm ci
+RUN npm ci --maxsockets=3 --fetch-retries=5
 
 COPY tsconfig.base.json ./
 COPY packages/shared/ ./packages/shared/
@@ -56,7 +56,7 @@ COPY packages/shared/package*.json ./packages/shared/
 COPY apps/api/package*.json ./apps/api/
 COPY apps/web/package*.json ./apps/web/
 
-RUN npm ci --omit=dev
+RUN npm ci --maxsockets=3 --fetch-retries=5 --omit=dev
 
 COPY --from=builder --chown=node:node /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder --chown=node:node /app/apps/api/dist ./apps/api/dist

@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
+  Award,
   Boxes,
   Camera,
   Check,
@@ -13,6 +14,7 @@ import {
   Copy,
   ExternalLink,
   Eye,
+  Gift,
   LayoutGrid,
   LogOut,
   MapPin,
@@ -359,6 +361,15 @@ interface CustomerProfileData {
     address: string | null;
   } | null;
   outstandingDebtXof?: number;
+  loyalty?: {
+    currentPoints: number;
+    lifetimePoints: number;
+    tier: {
+      name: string;
+      discountPercent: number;
+      badgeColor: string;
+    } | null;
+  } | null;
   orders?: Array<{
     id: string;
     orderNumber: string;
@@ -2872,6 +2883,42 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                       Déconnexion
                     </button>
                   </div>
+
+                  {/* Carte Programme de Fidélité */}
+                  {customerData.loyalty ? (
+                    <div className="rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 via-white to-indigo-50/70 p-3.5 text-xs shadow-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-extrabold text-violet-950">
+                          <Gift className="h-4 w-4 text-violet-600" />
+                          Mes points de fidélité
+                        </span>
+                        {customerData.loyalty.tier ? (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-xs"
+                            style={{ background: customerData.loyalty.tier.badgeColor }}
+                          >
+                            <Award className="h-3 w-3" />
+                            {customerData.loyalty.tier.name}
+                            {customerData.loyalty.tier.discountPercent > 0
+                              ? ` (-${customerData.loyalty.tier.discountPercent}%)`
+                              : ''}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="mt-2 flex items-baseline justify-between gap-2">
+                        <p className="text-xl font-black text-violet-800 tabular">
+                          {customerData.loyalty.currentPoints}{' '}
+                          <span className="text-xs font-bold text-violet-600">pts disponibles</span>
+                        </p>
+                        <span className="text-[11px] text-slate-500">
+                          Cumul à vie : <strong className="text-slate-700">{customerData.loyalty.lifetimePoints} pts</strong>
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-[11px] text-violet-900/80">
+                        Cumulez des points à chaque commande encaissée et échangez-les contre des remises en boutique.
+                      </p>
+                    </div>
+                  ) : null}
 
                   {/* Solde / Dettes éventuelles auprès de la boutique */}
                   {(customerData.outstandingDebtXof ?? 0) > 0 ? (

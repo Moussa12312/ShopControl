@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Gift, Award, CheckCircle2, Sparkles, X } from 'lucide-react';
-import { apiFetch, ApiError } from '@/lib/api-client';
+import { apiFetch } from '@/lib/api-client';
 
 export interface ClientLoyalty {
   currentPoints: number;
@@ -47,7 +47,6 @@ export function PosGrowthPanel({
   const [overview, setOverview] = useState<LoyaltyOverview | null>(null);
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState('');
-  const [busyRewardId, setBusyRewardId] = useState<string | null>(null);
 
   useEffect(() => {
     setMsg('');
@@ -87,40 +86,16 @@ export function PosGrowthPanel({
     };
   }, [shopId, clientId, onTierChange]);
 
-  const redeem = async (reward: LoyaltyOverview['rewards'][0]) => {
-    setBusyRewardId(reward.id);
-    setMsg('');
-    try {
-      const r = await apiFetch<{
-        rewardName: string;
-        discountType: string;
-        discountValue: number;
-        remainingPoints: number;
-      }>(`/shops/${shopId}/loyalty/clients/${clientId}/redeem`, {
-        method: 'POST',
-        shopId,
-        body: { rewardId: reward.id },
-        requiresOnline: true,
-      });
-
-      const discountText = r.discountType === 'PERCENT' ? `-${r.discountValue}%` : `-${r.discountValue} FCFA`;
-
-      setLoyalty((prev) => (prev ? { ...prev, currentPoints: r.remainingPoints } : prev));
-
-      onApplyReward?.({
-        id: reward.id,
-        name: r.rewardName,
-        discountType: r.discountType,
-        discountValue: r.discountValue,
-        discountText,
-      });
-
-      setMsg(`✓ « ${r.rewardName} » (${discountText}) appliquée au panier ! Solde restant : ${r.remainingPoints} pts.`);
-    } catch (e) {
-      setMsg(e instanceof ApiError ? e.message : 'Échange impossible.');
-    } finally {
-      setBusyRewardId(null);
-    }
+  const selectReward = (reward: LoyaltyOverview['rewards'][0]) => {
+    const discountText = reward.discountType === 'PERCENT' ? `-${reward.discountValue}%` : `-${reward.discountValue} FCFA`;
+    onApplyReward?.({
+      id: reward.id,
+      name: reward.name,
+      discountType: reward.discountType,
+      discountValue: reward.discountValue,
+      discountText,
+    });
+    setMsg(`✓ « ${reward.name} » (${discountText}) prête — ${reward.pointsCost} pts seront débités à la validation de la vente.`);
   };
 
   const showLoyalty = Boolean(clientId && overview?.rule.isEnabled && loyalty);
@@ -177,8 +152,11 @@ export function PosGrowthPanel({
           {onClearReward ? (
             <button
               type="button"
-              onClick={onClearReward}
-              title="Retirer la récompense"
+              onClick={() => {
+                setMsg('');
+                onClearReward();
+              }}
+              title="Retirer la récompense (aucun point débité)"
               className="ml-2 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 hover:bg-rose-50"
             >
               <X className="h-3 w-3" /> Retirer
@@ -198,9 +176,8 @@ export function PosGrowthPanel({
                 <button
                   key={r.id}
                   type="button"
-                  disabled={busyRewardId !== null}
-                  onClick={() => void redeem(r)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-violet-700 active:scale-98 transition shadow-xs disabled:opacity-50"
+                  onClick={() => selectReward(r)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-violet-700 active:scale-98 transition shadow-xs"
                 >
                   <Sparkles className="h-3 w-3" />
                   {r.name} ({discountLabel} · {r.pointsCost} pts)

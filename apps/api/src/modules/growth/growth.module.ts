@@ -593,8 +593,9 @@ export class GrowthService {
     // Une commission déjà payée est conservée : à régulariser manuellement avec l'agent.
     await client.commissionLedger.deleteMany({ where: { saleId, paidAt: null } });
 
-    const [earns, alreadyReversed] = await Promise.all([
+    const [earns, redeems, alreadyReversed] = await Promise.all([
       client.loyaltyTransaction.findMany({ where: { saleId, type: 'EARN' } }),
+      client.loyaltyTransaction.findMany({ where: { saleId, type: 'REDEEM' } }),
       client.loyaltyTransaction.findFirst({ where: { saleId, type: 'ADJUST' } }),
     ]);
     if (alreadyReversed) return;
@@ -610,7 +611,22 @@ export class GrowthService {
           },
         });
         await tx.loyaltyTransaction.create({
-          data: { accountId: account.id, saleId, type: 'ADJUST', points: -earn.points, note: 'Vente annulée' },
+          data: { accountId: account.id, saleId, type: 'ADJUST', points: -earn.points, note: 'Vente annulée (points gagnés retirés)' },
+        });
+      });
+    }
+    for (const redeem of redeems) {
+      const refundedPoints = Math.abs(redeem.points);
+      if (refundedPoints <= 0) continue;
+      await client.$transaction(async (tx) => {
+        const account = await tx.loyaltyAccount.findUnique({ where: { id: redeem.accountId } });
+        if (!account) return;
+        await tx.loyaltyAccount.update({
+          where: { id: account.id },
+          data: { currentPoints: { increment: refundedPoints } },
+        });
+        await tx.loyaltyTransaction.create({
+          data: { accountId: account.id, saleId, type: 'ADJUST', points: refundedPoints, note: 'Vente annulée (récompense remboursée)' },
         });
       });
     }

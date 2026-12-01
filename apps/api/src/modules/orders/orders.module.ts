@@ -74,6 +74,7 @@ import { ShopScopeGuard } from '../../common/guards/shop-scope.guard';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { AuditService } from '../audit/audit.service';
 import { CashService } from '../cash/cash.module';
+import { GrowthService } from '../growth/growth.module';
 import { InventoryService } from '../inventory/inventory.module';
 import { NotificationsService } from '../notifications/notifications.module';
 import { RequestMeta } from '../auth/auth.service';
@@ -117,6 +118,7 @@ export class OrdersService {
     private readonly cashService: CashService,
     private readonly auditService: AuditService,
     private readonly notificationsService: NotificationsService,
+    private readonly growthService: GrowthService,
   ) {}
 
   private async resolveShopBySlug(slug: string) {
@@ -1524,6 +1526,16 @@ export class OrdersService {
       correlationId: meta.correlationId,
     });
 
+    // Fidélité, commissions et SMS post-encaissement commande en ligne (non bloquant)
+    void this.growthService.onSaleCreated(shopId, {
+      id: result.sale.id,
+      saleNumber: result.sale.saleNumber,
+      totalXof: result.sale.totalXof,
+      clientId: result.sale.clientId,
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+    });
+
     return result;
   }
 
@@ -1729,6 +1741,9 @@ export class OrdersService {
     const customer = await shopClient.client.findUnique({
       where: { id: clientId },
       include: {
+        loyaltyAccount: {
+          include: { tier: true },
+        },
         onlineOrders: {
           orderBy: { createdAt: 'desc' },
           take: 25,
@@ -1763,6 +1778,19 @@ export class OrdersService {
         address: customer.address,
       },
       outstandingDebtXof,
+      loyalty: customer.loyaltyAccount
+        ? {
+            currentPoints: customer.loyaltyAccount.currentPoints,
+            lifetimePoints: customer.loyaltyAccount.lifetimePoints,
+            tier: customer.loyaltyAccount.tier
+              ? {
+                  name: customer.loyaltyAccount.tier.name,
+                  discountPercent: Number(customer.loyaltyAccount.tier.discountPercent),
+                  badgeColor: customer.loyaltyAccount.tier.badgeColor,
+                }
+              : null,
+          }
+        : null,
       orders: customer.onlineOrders.map((o) => ({
         id: o.id,
         orderNumber: o.orderNumber,

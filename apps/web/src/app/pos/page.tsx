@@ -791,6 +791,7 @@ export default function PosPage() {
         ...(c.serialNumber.trim() ? { serialNumber: c.serialNumber.trim() } : {}),
       })),
       ...resolveGlobalDiscount(),
+      ...(appliedReward ? { loyaltyRewardId: appliedReward.id } : {}),
       cashRoundingStep: paymentMethodCode === 'CASH' ? cashRoundingStep : 0,
       payments:
         effectivePaid > 0

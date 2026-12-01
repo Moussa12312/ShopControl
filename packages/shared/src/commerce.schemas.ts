@@ -268,6 +268,8 @@ export const createSaleSchema = z.object({
   notes: z.string().trim().max(400).optional(),
   // Échéance de la dette (obligatoire côté serveur dès qu'un solde reste dû)
   debtDueDate: z.string().datetime().optional(),
+  // Récompense fidélité à débiter atomiquement à la validation de la vente
+  loyaltyRewardId: z.string().uuid().nullable().optional(),
   // Champs Option B (synchronisation vente comptoir hors-ligne)
   offlineSaleNumber: z.string().trim().max(40).optional(),
   offlineCapturedAt: z.string().datetime().optional(),

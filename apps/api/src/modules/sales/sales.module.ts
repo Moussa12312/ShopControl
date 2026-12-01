@@ -670,6 +670,39 @@ export class SalesService {
         });
       }
 
+      // 11.5. Débit atomique de la récompense fidélité sélectionnée (aucune perte si le panier est annulé)
+      if (input.loyaltyRewardId && input.clientId) {
+        const [account, reward] = await Promise.all([
+          tx.loyaltyAccount.findUnique({ where: { clientId: input.clientId } }),
+          tx.loyaltyReward.findFirst({ where: { id: input.loyaltyRewardId, isActive: true } }),
+        ]);
+        if (!reward) {
+          throw new NotFoundException({
+            code: 'LOYALTY_REWARD_NOT_FOUND',
+            message: 'Récompense fidélité introuvable ou inactive.',
+          });
+        }
+        if (!account || account.currentPoints < reward.pointsCost) {
+          throw new BadRequestException({
+            code: 'LOYALTY_INSUFFICIENT_POINTS',
+            message: 'Points de fidélité insuffisants pour cette récompense.',
+          });
+        }
+        await tx.loyaltyAccount.update({
+          where: { id: account.id },
+          data: { currentPoints: { decrement: reward.pointsCost } },
+        });
+        await tx.loyaltyTransaction.create({
+          data: {
+            accountId: account.id,
+            saleId: sale.id,
+            type: 'REDEEM',
+            points: -reward.pointsCost,
+            note: `${reward.name.slice(0, 160)} (${sale.saleNumber})`,
+          },
+        });
+      }
+
       // 12. Génération du justificatif immuable (Lot 3 — Critères #11 & #25)
       const clientRow = input.clientId
         ? await tx.client.findUnique({

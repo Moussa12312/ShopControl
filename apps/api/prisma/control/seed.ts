@@ -4,26 +4,25 @@ import { PrismaClient } from '../../src/generated/prisma-control';
 import '../../src/common/config/env.config';
 
 async function main(): Promise<void> {
-  let email = (
+  const email = (
     process.argv[2] ||
     process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL ||
-    'chakirunisphereai@gmail.com'
+    ''
   )
     .trim()
     .toLowerCase();
 
-  // Si l'ancienne adresse par défaut est détectée, migrer d'office vers le compte souhaité
-  if (email === 'admin@myshop.unisphere-ai.com' || email === 'admin@example.com' || !email) {
-    email = 'chakirunisphereai@gmail.com';
-  }
-
-  let password =
+  const password = (
     process.argv[3] ||
     process.env.BOOTSTRAP_SUPER_ADMIN_PASSWORD ||
-    'MgBQ0&tm0X@NLcSb-Peat4v';
+    ''
+  ).trim();
 
-  if (email === 'chakirunisphereai@gmail.com' && (!process.argv[3] || password.includes('CHANGE_ME'))) {
-    password = 'MgBQ0&tm0X@NLcSb-Peat4v';
+  if (!email || !password || password.includes('CHANGE_ME')) {
+    console.error(
+      '[seed] BOOTSTRAP_SUPER_ADMIN_EMAIL et BOOTSTRAP_SUPER_ADMIN_PASSWORD doivent être définis dans l’environnement (ou passés en arguments CLI).',
+    );
+    process.exit(1);
   }
 
   const fullName =
@@ -116,8 +115,6 @@ async function main(): Promise<void> {
       const redis = new IORedis(redisUrl, { lazyConnect: true, maxRetriesPerRequest: 1 });
       await redis.connect();
       await redis.del(`auth:lock:${email}`);
-      await redis.del(`auth:lock:admin@myshop.unisphere-ai.com`);
-      await redis.del(`auth:lock:chakirunisphereai@gmail.com`);
       await redis.quit();
       console.log(`[seed] Verrous de sécurité Redis débloqués avec succès.`);
     } catch {
