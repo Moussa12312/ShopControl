@@ -37,7 +37,7 @@ import {
   StatusBadge,
 } from '@/components/ui/StateViews';
 
-type Period = 'daily' | 'weekly' | 'monthly';
+type Period = 'today' | 'daily' | 'monthly' | 'weekly';
 
 interface AnalyticsPayload {
   period: Period;
@@ -109,7 +109,7 @@ interface ConsolidatedOverview {
 
 export default function OwnerDashboardPage() {
   const { user, shops, selectedShopId, setSelectedShopId, supportGrantId } = useAuth();
-  const [period, setPeriod] = useState<Period>('daily');
+  const [period, setPeriod] = useState<Period>('today');
   const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
   const [chartMode, setChartMode] = useState<'sales' | 'count'>('sales');
   const [rightTab, setRightTab] = useState<'products' | 'shops'>('products');
@@ -197,7 +197,7 @@ export default function OwnerDashboardPage() {
               type="button"
               onClick={() => setPeriodMenuOpen((prev) => !prev)}
               aria-label="Période"
-              title={`Période : ${period === 'daily' ? 'Aujourd’hui' : period === 'weekly' ? 'Semaine' : 'Mois'}`}
+              title={`Période : ${period === 'today' ? 'Aujourd’hui' : period === 'daily' ? '7 derniers jours' : period === 'monthly' ? '30 derniers jours' : '8 dernières semaines'}`}
               className={`flex h-8 sm:h-9 items-center gap-1 rounded-xl border px-2 sm:px-2.5 text-xs font-semibold transition active:scale-95 ${
                 periodMenuOpen
                   ? 'border-limeglow-400/50 bg-white/20 text-white'
@@ -206,7 +206,7 @@ export default function OwnerDashboardPage() {
             >
               <Calendar className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-limeglow-400" />
               <span className="text-[10px] sm:text-[11px] font-bold">
-                {period === 'daily' ? 'Jour' : period === 'weekly' ? 'Sem.' : 'Mois'}
+                {period === 'today' ? 'Jour' : period === 'daily' ? '7 j' : period === 'monthly' ? '30 j' : '8 sem.'}
               </span>
             </button>
 
@@ -216,12 +216,13 @@ export default function OwnerDashboardPage() {
                   className="fixed inset-0 z-40"
                   onClick={() => setPeriodMenuOpen(false)}
                 />
-                <div className="absolute right-0 top-full z-50 mt-1.5 min-w-[130px] rounded-xl border border-white/15 bg-forest-900/95 p-1 shadow-xl backdrop-blur-md animate-in fade-in zoom-in-95 duration-150">
+                <div className="absolute right-0 top-full z-50 mt-1.5 min-w-[155px] rounded-xl border border-white/15 bg-forest-900/95 p-1 shadow-xl backdrop-blur-md animate-in fade-in zoom-in-95 duration-150">
                   {(
                     [
-                      { key: 'daily', label: 'Aujourd’hui' },
-                      { key: 'weekly', label: 'Cette semaine' },
-                      { key: 'monthly', label: 'Ce mois' },
+                      { key: 'today', label: 'Aujourd’hui' },
+                      { key: 'daily', label: '7 derniers jours' },
+                      { key: 'monthly', label: '30 derniers jours' },
+                      { key: 'weekly', label: '8 dernières semaines' },
                     ] as const
                   ).map((opt) => (
                     <button
@@ -287,11 +288,13 @@ export default function OwnerDashboardPage() {
             </span>
             <div className="min-w-0">
               <p className="truncate text-[10px] sm:text-[11px] font-medium text-[#98b3ae]">
-                {period === 'daily'
-                  ? 'Ventes jour'
-                  : period === 'weekly'
-                    ? 'Ventes sem.'
-                    : 'Ventes mois'}
+                {period === 'today'
+                  ? 'Ventes du jour'
+                  : period === 'daily'
+                    ? 'Ventes (7 j)'
+                    : period === 'monthly'
+                      ? 'Ventes (30 j)'
+                      : 'Ventes (8 sem.)'}
               </p>
               <p className="truncate text-sm sm:text-lg font-extrabold tracking-tight text-white tabular">
                 {formatXof(kpis?.currentSalesXof ?? 0)}

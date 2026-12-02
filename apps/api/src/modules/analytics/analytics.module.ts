@@ -41,25 +41,32 @@ function buildPeriodBuckets(rawPeriod?: string): PeriodBuckets {
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0),
     );
     const startOfYesterday = new Date(startOfToday.getTime() - 86_400_000);
+    const slotMs = 4 * 3_600_000; // 6 tranches de 4 heures (00h -> 24h) pour une courbe fluide sur la journée
+    const buckets: PeriodBuckets['buckets'] = [];
+    const prevBuckets: PeriodBuckets['prevBuckets'] = [];
+    for (let i = 0; i < 6; i += 1) {
+      const startMs = startOfToday.getTime() + i * slotMs;
+      const endMs = startMs + slotMs;
+      const hourLabel = `${String(i * 4).padStart(2, '0')}h`;
+      buckets.push({
+        key: `${startOfToday.toISOString().slice(0, 10)}T${hourLabel}`,
+        label: hourLabel,
+        startMs,
+        endMs,
+      });
+      const pStartMs = startOfYesterday.getTime() + i * slotMs;
+      prevBuckets.push({
+        key: `${startOfYesterday.toISOString().slice(0, 10)}T${hourLabel}`,
+        startMs: pStartMs,
+        endMs: pStartMs + slotMs,
+      });
+    }
     return {
       period: 'today',
       currentStart: startOfToday,
       previousStart: startOfYesterday,
-      buckets: [
-        {
-          key: startOfToday.toISOString().slice(0, 10),
-          label: "Aujourd'hui",
-          startMs: startOfToday.getTime(),
-          endMs: endOfToday.getTime(),
-        },
-      ],
-      prevBuckets: [
-        {
-          key: startOfYesterday.toISOString().slice(0, 10),
-          startMs: startOfYesterday.getTime(),
-          endMs: startOfToday.getTime(),
-        },
-      ],
+      buckets,
+      prevBuckets,
     };
   }
 
