@@ -99,78 +99,80 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   }
 
   const url = path.startsWith('http') ? path : `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+  const hasIdempotencyKey =
+    typeof options.body === 'object' &&
+    options.body !== null &&
+    'clientOperationId' in (options.body as Record<string, unknown>);
+  const maxRestartDelaysMs = isGet || hasIdempotencyKey ? [1200, 2000, 3000, 4000] : [1200];
 
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method,
-      credentials: 'include',
-      headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    });
-  } catch {
-    // Si la requête échoue suite à un redémarrage serveur à chaud (1 à 2 secondes), retenter une fois automatiquement
-    if (!options.skipRefresh && typeof window !== 'undefined') {
+  const performFetchWithWarmRetry = async (): Promise<Response> => {
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt <= maxRestartDelaysMs.length; attempt += 1) {
       try {
-        await new Promise((r) => setTimeout(r, 1200));
-        response = await fetch(url, {
+        const res = await fetch(url, {
           method,
           credentials: 'include',
           headers,
           body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
         });
-      } catch {
-        // En cas d'échec répété, basculer sur le cache local
-        if (isGet && cacheKey) {
-          const cached = await getCachedApiResponse<T>(cacheKey);
-          if (cached !== null) {
-            return cached;
-          }
+        if (
+          ![502, 503, 504].includes(res.status) ||
+          options.skipRefresh ||
+          typeof window === 'undefined' ||
+          attempt >= maxRestartDelaysMs.length
+        ) {
+          return res;
         }
-        throw new ApiError(
-          0,
-          'NETWORK_ERROR',
-          'Impossible de joindre le serveur ShopControl. Vérifiez votre connexion réseau.',
-        );
+        await new Promise((r) => setTimeout(r, maxRestartDelaysMs[attempt]));
+      } catch (err) {
+        lastErr = err;
+        if (
+          options.skipRefresh ||
+          typeof window === 'undefined' ||
+          attempt >= maxRestartDelaysMs.length
+        ) {
+          throw lastErr;
+        }
+        await new Promise((r) => setTimeout(r, maxRestartDelaysMs[attempt]));
       }
-    } else {
-      // Si la requête échoue suite à une coupure réseau, basculer sur le cache local
-      if (isGet && cacheKey) {
-        const cached = await getCachedApiResponse<T>(cacheKey);
-        if (cached !== null) {
-          return cached;
-        }
-        if (options.requiresOnline === false) {
-          if (path.includes('products') || path.includes('sales') || path.includes('sessions') || path.includes('movements') || path.includes('clients') || path.includes('expenses') || path.includes('orders') || path.includes('purchases') || path.includes('transfers') || path.includes('categories') || path.includes('alerts')) {
-            return { items: [], total: 0 } as T;
-          }
-          return [] as T;
-        }
-      }
-      throw new ApiError(
-        0,
-        'NETWORK_ERROR',
-        'Impossible de joindre le serveur ShopControl. Vérifiez votre connexion réseau.',
-      );
     }
-  }
+    throw lastErr;
+  };
 
-  // Si Nginx renvoie temporairement 502/503 pendant le hot-swap de conteneur, retenter une fois après 1 seconde
-  if ([502, 503, 504].includes(response.status) && !options.skipRefresh && typeof window !== 'undefined') {
-    try {
-      await new Promise((r) => setTimeout(r, 1200));
-      const retryResponse = await fetch(url, {
-        method,
-        credentials: 'include',
-        headers,
-        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-      });
-      if (retryResponse.ok || retryResponse.status < 500) {
-        response = retryResponse;
+  let response: Response;
+  try {
+    response = await performFetchWithWarmRetry();
+  } catch {
+    // En cas d'échec répété après redémarrage, basculer sur le cache local
+    if (isGet && cacheKey) {
+      const cached = await getCachedApiResponse<T>(cacheKey);
+      if (cached !== null) {
+        return cached;
       }
-    } catch {
-      // Poursuivre avec la réponse initiale
+      if (options.requiresOnline === false) {
+        if (
+          path.includes('products') ||
+          path.includes('sales') ||
+          path.includes('sessions') ||
+          path.includes('movements') ||
+          path.includes('clients') ||
+          path.includes('expenses') ||
+          path.includes('orders') ||
+          path.includes('purchases') ||
+          path.includes('transfers') ||
+          path.includes('categories') ||
+          path.includes('alerts')
+        ) {
+          return { items: [], total: 0 } as T;
+        }
+        return [] as T;
+      }
     }
+    throw new ApiError(
+      0,
+      'NETWORK_ERROR',
+      'Impossible de joindre le serveur ShopControl. Vérifiez votre connexion réseau.',
+    );
   }
 
   if (response.status === 401 && !options.skipRefresh && !path.startsWith('/auth/login')) {

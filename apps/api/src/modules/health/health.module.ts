@@ -1,4 +1,4 @@
-import { Controller, Get, Module } from '@nestjs/common';
+import { Controller, Get, Header, Module } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from '../../common/auth/auth.decorators';
 import { ControlPrismaService } from '../../common/database/control-prisma.service';
@@ -16,6 +16,7 @@ export class HealthController {
 
   @Get()
   @Public()
+  @Header('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate')
   @ApiOperation({ summary: 'Vérifier la disponibilité de l’API, PostgreSQL et Redis' })
   async check() {
     let db = 'ok';

@@ -1,5 +1,11 @@
-const CACHE_NAME = 'shopcontrol-shell-v22';
-const STATIC_CACHE_NAME = 'shopcontrol-static-v22';
+const CACHE_NAME = 'shopcontrol-shell-v23';
+const STATIC_CACHE_NAME = 'shopcontrol-static-v23';
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
 
 const PRECACHE_URLS = [
   '/',
