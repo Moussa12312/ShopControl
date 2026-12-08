@@ -731,7 +731,7 @@ export class OrdersService {
       message: `${created.clientName} (${formatXof(created.totalXof)}) — ${paymentLabel} — ${
         created.fulfillmentMode === 'DELIVERY' ? 'Livraison' : 'Retrait boutique'
       }.`,
-      targetPath: '/commerce/orders',
+      targetPath: `/commerce/orders?orderId=${created.id}&shopId=${shop.id}`,
     });
 
     const shopAgents = await this.controlPrisma.userShopAccess.findMany({
@@ -747,7 +747,7 @@ export class OrdersService {
         priority: 'URGENT',
         title: `Nouvelle commande ${orderNumber}`,
         message: `${created.clientName} · ${formatXof(created.totalXof)} à vérifier et confirmer.`,
-        targetPath: '/commerce/orders',
+        targetPath: `/commerce/orders?orderId=${created.id}&shopId=${shop.id}`,
       });
     }
 

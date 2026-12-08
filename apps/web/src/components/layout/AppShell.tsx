@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -64,6 +64,8 @@ interface NotificationItem {
   priority: 'INFO' | 'WARNING' | 'URGENT';
   title: string;
   message: string;
+  shopId: string | null;
+  shopName: string | null;
   targetPath: string | null;
   isRead: boolean;
   createdAt: string;
@@ -318,11 +320,38 @@ export function AppShell({
     return () => document.removeEventListener('mousedown', onDown);
   }, []);
 
+  const effectiveNotifShopId = useMemo(() => {
+    if (!user || shops.length === 0) return '';
+    if (user.role === 'SUPER_ADMIN' && !supportGrantId) return '';
+    if (user.role === 'AGENT') return shops[0]?.shopId || '';
+    if (selectedShopId && selectedShopId !== 'ALL' && shops.some((s) => s.shopId === selectedShopId)) {
+      return selectedShopId;
+    }
+    if (ownerMode === 'management' || pathname === '/pos' || pathname.startsWith('/commerce/')) {
+      return (shops.find((s) => s.status === 'ACTIVE') || shops[0])?.shopId || '';
+    }
+    return '';
+  }, [user, shops, supportGrantId, selectedShopId, ownerMode, pathname]);
+
+  const activeNotifShopName = useMemo(
+    () => (effectiveNotifShopId ? shops.find((s) => s.shopId === effectiveNotifShopId)?.shopName ?? null : null),
+    [effectiveNotifShopId, shops],
+  );
+
+  useEffect(() => {
+    // Lors d'un changement de boutique, réinitialiser le suivi afin de ne pas rejouer d'anciennes alertes en pop-up
+    initialAlertCheckRef.current = false;
+    previousNotifIdsRef.current = new Set();
+    setActiveAlert(null);
+  }, [effectiveNotifShopId]);
+
   const loadNotifications = useCallback(async () => {
     if (!user) return;
     try {
+      const qs = new URLSearchParams({ limit: '12' });
+      if (effectiveNotifShopId) qs.set('shopId', effectiveNotifShopId);
       const res = await apiFetch<{ items: NotificationItem[]; unreadCount: number }>(
-        '/notifications?limit=12',
+        `/notifications?${qs.toString()}`,
         { requiresOnline: false },
       );
       setNotifications(res.items);
@@ -362,7 +391,7 @@ export function AppShell({
     } catch {
       // ignore offline
     }
-  }, [user, dismissedAlertIds]);
+  }, [user, effectiveNotifShopId, dismissedAlertIds]);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -399,16 +428,13 @@ export function AppShell({
   };
 
   const handleAlertMarkAsRead = async (alertItem: NotificationItem) => {
-    await handleMarkRead(alertItem);
+    await handleMarkRead(alertItem, false);
     setActiveAlert(null);
   };
 
   const handleOpenAlertTarget = async (alertItem: NotificationItem) => {
-    await handleMarkRead(alertItem);
     setActiveAlert(null);
-    if (alertItem.targetPath) {
-      router.push(alertItem.targetPath);
-    }
+    await handleMarkRead(alertItem, true);
   };
 
   const handleDirectConfirmOrder = async (alertItem: NotificationItem) => {
@@ -612,7 +638,7 @@ export function AppShell({
     }
   };
 
-  const handleMarkRead = async (notif: NotificationItem) => {
+  const handleMarkRead = async (notif: NotificationItem, navigate = true) => {
     if (!notif.isRead) {
       await apiFetch(`/notifications/${notif.id}/read`, { method: 'PATCH' }).catch(() => undefined);
       setUnreadCount((c) => Math.max(0, c - 1));
@@ -620,12 +646,25 @@ export function AppShell({
         prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n)),
       );
     }
-    setNotifOpen(false);
-    if (notif.targetPath) router.push(notif.targetPath);
+    if (navigate) {
+      if (
+        notif.shopId &&
+        user?.role === 'OWNER' &&
+        selectedShopId !== notif.shopId &&
+        shops.some((s) => s.shopId === notif.shopId)
+      ) {
+        setSelectedShopId(notif.shopId);
+      }
+      setNotifOpen(false);
+      if (notif.targetPath) router.push(notif.targetPath);
+    }
   };
 
   const handleMarkAllRead = async () => {
-    await apiFetch('/notifications/read-all', { method: 'PATCH' }).catch(() => undefined);
+    const qs = effectiveNotifShopId
+      ? `?shopId=${encodeURIComponent(effectiveNotifShopId)}`
+      : '';
+    await apiFetch(`/notifications/read-all${qs}`, { method: 'PATCH' }).catch(() => undefined);
     setUnreadCount(0);
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
   };
@@ -966,15 +1005,26 @@ export function AppShell({
                 className="fixed inset-x-3 z-50 rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80"
                 style={{ top: 'calc(3.75rem + env(safe-area-inset-top, 0px))' }}
               >
-                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                  <h3 className="text-xs font-bold text-slate-900">
-                    Notifications {unreadCount > 0 ? `(${unreadCount})` : ''}
-                  </h3>
+                <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+                  <div className="min-w-0">
+                    <h3 className="truncate text-xs font-bold text-slate-900">
+                      Notifications {unreadCount > 0 ? `(${unreadCount})` : ''}
+                    </h3>
+                    {activeNotifShopName ? (
+                      <p className="truncate text-[10px] font-semibold text-brand-700">
+                        Boutique : {activeNotifShopName}
+                      </p>
+                    ) : isOwnerLike && shops.length > 1 ? (
+                      <p className="truncate text-[10px] text-slate-500">
+                        Toutes les boutiques
+                      </p>
+                    ) : null}
+                  </div>
                   {unreadCount > 0 ? (
                     <button
                       type="button"
                       onClick={handleMarkAllRead}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:underline"
+                      className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-brand-700 hover:underline"
                     >
                       <CheckCheck className="h-3.5 w-3.5" />
                       Tout lire
@@ -984,7 +1034,9 @@ export function AppShell({
                 <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
                   {notifications.length === 0 ? (
                     <p className="p-6 text-center text-xs text-slate-500">
-                      Aucune notification pour le moment.
+                      {activeNotifShopName
+                        ? `Aucune notification pour ${activeNotifShopName}.`
+                        : 'Aucune notification pour le moment.'}
                     </p>
                   ) : (
                     notifications.map((n) => (
@@ -1006,9 +1058,16 @@ export function AppShell({
                           >
                             {n.title}
                           </span>
-                          {!n.isRead ? (
-                            <span className="h-2 w-2 shrink-0 rounded-full bg-brand-600" />
-                          ) : null}
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {n.shopName ? (
+                              <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                {n.shopName}
+                              </span>
+                            ) : null}
+                            {!n.isRead ? (
+                              <span className="h-2 w-2 shrink-0 rounded-full bg-brand-600" />
+                            ) : null}
+                          </div>
                         </div>
                         <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-600">{n.message}</p>
                       </button>
@@ -1340,17 +1399,25 @@ export function AppShell({
                   </div>
 
                   <div className="min-w-0 flex-1 pr-6">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-limeglow-400/15 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-limeglow-300 ring-1 ring-limeglow-400/30">
-                      {activeAlert.type === 'ONLINE_ORDER' || activeAlert.type === 'ORDER'
-                        ? '⚡ COMMANDE VITRINE QR REÇUE'
-                        : activeAlert.type === 'TRANSFER'
-                          ? '📦 DEMANDE DE TRANSFERT DE STOCK'
-                          : activeAlert.type === 'STOCK'
-                            ? '🚨 ALERTE RUPTURE DE STOCK'
-                            : activeAlert.type === 'CASH_FINANCE'
-                              ? '💵 ALERTE CAISSE'
-                              : '🔔 ALERTE PRIORITAIRE'}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-limeglow-400/15 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-limeglow-300 ring-1 ring-limeglow-400/30">
+                        {activeAlert.type === 'ONLINE_ORDER' || activeAlert.type === 'ORDER'
+                          ? '⚡ COMMANDE VITRINE QR REÇUE'
+                          : activeAlert.type === 'TRANSFER'
+                            ? '📦 DEMANDE DE TRANSFERT DE STOCK'
+                            : activeAlert.type === 'STOCK'
+                              ? '🚨 ALERTE RUPTURE DE STOCK'
+                              : activeAlert.type === 'CASH_FINANCE'
+                                ? '💵 ALERTE CAISSE'
+                                : '🔔 ALERTE PRIORITAIRE'}
+                      </span>
+                      {activeAlert.shopName ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                          <Store className="h-3 w-3 text-limeglow-300" />
+                          {activeAlert.shopName}
+                        </span>
+                      ) : null}
+                    </div>
                     <h3 className="mt-2 text-lg font-extrabold tracking-tight text-white sm:text-xl">
                       {activeAlert.title}
                     </h3>
