@@ -74,14 +74,17 @@ const thisMonth = () => new Date().toISOString().slice(0, 7);
 export default function GrowthPage() {
   const { shops, selectedShopId } = useAuth();
   const [tab, setTab] = useState<TabKey>('loyalty');
-  const [shopId, setShopId] = useState('');
+  const shopId = useMemo(() => {
+    if (selectedShopId && selectedShopId !== 'ALL' && shops?.some((s) => s.shopId === selectedShopId)) {
+      return selectedShopId;
+    }
+    return shops?.[0]?.shopId || '';
+  }, [shops, selectedShopId]);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
-    if (shopId || !shops?.length) return;
-    const preferred = selectedShopId !== 'ALL' ? shops.find((s) => s.shopId === selectedShopId) : null;
-    setShopId((preferred ?? shops[0]).shopId);
-  }, [shops, selectedShopId, shopId]);
+    setNotice(null);
+  }, [shopId]);
 
   const flash = useCallback((ok: boolean, err: unknown) => {
     setNotice({ ok, text: typeof err === 'string' ? err : err instanceof ApiError ? err.message : 'Une erreur est survenue.' });
@@ -92,22 +95,6 @@ export default function GrowthPage() {
       allowedRoles={['OWNER']}
       title="Croissance & Comptabilité"
       subtitle="Fidélité clients, commissions agents, paiement mobile et export OHADA."
-      headerActions={
-        shops && shops.length > 1 ? (
-          <select
-            aria-label="Boutique"
-            className="w-full rounded-xl border border-white/15 bg-forest-800/80 px-3 py-1.5 text-xs font-semibold text-white focus:border-emerald-400 focus:outline-none sm:w-56"
-            value={shopId}
-            onChange={(e) => setShopId(e.target.value)}
-          >
-            {shops.map((s) => (
-              <option key={s.shopId} value={s.shopId}>
-                {s.shopName}
-              </option>
-            ))}
-          </select>
-        ) : undefined
-      }
     >
       <div className="space-y-4">
         <div role="tablist" className="sc-card flex gap-1 overflow-x-auto p-1">

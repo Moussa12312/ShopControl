@@ -1926,12 +1926,18 @@ export default function ProductsPage() {
 
                       <div
                         className={`grid gap-3 ${
-                          canReadCost ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+                          canReadCost
+                            ? wholesaleCfg.supportsQtyThreshold
+                              ? 'sm:grid-cols-2 lg:grid-cols-4'
+                              : 'sm:grid-cols-3'
+                            : wholesaleCfg.supportsQtyThreshold
+                              ? 'sm:grid-cols-3'
+                              : 'sm:grid-cols-2'
                         }`}
                       >
                         <div>
                           <label className="block text-[11px] font-bold text-slate-700 whitespace-nowrap">
-                            1. Prix de vente détail (XOF / {form.unit || 'unité'}) *
+                            1. Prix détail (XOF / {form.unit || 'unité'}) *
                           </label>
                           <input
                             type="number"
@@ -1947,7 +1953,7 @@ export default function ProductsPage() {
 
                         <div>
                           <label className="block text-[11px] font-bold text-slate-700 whitespace-nowrap">
-                            2. Prix de vente en gros (XOF / {form.unit || 'unité'})
+                            2. Prix en gros (XOF / {form.unit || 'unité'})
                           </label>
                           <input
                             type="number"
@@ -1963,10 +1969,29 @@ export default function ProductsPage() {
                                     : f.wholesaleMinQty,
                               }))
                             }
-                            placeholder="Optionnel (prix réduit gros)"
+                            placeholder="Optionnel (tarif gros)"
                             className="sc-input mt-1 bg-white tabular font-semibold text-emerald-900"
                           />
                         </div>
+
+                        {wholesaleCfg.supportsQtyThreshold ? (
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 whitespace-nowrap">
+                              Seuil min. gros ({form.unit || activeSpec.defaultUnit})
+                            </label>
+                            <input
+                              type="number"
+                              min={2}
+                              max={10000}
+                              value={form.wholesaleMinQty}
+                              onChange={(e) =>
+                                setForm({ ...form, wholesaleMinQty: e.target.value })
+                              }
+                              placeholder={`Ex. ${wholesaleCfg.defaultMinQty}`}
+                              className="sc-input mt-1 bg-white tabular font-bold text-emerald-900"
+                            />
+                          </div>
+                        ) : null}
 
                         {canReadCost ? (
                           <div>
@@ -1980,42 +2005,25 @@ export default function ProductsPage() {
                               onChange={(e) =>
                                 setForm({ ...form, costPriceXof: e.target.value })
                               }
-                              placeholder="Optionnel (calcul marge)"
+                              placeholder="Optionnel (marge)"
                               className="sc-input mt-1 bg-white tabular text-slate-800"
                             />
                           </div>
                         ) : null}
                       </div>
 
-                      {/* Règle d'activation en gros adaptée au type de boutique */}
-                      {wholesaleCfg.supportsQtyThreshold &&
-                      form.wholesalePriceXof.trim() !== '' ? (
-                        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200 bg-white px-3 py-2">
-                          <div className="flex items-center gap-2">
-                            <label className="text-[11px] font-bold text-slate-700 whitespace-nowrap">
-                              Seuil minimal pour le prix en gros :
-                            </label>
-                            <input
-                              type="number"
-                              min={2}
-                              max={10000}
-                              value={form.wholesaleMinQty}
-                              onChange={(e) =>
-                                setForm({ ...form, wholesaleMinQty: e.target.value })
-                              }
-                              className="sc-input w-20 py-1 text-xs font-extrabold tabular text-emerald-900"
-                            />
-                            <span className="text-[11px] font-semibold text-slate-600">
-                              {form.unit || activeSpec.defaultUnit}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-500">
-                            Le bouton <strong>En gros</strong> s’affichera en caisse uniquement si{' '}
-                            <strong>ce même article</strong> atteint{' '}
-                            <strong>{Math.max(2, Number(form.wholesaleMinQty) || wholesaleCfg.defaultMinQty)}</strong>{' '}
-                            {form.unit || 'unités'} (aucun cumul entre produits différents).
-                          </p>
-                        </div>
+                      {wholesaleCfg.supportsQtyThreshold ? (
+                        <p className="text-[11px] text-slate-600">
+                          {form.wholesalePriceXof.trim() !== '' ? (
+                            <>
+                              Dans le POS, le bouton <strong>En gros</strong> apparaîtra automatiquement dès{' '}
+                              <strong>{Math.max(2, Number(form.wholesaleMinQty) || wholesaleCfg.defaultMinQty)}</strong>{' '}
+                              {form.unit || 'unités'} de <strong>ce même article</strong> (aucun cumul entre produits différents).
+                            </>
+                          ) : (
+                            wholesaleCfg.hintFr
+                          )}
+                        </p>
                       ) : (
                         <p className="text-[11px] text-slate-600">{wholesaleCfg.hintFr}</p>
                       )}

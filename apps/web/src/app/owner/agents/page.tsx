@@ -42,9 +42,10 @@ interface AgentSessionRow {
 
 export default function OwnerAgentsPage() {
   const { shops, selectedShopId, supportGrantId } = useAuth();
-  const activeShopId = selectedShopId !== 'ALL' ? selectedShopId : shops[0]?.shopId || '';
-
-  const [targetShopId, setTargetShopId] = useState(activeShopId);
+  const targetShopId =
+    selectedShopId !== 'ALL' && shops.some((s) => s.shopId === selectedShopId)
+      ? selectedShopId
+      : shops[0]?.shopId || '';
   const [agents, setAgents] = useState<AgentRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -70,14 +71,6 @@ export default function OwnerAgentsPage() {
     agent: AgentRow;
     sessions: AgentSessionRow[];
   } | null>(null);
-
-  useEffect(() => {
-    if (selectedShopId !== 'ALL') {
-      setTargetShopId(selectedShopId);
-    } else if (shops[0]) {
-      setTargetShopId((prev) => (prev && shops.some((s) => s.shopId === prev) ? prev : shops[0].shopId));
-    }
-  }, [selectedShopId, shops]);
 
   const domains = useMemo(() => {
     const map = new Map<string, typeof PERMISSION_CATALOG>();
@@ -244,28 +237,12 @@ export default function OwnerAgentsPage() {
       title="Comptes Agents & Permissions"
       subtitle="Un compte Agent est strictement cloisonné à une seule boutique. Contrôle appliqué côté serveur."
       headerActions={
-        <>
-          {shops.length > 0 ? (
-            <select
-              value={targetShopId}
-              onChange={(e) => setTargetShopId(e.target.value)}
-              aria-label="Choisir la boutique"
-              className="rounded-full border border-white/15 bg-forest-800/90 px-3 py-1.5 text-xs font-semibold text-white"
-            >
-              {shops.map((s) => (
-                <option key={s.shopId} value={s.shopId} className="bg-forest-900 text-white">
-                  {s.shopName}
-                </option>
-              ))}
-            </select>
-          ) : null}
-          {!supportGrantId && targetShopId ? (
-            <button type="button" onClick={openCreate} className="sc-hero-btn-primary">
-              <Plus className="h-3.5 w-3.5" />
-              Nouvel Agent
-            </button>
-          ) : null}
-        </>
+        !supportGrantId && targetShopId ? (
+          <button type="button" onClick={openCreate} className="sc-hero-btn-primary">
+            <Plus className="h-3.5 w-3.5" />
+            Nouvel Agent
+          </button>
+        ) : null
       }
     >
       <div className="space-y-5">

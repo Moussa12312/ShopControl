@@ -97,22 +97,6 @@ export default function OwnerOperatorsPage() {
       allowedRoles={['OWNER']}
       title="Opérateurs déclarés"
       subtitle="Prénoms stockés dans la base dédiée de chaque boutique pour tracer les opérations au comptoir."
-      headerActions={
-        shops.length > 0 ? (
-          <select
-            value={targetShopId}
-            onChange={(e) => setTargetShopId(e.target.value)}
-            aria-label="Choisir une boutique"
-            className="rounded-full border border-white/15 bg-forest-800/90 px-3 py-1.5 text-xs font-semibold text-white"
-          >
-            {shops.map((s) => (
-              <option key={s.shopId} value={s.shopId} className="bg-forest-900 text-white">
-                {s.shopName}
-              </option>
-            ))}
-          </select>
-        ) : null
-      }
     >
       <div className="space-y-5">
 
