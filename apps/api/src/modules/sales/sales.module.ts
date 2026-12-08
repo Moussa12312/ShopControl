@@ -19,12 +19,14 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   calculateSaleTotals,
   cancelSaleSchema,
+  computePerProductCartMilli,
   createSaleRefundSchema,
   createSaleReturnSchema,
   createSaleSchema,
   DEFAULT_PAYMENT_METHODS,
   DEFAULT_RECEIPT_SETTINGS,
   formatXof,
+  isProductWholesaleQtyEligible,
   PaymentMethodConfig,
   TaxMode,
 } from '@shopcontrol/shared';
@@ -229,11 +231,42 @@ export class SalesService {
         productIds: p.productIds,
       }));
 
-      for (const reqLine of input.lines) {
-        const product = await tx.product.findUnique({
-          where: { id: reqLine.productId },
-          include: { variants: true },
-        });
+      const rawLines = (Array.isArray(input.lines) ? input.lines : []) as Array<{
+        productId: string;
+        variantId?: string | null;
+        quantity?: number;
+        soldInBulk?: boolean;
+        priceTier?: 'RETAIL' | 'WHOLESALE_UNIT' | 'BULK_PACK';
+        customAmountXof?: number | null;
+        fractionalQtyMilli?: number | null;
+        serialNumber?: string | null;
+        discountType?: 'NONE' | 'PERCENT' | 'AMOUNT';
+        discountValue?: number;
+      }>;
+      const distinctProductIds: string[] = Array.from(new Set(rawLines.map((l) => l.productId)));
+      const loadedProducts = await tx.product.findMany({
+        where: { id: { in: distinctProductIds } },
+        include: { variants: true },
+      });
+      const productById = new Map(loadedProducts.map((p) => [p.id, p]));
+
+      // Agrégation stricte par productId (jamais entre produits différents) pour vérifier le seuil de gros
+      const perProductQtyMilli = computePerProductCartMilli(
+        rawLines.map((l) => {
+          const prod = productById.get(l.productId);
+          return {
+            productId: l.productId,
+            quantity: l.quantity,
+            soldInBulk: l.soldInBulk,
+            priceTier: l.priceTier,
+            unitsPerBulk: prod?.unitsPerBulk ?? null,
+            fractionalQtyMilli: l.fractionalQtyMilli ?? null,
+          };
+        }),
+      );
+
+      for (const reqLine of rawLines) {
+        const product = productById.get(reqLine.productId);
         if (!product || product.status === 'ARCHIVED') {
           throw new NotFoundException({
             code: 'PRODUCT_UNAVAILABLE',
@@ -284,7 +317,10 @@ export class SalesService {
         let stockDeductionMilli = quantity * 1000;
         let displayName = baseDisplayName;
 
-        if (reqLine.soldInBulk) {
+        const effectiveTier =
+          reqLine.priceTier ?? (reqLine.soldInBulk ? 'BULK_PACK' : 'RETAIL');
+
+        if (effectiveTier === 'BULK_PACK') {
           if (!product.unitsPerBulk || product.unitsPerBulk < 2) {
             throw new BadRequestException({
               code: 'BULK_NOT_CONFIGURED',
@@ -298,54 +334,86 @@ export class SalesService {
           unitCostXof = baseCostXof !== null ? baseCostXof * bulkMultiplier : null;
           stockDeductionMilli = quantity * bulkMultiplier * 1000;
           displayName = `${baseDisplayName} [${unitLabel} ×${bulkMultiplier}]`;
-        } else if (
-          (reqLine.customAmountXof !== undefined && reqLine.customAmountXof !== null) ||
-          (reqLine.fractionalQtyMilli !== undefined && reqLine.fractionalQtyMilli !== null)
-        ) {
-          const isWeightOrVolumeUnit = ['kg', 'g', 'l', 'litre', 'cl', 'ml', 'tonne', 't'].includes(
-            (product.unit || '').trim().toLowerCase(),
-          );
-          if (!product.allowFractionalSale && !isWeightOrVolumeUnit) {
-            throw new BadRequestException({
-              code: 'FRACTIONAL_SALE_DISABLED',
-              message: `La vente au montant / fraction n’est pas activée sur « ${product.name} ».`,
-            });
-          }
-          if (basePriceXof <= 0) {
-            throw new BadRequestException({
-              code: 'INVALID_UNIT_PRICE',
-              message: `Le prix unitaire de « ${product.name} » doit être supérieur à 0 XOF pour une vente au montant.`,
-            });
+        } else {
+          let activeUnitPriceXof = basePriceXof;
+          let isWholesaleUnit = false;
+          if (effectiveTier === 'WHOLESALE_UNIT') {
+            if (product.wholesalePriceXof == null || !product.wholesaleMinQty || product.wholesaleMinQty < 2) {
+              throw new BadRequestException({
+                code: 'WHOLESALE_NOT_CONFIGURED',
+                message: `Le tarif en gros par quantité n’est pas configuré sur « ${product.name} ».`,
+              });
+            }
+            const productTotalMilli = perProductQtyMilli[product.id] ?? 0;
+            if (
+              !isProductWholesaleQtyEligible({
+                totalProductQtyMilli: productTotalMilli,
+                wholesalePriceXof: product.wholesalePriceXof,
+                wholesaleMinQty: product.wholesaleMinQty,
+              })
+            ) {
+              throw new BadRequestException({
+                code: 'WHOLESALE_MIN_QTY_NOT_MET',
+                message: `Quantité insuffisante pour « ${product.name} » : le prix en gros nécessite au moins ${product.wholesaleMinQty} ${product.unit || 'unités'} de ce même produit.`,
+              });
+            }
+            activeUnitPriceXof = product.wholesalePriceXof;
+            unitPriceXof = activeUnitPriceXof;
+            isWholesaleUnit = true;
+            displayName = `${baseDisplayName} [Gros]`;
           }
 
-          let computedMilli: number;
-          let computedAmount: number;
-          if (reqLine.customAmountXof !== undefined && reqLine.customAmountXof !== null) {
-            computedAmount = Number(reqLine.customAmountXof);
-            computedMilli =
-              reqLine.fractionalQtyMilli !== undefined && reqLine.fractionalQtyMilli !== null
-                ? Number(reqLine.fractionalQtyMilli)
-                : Math.max(1, Math.round((computedAmount * 1000) / basePriceXof));
-          } else {
-            computedMilli = Number(reqLine.fractionalQtyMilli);
-            computedAmount = Math.max(
-              1,
-              Math.round((basePriceXof * computedMilli) / 1000),
+          if (
+            (reqLine.customAmountXof !== undefined && reqLine.customAmountXof !== null) ||
+            (reqLine.fractionalQtyMilli !== undefined && reqLine.fractionalQtyMilli !== null)
+          ) {
+            const isWeightOrVolumeUnit = ['kg', 'g', 'l', 'litre', 'cl', 'ml', 'tonne', 't'].includes(
+              (product.unit || '').trim().toLowerCase(),
             );
-          }
+            if (!product.allowFractionalSale && !isWeightOrVolumeUnit) {
+              throw new BadRequestException({
+                code: 'FRACTIONAL_SALE_DISABLED',
+                message: `La vente au montant / fraction n’est pas activée sur « ${product.name} ».`,
+              });
+            }
+            if (activeUnitPriceXof <= 0) {
+              throw new BadRequestException({
+                code: 'INVALID_UNIT_PRICE',
+                message: `Le prix unitaire de « ${product.name} » doit être supérieur à 0 XOF pour une vente au montant.`,
+              });
+            }
 
-          customAmountXof = computedAmount;
-          fractionalQtyMilli = computedMilli;
-          unitPriceXof = computedAmount;
-          quantity = 1;
-          unitCostXof =
-            baseCostXof !== null ? Math.round((baseCostXof * computedMilli) / 1000) : null;
-          stockDeductionMilli = computedMilli;
-          const decStr = Number((computedMilli / 1000).toFixed(3))
-            .toString()
-            .replace('.', ',');
-          unitLabel = `${decStr} ${product.unit}`;
-          displayName = `${baseDisplayName} (${decStr} ${product.unit})`;
+            let computedMilli: number;
+            let computedAmount: number;
+            if (reqLine.customAmountXof !== undefined && reqLine.customAmountXof !== null) {
+              computedAmount = Number(reqLine.customAmountXof);
+              computedMilli =
+                reqLine.fractionalQtyMilli !== undefined && reqLine.fractionalQtyMilli !== null
+                  ? Number(reqLine.fractionalQtyMilli)
+                  : Math.max(1, Math.round((computedAmount * 1000) / activeUnitPriceXof));
+            } else {
+              computedMilli = Number(reqLine.fractionalQtyMilli);
+              computedAmount = Math.max(
+                1,
+                Math.round((activeUnitPriceXof * computedMilli) / 1000),
+              );
+            }
+
+            customAmountXof = computedAmount;
+            fractionalQtyMilli = computedMilli;
+            unitPriceXof = computedAmount;
+            quantity = 1;
+            unitCostXof =
+              baseCostXof !== null ? Math.round((baseCostXof * computedMilli) / 1000) : null;
+            stockDeductionMilli = computedMilli;
+            const decStr = Number((computedMilli / 1000).toFixed(3))
+              .toString()
+              .replace('.', ',');
+            unitLabel = `${decStr} ${product.unit}`;
+            displayName = isWholesaleUnit
+              ? `${baseDisplayName} (${decStr} ${product.unit}) [Gros]`
+              : `${baseDisplayName} (${decStr} ${product.unit})`;
+          }
         }
 
         // Promotion programmée : appliquée automatiquement si aucune remise manuelle n'est saisie sur la ligne.

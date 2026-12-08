@@ -738,6 +738,9 @@ export const SHOP_TYPE_SUGGESTED_CATEGORIES: Record<ShopType, string[]> = {
   GENERAL: SHOP_TYPE_CATEGORY_TEMPLATES.GENERAL.map((c) => c.name),
 };
 
+export const WHOLESALE_RULE_MODES = ['PACK_AND_QTY', 'QTY_ONLY', 'PACK_ONLY'] as const;
+export type WholesaleRuleMode = (typeof WHOLESALE_RULE_MODES)[number];
+
 export const businessProfileSchema = z.object({
   enableSizes: z.boolean().default(false),
   enableColors: z.boolean().default(false),
@@ -749,6 +752,8 @@ export const businessProfileSchema = z.object({
   enableBrandModel: z.boolean().default(false),
   enableFastPosFavorites: z.boolean().default(false),
   allowDelivery: z.boolean().default(true),
+  wholesaleRuleMode: z.enum(WHOLESALE_RULE_MODES).default('PACK_AND_QTY'),
+  defaultWholesaleMinQty: z.number().int().min(2).max(1000).default(5),
   storefrontLayout: z.enum(STOREFRONT_LAYOUTS).default('GALLERY'),
   defaultUnits: z.array(z.string().trim().min(1).max(24)).max(15).default(['unité']),
   enabledShopTypes: z.array(z.enum(SHOP_TYPES)).optional(),
@@ -768,6 +773,8 @@ export const SHOP_TYPE_PRESETS: Record<ShopType, BusinessProfileConfig> = {
     enableBrandModel: false,
     enableFastPosFavorites: true,
     allowDelivery: false,
+    wholesaleRuleMode: 'PACK_AND_QTY',
+    defaultWholesaleMinQty: 5,
     storefrontLayout: 'QUICK_LIST',
     defaultUnits: ['kg', 'g', 'L', 'boîte', 'sachet', 'bouteille', 'paquet', 'pièce', 'pot'],
     enabledShopTypes: ['STREET_SHOP'],
@@ -783,6 +790,8 @@ export const SHOP_TYPE_PRESETS: Record<ShopType, BusinessProfileConfig> = {
     enableBrandModel: true,
     enableFastPosFavorites: false,
     allowDelivery: true,
+    wholesaleRuleMode: 'QTY_ONLY',
+    defaultWholesaleMinQty: 3,
     storefrontLayout: 'GALLERY',
     defaultUnits: ['pièce', 'paire', 'ensemble', 'mètre', 'complet'],
     enabledShopTypes: ['FASHION'],
@@ -798,6 +807,8 @@ export const SHOP_TYPE_PRESETS: Record<ShopType, BusinessProfileConfig> = {
     enableBrandModel: false,
     enableFastPosFavorites: true,
     allowDelivery: true,
+    wholesaleRuleMode: 'PACK_AND_QTY',
+    defaultWholesaleMinQty: 6,
     storefrontLayout: 'QUICK_LIST',
     defaultUnits: ['kg', 'g', 'L', 'boîte', 'sachet', 'bouteille', 'paquet', 'pièce', 'pot'],
     enabledShopTypes: ['GROCERY'],
@@ -813,6 +824,8 @@ export const SHOP_TYPE_PRESETS: Record<ShopType, BusinessProfileConfig> = {
     enableBrandModel: true,
     enableFastPosFavorites: true,
     allowDelivery: true,
+    wholesaleRuleMode: 'PACK_AND_QTY',
+    defaultWholesaleMinQty: 3,
     storefrontLayout: 'GALLERY',
     defaultUnits: ['flacon', 'pot', 'tube', 'pièce', 'paquet', 'boîte'],
     enabledShopTypes: ['COSMETICS'],
@@ -828,6 +841,8 @@ export const SHOP_TYPE_PRESETS: Record<ShopType, BusinessProfileConfig> = {
     enableBrandModel: true,
     enableFastPosFavorites: true,
     allowDelivery: true,
+    wholesaleRuleMode: 'PACK_AND_QTY',
+    defaultWholesaleMinQty: 5,
     storefrontLayout: 'QUICK_LIST',
     defaultUnits: ['pièce', 'sac', 'barre', 'mètre', 'm²', 'pot', 'kg', 'rouleau', 'boîte'],
     enabledShopTypes: ['HARDWARE'],
@@ -843,6 +858,8 @@ export const SHOP_TYPE_PRESETS: Record<ShopType, BusinessProfileConfig> = {
     enableBrandModel: true,
     enableFastPosFavorites: false,
     allowDelivery: true,
+    wholesaleRuleMode: 'QTY_ONLY',
+    defaultWholesaleMinQty: 2,
     storefrontLayout: 'TECH_SPEC',
     defaultUnits: ['pièce', 'kit', 'pack', 'unité'],
     enabledShopTypes: ['ELECTRONICS'],
@@ -858,6 +875,8 @@ export const SHOP_TYPE_PRESETS: Record<ShopType, BusinessProfileConfig> = {
     enableBrandModel: true,
     enableFastPosFavorites: false,
     allowDelivery: true,
+    wholesaleRuleMode: 'PACK_AND_QTY',
+    defaultWholesaleMinQty: 4,
     storefrontLayout: 'TECH_SPEC',
     defaultUnits: ['unité', 'pièce', 'paire', 'bidon', 'L'],
     enabledShopTypes: ['AUTOMOTIVE'],
@@ -873,6 +892,8 @@ export const SHOP_TYPE_PRESETS: Record<ShopType, BusinessProfileConfig> = {
     enableBrandModel: true,
     enableFastPosFavorites: true,
     allowDelivery: true,
+    wholesaleRuleMode: 'PACK_AND_QTY',
+    defaultWholesaleMinQty: 5,
     storefrontLayout: 'GALLERY',
     defaultUnits: ['pièce', 'unité', 'boîte', 'paquet', 'kg', 'L', 'mètre'],
     enabledShopTypes: ['GENERAL'],
@@ -1088,6 +1109,17 @@ export function normalizeBusinessProfile(
 
   const allowDelivery = canShopDeliver(safeType, enabledShopTypes);
 
+  const wholesaleRuleMode: WholesaleRuleMode =
+    typeof obj.wholesaleRuleMode === 'string' &&
+      (WHOLESALE_RULE_MODES as readonly string[]).includes(obj.wholesaleRuleMode)
+      ? (obj.wholesaleRuleMode as WholesaleRuleMode)
+      : preset.wholesaleRuleMode;
+
+  const defaultWholesaleMinQty =
+    typeof obj.defaultWholesaleMinQty === 'number' && Number.isFinite(obj.defaultWholesaleMinQty)
+      ? Math.max(2, Math.min(1000, Math.round(obj.defaultWholesaleMinQty)))
+      : preset.defaultWholesaleMinQty;
+
   return {
     enableSizes:
       typeof obj.enableSizes === 'boolean' ? obj.enableSizes : mergedFromTypes.enableSizes,
@@ -1122,6 +1154,8 @@ export function normalizeBusinessProfile(
         ? obj.enableFastPosFavorites
         : mergedFromTypes.enableFastPosFavorites,
     allowDelivery,
+    wholesaleRuleMode,
+    defaultWholesaleMinQty,
     storefrontLayout:
       typeof obj.storefrontLayout === 'string' &&
         (STOREFRONT_LAYOUTS as readonly string[]).includes(obj.storefrontLayout)
@@ -1132,5 +1166,71 @@ export function normalizeBusinessProfile(
         ? obj.defaultUnits.filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
         : mergedFromTypes.defaultUnits,
     enabledShopTypes,
+  };
+}
+
+export interface ShopWholesaleConfig {
+  mode: WholesaleRuleMode;
+  supportsQtyThreshold: boolean;
+  supportsPack: boolean;
+  defaultMinQty: number;
+  recommendedPackLabel: string;
+  hintFr: string;
+}
+
+const SHOP_WHOLESALE_HINTS: Record<
+  ShopType,
+  { recommendedPackLabel: string; hintFr: string }
+> = {
+  STREET_SHOP: {
+    recommendedPackLabel: 'carton',
+    hintFr: 'Activez le gros par lot (carton/sac) et/ou dès un seuil de quantité sur ce même produit.',
+  },
+  FASHION: {
+    recommendedPackLabel: 'lot',
+    hintFr: 'En boutique mode, le prix de gros s’applique dès qu’un client prend suffisamment du même article.',
+  },
+  GROCERY: {
+    recommendedPackLabel: 'sac',
+    hintFr: 'Idéal pour vendre en sac/carton complet ou accorder un tarif gros dès X kg/unités identiques.',
+  },
+  COSMETICS: {
+    recommendedPackLabel: 'douzaine',
+    hintFr: 'Parfait pour la vente par douzaine/coffret ou à partir d’une quantité minimale du même produit.',
+  },
+  HARDWARE: {
+    recommendedPackLabel: 'boîte',
+    hintFr: 'Gère le tarif gros par boîte/lot complet ou dès un minimum d’unités identiques.',
+  },
+  ELECTRONICS: {
+    recommendedPackLabel: 'pack',
+    hintFr: 'Tarif revendeur / gros activé automatiquement dès la quantité minimale atteinte sur la référence.',
+  },
+  AUTOMOTIVE: {
+    recommendedPackLabel: 'carton',
+    hintFr: 'Tarif gros par carton de bidons/pièces ou dès un minimum du même article (ex : 4 bougies).',
+  },
+  GENERAL: {
+    recommendedPackLabel: 'carton',
+    hintFr: 'Combinez le gros par carton/lot complet et/ou par seuil de quantité sur un même produit.',
+  },
+};
+
+export function getWholesaleConfigForShopType(
+  shopType: unknown,
+  rawProfile?: unknown,
+): ShopWholesaleConfig {
+  const safeType = normalizeShopType(shopType);
+  const profile = normalizeBusinessProfile(safeType, rawProfile);
+  const meta = SHOP_WHOLESALE_HINTS[safeType];
+  return {
+    mode: profile.wholesaleRuleMode,
+    supportsQtyThreshold:
+      profile.wholesaleRuleMode === 'QTY_ONLY' || profile.wholesaleRuleMode === 'PACK_AND_QTY',
+    supportsPack:
+      profile.wholesaleRuleMode === 'PACK_ONLY' || profile.wholesaleRuleMode === 'PACK_AND_QTY',
+    defaultMinQty: profile.defaultWholesaleMinQty,
+    recommendedPackLabel: meta.recommendedPackLabel,
+    hintFr: meta.hintFr,
   };
 }

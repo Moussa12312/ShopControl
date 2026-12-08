@@ -54,6 +54,8 @@ export const createProductSchema = z.object({
   modelName: z.string().trim().max(100).nullable().optional(),
   volumeLabel: z.string().trim().max(40).nullable().optional(),
   isPinnedPos: z.boolean().default(false),
+  wholesalePriceXof: xofInt.nullable().optional(),
+  wholesaleMinQty: z.number().int().min(2).max(10000).nullable().optional(),
   bulkUnitLabel: z.string().trim().max(32).nullable().optional(),
   unitsPerBulk: z.number().int().min(2).max(10000).nullable().optional(),
   bulkSalePriceXof: xofInt.nullable().optional(),
@@ -238,11 +240,15 @@ export const regularizeCashSessionSchema = z.object({
 });
 
 // --- Ventes POS ---
+export const SALE_PRICE_TIERS = ['RETAIL', 'WHOLESALE_UNIT', 'BULK_PACK'] as const;
+export type SalePriceTier = (typeof SALE_PRICE_TIERS)[number];
+
 export const saleLineInputSchema = z.object({
   productId: z.string().uuid(),
   variantId: z.string().uuid().nullable().optional(),
   quantity: positiveInt.default(1),
   soldInBulk: z.boolean().default(false),
+  priceTier: z.enum(SALE_PRICE_TIERS).optional(),
   customAmountXof: z.number().int().min(1).max(100_000_000).nullable().optional(),
   fractionalQtyMilli: z.number().int().min(1).max(100_000_000).nullable().optional(),
   serialNumber: z.string().trim().max(120).nullable().optional(),

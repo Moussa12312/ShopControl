@@ -158,6 +158,8 @@ model Product {
   bulkUnitLabel       String?   @map("bulk_unit_label") @db.VarChar(32)
   unitsPerBulk        Int?      @map("units_per_bulk")
   bulkSalePriceXof    Int?      @map("bulk_sale_price_xof")
+  wholesalePriceXof   Int?      @map("wholesale_price_xof")
+  wholesaleMinQty     Int?      @map("wholesale_min_qty")
   allowFractionalSale Boolean   @default(false) @map("allow_fractional_sale")
   expiryDate          DateTime? @map("expiry_date") @db.Timestamptz(6)
   warrantyMonths      Int?      @map("warranty_months")

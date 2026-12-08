@@ -309,6 +309,8 @@ export class CatalogService {
           modelName: p.modelName,
           volumeLabel: p.volumeLabel,
           isPinnedPos: p.isPinnedPos,
+          wholesalePriceXof: p.wholesalePriceXof,
+          wholesaleMinQty: p.wholesaleMinQty,
           bulkUnitLabel: p.bulkUnitLabel,
           unitsPerBulk: p.unitsPerBulk,
           bulkSalePriceXof: p.bulkSalePriceXof,
@@ -481,6 +483,8 @@ export class CatalogService {
           modelName: input.modelName?.trim() || null,
           volumeLabel: input.volumeLabel?.trim() || null,
           isPinnedPos: Boolean(input.isPinnedPos),
+          wholesalePriceXof: input.wholesalePriceXof ?? null,
+          wholesaleMinQty: input.wholesaleMinQty ?? null,
           bulkUnitLabel: input.bulkUnitLabel?.trim() || null,
           unitsPerBulk: input.unitsPerBulk ?? null,
           bulkSalePriceXof: input.bulkSalePriceXof ?? null,
@@ -628,6 +632,12 @@ export class CatalogService {
           ...(input.modelName !== undefined ? { modelName: input.modelName?.trim() || null } : {}),
           ...(input.volumeLabel !== undefined ? { volumeLabel: input.volumeLabel?.trim() || null } : {}),
           ...(input.isPinnedPos !== undefined ? { isPinnedPos: Boolean(input.isPinnedPos) } : {}),
+          ...(input.wholesalePriceXof !== undefined
+            ? { wholesalePriceXof: input.wholesalePriceXof }
+            : {}),
+          ...(input.wholesaleMinQty !== undefined
+            ? { wholesaleMinQty: input.wholesaleMinQty }
+            : {}),
           ...(input.bulkUnitLabel !== undefined ? { bulkUnitLabel: input.bulkUnitLabel?.trim() || null } : {}),
           ...(input.unitsPerBulk !== undefined ? { unitsPerBulk: input.unitsPerBulk } : {}),
           ...(input.bulkSalePriceXof !== undefined ? { bulkSalePriceXof: input.bulkSalePriceXof } : {}),

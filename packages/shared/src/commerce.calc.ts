@@ -248,3 +248,53 @@ export function calculateProductPromotion(
     promoName: bestPromo.name,
   };
 }
+
+export interface ProductQtyTrackableLine {
+  productId: string;
+  quantity?: number | null;
+  soldInBulk?: boolean | null;
+  priceTier?: 'RETAIL' | 'WHOLESALE_UNIT' | 'BULK_PACK' | null;
+  unitsPerBulk?: number | null;
+  fractionalQtyMilli?: number | null;
+}
+
+/**
+ * Agrège strictement par `productId` la quantité totale (en milli-unités, 1 unité = 1000).
+ * Invariant anti-cumul : deux produits différents ne sont JAMAIS additionnés ensemble
+ * pour atteindre un seuil de vente en gros.
+ */
+export function computePerProductCartMilli(
+  lines: readonly ProductQtyTrackableLine[],
+): Record<string, number> {
+  const byProduct: Record<string, number> = {};
+  for (const line of lines) {
+    if (!line.productId) continue;
+    let lineMilli: number;
+    if (line.fractionalQtyMilli != null && line.fractionalQtyMilli > 0) {
+      lineMilli = Math.round(line.fractionalQtyMilli);
+    } else if (
+      (line.priceTier === 'BULK_PACK' || Boolean(line.soldInBulk)) &&
+      line.unitsPerBulk != null &&
+      line.unitsPerBulk >= 2
+    ) {
+      lineMilli = Math.max(1, Math.round(line.quantity ?? 1)) * line.unitsPerBulk * 1000;
+    } else {
+      lineMilli = Math.max(1, Math.round(line.quantity ?? 1)) * 1000;
+    }
+    byProduct[line.productId] = (byProduct[line.productId] ?? 0) + lineMilli;
+  }
+  return byProduct;
+}
+
+/**
+ * Vérifie si la quantité cumulée pour CE produit précis atteint son seuil de gros.
+ */
+export function isProductWholesaleQtyEligible(params: {
+  totalProductQtyMilli: number;
+  wholesalePriceXof?: number | null;
+  wholesaleMinQty?: number | null;
+}): boolean {
+  if (params.wholesalePriceXof == null || params.wholesalePriceXof < 0) return false;
+  if (params.wholesaleMinQty == null || params.wholesaleMinQty < 2) return false;
+  return params.totalProductQtyMilli >= params.wholesaleMinQty * 1000;
+}
