@@ -166,6 +166,7 @@ const AGENT_NAV: NavItem[] = [
 export function AppShell({
   allowedRoles,
   hero,
+  hideHero = false,
   title,
   subtitle,
   headerActions,
@@ -173,6 +174,7 @@ export function AppShell({
 }: {
   allowedRoles: UserRole[];
   hero?: React.ReactNode;
+  hideHero?: boolean;
   title?: string;
   subtitle?: string;
   headerActions?: React.ReactNode;
@@ -1199,7 +1201,9 @@ export function AppShell({
 
       {/* Contenu principal décalé sous le header fixe (pt-14 + safe-area) et à droite du sidebar fixe */}
       <div
-        className={`flex min-h-screen min-w-0 flex-col transition-all duration-200 ${contentOffsetClass}`}
+        className={`flex min-w-0 flex-col transition-all duration-200 ${
+          hideHero ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
+        } ${contentOffsetClass}`}
         style={{ paddingTop: 'calc(3.5rem + env(safe-area-inset-top, 0px))' }}
       >
         {/* Bandeaux d'alertes + Entête Obsidian Emerald présente sur TOUTES les pages */}
@@ -1280,7 +1284,7 @@ export function AppShell({
             </div>
           ) : null}
 
-          {hero ? (
+          {hideHero ? null : hero ? (
             <div className="obsidian-hero px-4 pb-5 pt-4 text-white sm:px-5 lg:px-6">{hero}</div>
           ) : (
             <div className="obsidian-hero px-3.5 py-3.5 text-white sm:px-5 sm:py-4 lg:px-6">
@@ -1307,10 +1311,11 @@ export function AppShell({
 
         {/* Zone principale scrollable */}
         <main
-          className={`w-full min-w-0 flex-1 overflow-x-clip overscroll-none ${pathname === '/messaging' || pathname?.startsWith('/messaging')
-            ? 'p-1.5 sm:p-5 pb-2 sm:pb-8'
-            : 'p-2 sm:p-5 pb-20 sm:pb-24 lg:p-6 lg:pb-8'
-            }`}
+          className={`w-full min-w-0 flex-1 overscroll-none ${
+            hideHero || pathname === '/messaging' || pathname?.startsWith('/messaging')
+              ? `min-h-0 overflow-hidden p-1.5 sm:p-4 ${keyboardVisible ? 'pb-1.5' : 'pb-[calc(4rem+env(safe-area-inset-bottom))]'} lg:pb-4`
+              : 'overflow-x-clip p-2 sm:p-5 pb-20 sm:pb-24 lg:p-6 lg:pb-8'
+          }`}
         >
           {children}
         </main>

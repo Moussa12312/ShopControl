@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Download, Printer, Share2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Download, Image as ImageIcon, Printer, Share2, X } from 'lucide-react';
 import { formatDateTimeInTimezone, formatXof } from '@shopcontrol/shared';
 import { apiFetch, API_BASE_URL } from '@/lib/api-client';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { renderReceiptToPngBlob } from './receipt-image';
 
 export interface SaleDocumentView {
   id: string;
@@ -42,11 +44,41 @@ export function ReceiptModal({
   const effectivePhone = shop.phone || null;
   const [paperWidth, setPaperWidth] = useState<58 | 80>(cfg.paperWidthMm === 58 ? 58 : 80);
   const [printing, setPrinting] = useState(false);
+  const [sharingWa, setSharingWa] = useState(false);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
   const [currentDoc, setCurrentDoc] = useState<SaleDocumentView>(document);
+  const portalRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const isCredit = currentDoc.documentType === 'CREDIT_NOTE';
   const isCancelled = currentDoc.status === 'CANCELLED';
   const showDuplicateBanner = currentDoc.printCount >= 1;
+
+  const triggerSafePrint = async () => {
+    const imgs = portalRef.current?.querySelectorAll('img') ?? [];
+    await Promise.all(
+      Array.from(imgs).map((img) => {
+        if (img.complete) return Promise.resolve();
+        return new Promise<void>((resolve) => {
+          const t = window.setTimeout(resolve, 1200);
+          img.addEventListener('load', () => {
+            window.clearTimeout(t);
+            resolve();
+          }, { once: true });
+          img.addEventListener('error', () => {
+            window.clearTimeout(t);
+            resolve();
+          }, { once: true });
+        });
+      }),
+    );
+    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    window.print();
+  };
 
   const handlePrint = async () => {
     setPrinting(true);
@@ -57,10 +89,10 @@ export function ReceiptModal({
       );
       setCurrentDoc(res);
       onUpdated?.(res);
-      window.setTimeout(() => window.print(), 120);
     } catch {
-      window.print();
+      // Hors-ligne ou erreur réseau : on lance tout de même l'impression physique du ticket affiché
     } finally {
+      await triggerSafePrint();
       setPrinting(false);
     }
   };
@@ -69,21 +101,105 @@ export function ReceiptModal({
     window.open(`${API_BASE_URL}/shops/${shopId}/documents/${currentDoc.id}/pdf`, '_blank', 'noopener');
   };
 
-  const handleWhatsAppShare = () => {
-    const title = isCredit
-      ? `AVOIR ${currentDoc.documentNumber}`
-      : `TICKET ${currentDoc.documentNumber}`;
-    const totalLine = isCredit
-      ? `Montant remboursé : -${formatXof(snap.amountXof || 0)}`
-      : `Total : ${formatXof(snap.totalXof || 0)} | Payé : ${formatXof(snap.paidAmountXof || 0)}`;
-    const linesText = !isCredit && Array.isArray(snap.lines)
-      ? snap.lines.map((l: any) => `• ${l.quantity}x ${l.productName} : ${formatXof(l.lineTotalXof)}`).join('\n')
-      : `Motif : ${snap.reason || 'Remboursement'}`;
-    const loyaltyLine = snap.loyalty
-      ? `\n⭐ Fidélité : +${snap.loyalty.pointsEarned} pts (Solde : ${snap.loyalty.currentPoints} pts${snap.loyalty.tierName ? ` · Rang ${snap.loyalty.tierName}` : ''})`
-      : '';
-    const msg = `${shop.name || 'ShopControl'}\n${title}\n${linesText}\n${totalLine}${loyaltyLine}\n${cfg.footerText || 'Merci pour votre confiance !'}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+  const buildPngFile = async (): Promise<{ blob: Blob; file: File }> => {
+    const blob = await renderReceiptToPngBlob({
+      doc: currentDoc,
+      paperWidth,
+      shopName: effectiveShopName,
+      logoUrl: effectiveLogoUrl,
+      address: effectiveAddress,
+      phone: effectivePhone,
+    });
+    const file = new File([blob], `${currentDoc.documentNumber}.png`, { type: 'image/png' });
+    return { blob, file };
+  };
+
+  const downloadBlob = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = window.document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    window.document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+
+  const handleDownloadImage = async () => {
+    setSharingWa(true);
+    setShareNote(null);
+    try {
+      const { blob } = await buildPngFile();
+      downloadBlob(blob, `${currentDoc.documentNumber}.png`);
+      setShareNote(`Photo enregistrée (${currentDoc.documentNumber}.png).`);
+    } catch {
+      setShareNote('Impossible de générer l’image du ticket.');
+    } finally {
+      setSharingWa(false);
+    }
+  };
+
+  const handleWhatsAppShare = async () => {
+    setSharingWa(true);
+    setShareNote(null);
+    try {
+      const { blob, file } = await buildPngFile();
+
+      // 1. Mobile / tablette / navigateurs compatibles Web Share API avec fichier photo
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [file] }) &&
+        typeof navigator.share === 'function'
+      ) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: `${isCredit ? 'Avoir' : 'Ticket'} ${currentDoc.documentNumber}`,
+          });
+          setShareNote('Photo du ticket partagée.');
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') {
+            return;
+          }
+          // Continue vers presse-papiers + WhatsApp Web si partage natif annulé/non supporté
+        }
+      }
+
+      // 2. Desktop : copier l'image PNG dans le presse-papiers + télécharger en secours, puis ouvrir WhatsApp
+      let copiedToClipboard = false;
+      if (
+        typeof navigator !== 'undefined' &&
+        navigator.clipboard &&
+        typeof navigator.clipboard.write === 'function' &&
+        typeof ClipboardItem !== 'undefined'
+      ) {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          copiedToClipboard = true;
+        } catch {
+          copiedToClipboard = false;
+        }
+      }
+      if (!copiedToClipboard) {
+        downloadBlob(blob, `${currentDoc.documentNumber}.png`);
+      }
+
+      const rawPhone = String(snap.client?.phone || '').replace(/[^\d]/g, '');
+      const waUrl = rawPhone ? `https://wa.me/${rawPhone}` : 'https://wa.me/';
+      window.open(waUrl, '_blank', 'noopener');
+
+      setShareNote(
+        copiedToClipboard
+          ? 'Photo du ticket copiée ! Collez (Ctrl+V) dans WhatsApp pour envoyer l’image.'
+          : `Photo téléchargée (${currentDoc.documentNumber}.png) : joignez-la dans WhatsApp.`,
+      );
+    } catch {
+      setShareNote('Impossible de préparer la photo WhatsApp.');
+    } finally {
+      setSharingWa(false);
+    }
   };
 
   return (
@@ -123,9 +239,25 @@ export function ReceiptModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <button type="button" onClick={handleWhatsAppShare} className="sc-btn-ghost px-2.5 py-1.5 text-xs">
+            <button
+              type="button"
+              onClick={handleWhatsAppShare}
+              disabled={sharingWa}
+              title="Envoyer la photo du ticket sur WhatsApp"
+              className="sc-btn-ghost px-2.5 py-1.5 text-xs"
+            >
               <Share2 className="h-3.5 w-3.5 text-emerald-600" />
-              <span className="hidden sm:inline">WhatsApp</span>
+              <span className="hidden sm:inline">{sharingWa ? 'Préparation…' : 'WhatsApp'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadImage}
+              disabled={sharingWa}
+              title="Télécharger la photo PNG du ticket"
+              className="sc-btn-ghost px-2.5 py-1.5 text-xs"
+            >
+              <ImageIcon className="h-3.5 w-3.5 text-sky-700" />
+              <span className="hidden sm:inline">Photo</span>
             </button>
             <button type="button" onClick={handleDownloadPdf} className="sc-btn-ghost px-2.5 py-1.5 text-xs">
               <Download className="h-3.5 w-3.5 text-brand-700" />
@@ -348,8 +480,192 @@ export function ReceiptModal({
               </p>
             </div>
           </div>
+
+          {shareNote ? (
+            <p
+              role="status"
+              className="no-print mx-auto mt-3 max-w-md rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-center text-xs font-semibold text-emerald-900"
+            >
+              {shareNote}
+            </p>
+          ) : null}
         </div>
       </div>
+
+      {/* Portail dédié hors modale : garantit une impression physique fidèle sur imprimante thermique 58mm/80mm ou A4 */}
+      {mounted && typeof window !== 'undefined'
+        ? createPortal(
+            <div ref={portalRef} className="sc-print-portal">
+              <style media="print">{`@page { size: ${paperWidth}mm auto; margin: 2mm; }`}</style>
+              <div
+                style={{
+                  width: `${paperWidth}mm`,
+                  maxWidth: '100%',
+                  margin: '0 auto',
+                  padding: '2mm',
+                  background: '#ffffff',
+                  color: '#000000',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+                  fontSize: paperWidth === 58 ? '10px' : '11px',
+                  lineHeight: 1.35,
+                }}
+              >
+                <div style={{ textAlign: 'center' }}>
+                  {cfg.showLogo !== false && effectiveLogoUrl ? (
+                    <div style={{ marginBottom: '6px' }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={effectiveLogoUrl}
+                        alt={effectiveShopName}
+                        style={{ maxHeight: '48px', maxWidth: '120px', margin: '0 auto', objectFit: 'contain' }}
+                      />
+                    </div>
+                  ) : null}
+                  <div style={{ fontWeight: 900, fontSize: '13px', textTransform: 'uppercase' }}>
+                    {effectiveShopName}
+                  </div>
+                  {cfg.slogan ? <div style={{ fontSize: '9px', fontStyle: 'italic' }}>{cfg.slogan}</div> : null}
+                  {cfg.headerText ? <div style={{ fontSize: '9px' }}>{cfg.headerText}</div> : null}
+                  {effectiveAddress ? <div style={{ fontSize: '9px' }}>{effectiveAddress}</div> : null}
+                  {effectivePhone ? <div style={{ fontSize: '9px' }}>Tél : {effectivePhone}</div> : null}
+                </div>
+
+                <div style={{ borderTop: '1px dashed #000', borderBottom: '1px dashed #000', margin: '6px 0', padding: '4px 0', textAlign: 'center' }}>
+                  <div style={{ fontWeight: 700, textTransform: 'uppercase' }}>
+                    {isCredit ? 'AVOIR / REMBOURSEMENT' : 'TICKET DE CAISSE'}
+                  </div>
+                  <div style={{ fontWeight: 900, fontSize: '13px' }}>{currentDoc.documentNumber}</div>
+                  {showDuplicateBanner ? (
+                    <div style={{ fontWeight: 900, fontSize: '9px', marginTop: '2px' }}>
+                      ★ DUPLICATA (Impression #{currentDoc.printCount}) ★
+                    </div>
+                  ) : null}
+                  {isCancelled ? (
+                    <div style={{ fontWeight: 900, fontSize: '10px', marginTop: '2px' }}>
+                      DOCUMENT ANNULÉ — SANS VALEUR
+                    </div>
+                  ) : null}
+                </div>
+
+                <div style={{ fontSize: '10px', marginBottom: '6px' }}>
+                  <div>Date : {formatDateTimeInTimezone(currentDoc.createdAt)}</div>
+                  {snap.operatorName ? <div>Opérateur : {snap.operatorName}</div> : null}
+                  {snap.client?.fullName ? (
+                    <div>
+                      Client : {snap.client.fullName}
+                      {snap.client.phone ? ` (${snap.client.phone})` : ''}
+                    </div>
+                  ) : null}
+                </div>
+
+                <div style={{ borderTop: '1px dashed #000', paddingTop: '5px' }}>
+                  {isCredit ? (
+                    <div>
+                      <div>Vente d’origine : {snap.originalSaleNumber || '—'}</div>
+                      <div>Motif : {snap.reason || 'Remboursement'}</div>
+                      <div>Mode : {snap.paymentMethodCode || 'CASH'}</div>
+                      <div style={{ marginTop: '6px', borderTop: '1px dashed #000', paddingTop: '4px', fontWeight: 900, textAlign: 'right' }}>
+                        REMBOURSÉ : -{formatXof(snap.amountXof || 0)}
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {(Array.isArray(snap.lines) ? snap.lines : []).map((l: any, idx: number) => (
+                        <div key={idx} style={{ marginBottom: '4px' }}>
+                          <div style={{ fontWeight: 700 }}>{l.productName}</div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                            <span>
+                              {l.quantity} × {formatXof(l.unitPriceXof)}
+                              {l.discountXof > 0 ? ` (-${formatXof(l.discountXof)})` : ''}
+                            </span>
+                            <span style={{ fontWeight: 700 }}>{formatXof(l.lineTotalXof)}</span>
+                          </div>
+                          {l.serialNumber ? <div style={{ fontSize: '9px' }}>N° Série : {l.serialNumber}</div> : null}
+                          {l.warrantyEndsAt ? (
+                            <div style={{ fontSize: '9px' }}>
+                              Garantie jusqu’au {new Date(l.warrantyEndsAt).toLocaleDateString('fr-FR')}
+                            </div>
+                          ) : null}
+                        </div>
+                      ))}
+
+                      <div style={{ borderTop: '1px dashed #000', marginTop: '5px', paddingTop: '4px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <span>Sous-total brut</span>
+                          <span>{formatXof(snap.grossSubtotalXof || 0)}</span>
+                        </div>
+                        {(snap.discountTotalXof || 0) > 0 ? (
+                          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                            <span>Remise</span>
+                            <span>-{formatXof(snap.discountTotalXof)}</span>
+                          </div>
+                        ) : null}
+                        {(snap.taxTotalXof || 0) > 0 ? (
+                          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                            <span>Taxes ({snap.taxMode})</span>
+                            <span>{formatXof(snap.taxTotalXof)}</span>
+                          </div>
+                        ) : null}
+                        {(snap.roundingXof || 0) !== 0 ? (
+                          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                            <span>Arrondi</span>
+                            <span>
+                              {snap.roundingXof > 0 ? '+' : ''}
+                              {formatXof(snap.roundingXof)}
+                            </span>
+                          </div>
+                        ) : null}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #000', marginTop: '3px', paddingTop: '3px', fontWeight: 900, fontSize: '13px' }}>
+                          <span>TOTAL</span>
+                          <span>{formatXof(snap.totalXof || 0)}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <span>Payé</span>
+                          <span>{formatXof(snap.paidAmountXof || 0)}</span>
+                        </div>
+                        {(snap.dueAmountXof || 0) > 0 ? (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+                            <span>Reste dû</span>
+                            <span>{formatXof(snap.dueAmountXof)}</span>
+                          </div>
+                        ) : null}
+                      </div>
+
+                      {Array.isArray(snap.payments) && snap.payments.length > 0 ? (
+                        <div style={{ borderTop: '1px dashed #000', marginTop: '5px', paddingTop: '4px', fontSize: '9px' }}>
+                          <div style={{ fontWeight: 700 }}>Règlements :</div>
+                          {snap.payments.map((p: any, i: number) => (
+                            <div key={i}>
+                              • {p.paymentMethodCode} : {formatXof(p.amountXof)}
+                              {p.transactionRef ? ` (${p.transactionRef})` : ''}
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+
+                      {snap.loyalty ? (
+                        <div style={{ border: '1px dashed #000', marginTop: '5px', padding: '4px', textAlign: 'center', fontSize: '9px' }}>
+                          <div style={{ fontWeight: 900 }}>★ PROGRAMME FIDÉLITÉ ★</div>
+                          <div>
+                            +{snap.loyalty.pointsEarned} pts · Solde : {snap.loyalty.currentPoints} pts
+                          </div>
+                        </div>
+                      ) : null}
+                    </>
+                  )}
+                </div>
+
+                <div style={{ borderTop: '1px dashed #000', marginTop: '6px', paddingTop: '5px', textAlign: 'center', fontSize: '9px' }}>
+                  {cfg.footerText ? <div style={{ fontWeight: 700 }}>{cfg.footerText}</div> : null}
+                  <div style={{ marginTop: '2px' }}>
+                    {cfg.legalNotice || 'Justificatif de vente commercial — ShopControl.'}
+                  </div>
+                </div>
+              </div>
+            </div>,
+            window.document.body,
+          )
+        : null}
     </div>
   );
 }

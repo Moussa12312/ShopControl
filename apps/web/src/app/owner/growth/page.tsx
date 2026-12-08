@@ -1,14 +1,14 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Banknote, Cloud, FileSpreadsheet, Gift, MessageSquare, Smartphone, Tag } from 'lucide-react';
+import { Banknote, FileSpreadsheet, Gift, MessageSquare, Smartphone, Tag } from 'lucide-react';
 import { formatXof } from '@shopcontrol/shared';
 import { apiFetch, API_BASE_URL, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { AppShell } from '@/components/layout/AppShell';
 import { ErrorState, LoadingSkeleton } from '@/components/ui/StateViews';
 
-type TabKey = 'loyalty' | 'promotions' | 'commissions' | 'mobile' | 'ohada' | 'backup';
+type TabKey = 'loyalty' | 'promotions' | 'commissions' | 'mobile' | 'ohada';
 
 const TABS: Array<{ key: TabKey; label: string; icon: React.ElementType }> = [
   { key: 'loyalty', label: 'Fidélité', icon: Gift },
@@ -16,7 +16,6 @@ const TABS: Array<{ key: TabKey; label: string; icon: React.ElementType }> = [
   { key: 'commissions', label: 'Commissions', icon: Banknote },
   { key: 'mobile', label: 'Notifications SMS', icon: MessageSquare },
   { key: 'ohada', label: 'Comptabilité OHADA', icon: FileSpreadsheet },
-  { key: 'backup', label: 'Sauvegarde', icon: Cloud },
 ];
 
 interface LoyaltyOverview {
@@ -64,11 +63,6 @@ interface TvaSummary {
   tvaDeductibleXof: number;
   soldeADeclarerXof: number;
 }
-interface BackupStatus {
-  enabled: boolean;
-  configured: boolean;
-  last: { at: string; ok: boolean; message: string } | null;
-}
 
 const inputCls = 'sc-input';
 const btnCls = 'sc-btn-primary w-full sm:w-auto';
@@ -97,7 +91,7 @@ export default function GrowthPage() {
     <AppShell
       allowedRoles={['OWNER']}
       title="Croissance & Comptabilité"
-      subtitle="Fidélité clients, commissions agents, paiement mobile, export OHADA et sauvegarde."
+      subtitle="Fidélité clients, commissions agents, paiement mobile et export OHADA."
       headerActions={
         shops && shops.length > 1 ? (
           <select
@@ -155,7 +149,6 @@ export default function GrowthPage() {
             {tab === 'commissions' && <CommissionsTab shopId={shopId} flash={flash} />}
             {tab === 'mobile' && <MobileTab shopId={shopId} flash={flash} />}
             {tab === 'ohada' && <OhadaTab shopId={shopId} flash={flash} />}
-            {tab === 'backup' && <BackupTab flash={flash} />}
           </>
         )}
       </div>
@@ -764,64 +757,5 @@ function OhadaTab({ shopId, flash }: TabProps) {
         )}
       </section>
     </div>
-  );
-}
-
-/* ---------------------------------------------------------------- Sauvegarde */
-
-function BackupTab({ flash }: { flash: (ok: boolean, err: unknown) => void }) {
-  const { user } = useAuth();
-  const [status, setStatus] = useState<BackupStatus | null>(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      setStatus(await apiFetch<BackupStatus>('/backup/status'));
-      setError('');
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Chargement impossible.');
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const run = async () => {
-    setBusy(true);
-    try {
-      const res = await apiFetch<{ ok: boolean; message: string }>('/backup/run', { method: 'POST' });
-      flash(res.ok, res.message);
-      void load();
-    } catch (e) {
-      flash(false, e);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (error) return <ErrorState message={error} onRetry={load} />;
-  if (!status) return <LoadingSkeleton />;
-
-  return (
-    <section className={`${cardCls} space-y-3`}>
-      <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900"><Cloud className="h-4 w-4 text-brand-700" aria-hidden /> Sauvegarde quotidienne Telegram</h2>
-      <ul className="space-y-1.5 text-sm text-slate-700">
-        <li>Planification automatique (02h UTC) : <strong className="text-slate-900">{status.enabled ? 'activée' : 'désactivée'}</strong></li>
-        <li>Bot et canal Telegram : <strong className="text-slate-900">{status.configured ? 'configurés' : 'non configurés'}</strong></li>
-        {status.last && (
-          <li>
-            Dernière sauvegarde : {new Date(status.last.at).toLocaleString('fr-FR')} — {status.last.ok ? 'réussie' : 'échec'} ({status.last.message})
-          </li>
-        )}
-      </ul>
-      <p className="text-xs text-slate-500">
-        Le jeton du bot et l’identifiant du canal se définissent sur le serveur (BACKUP_ENABLED, BACKUP_TELEGRAM_BOT_TOKEN, BACKUP_TELEGRAM_CHAT_ID) afin de ne jamais exposer de secret dans le navigateur.
-      </p>
-      {user?.role === 'SUPER_ADMIN' && (
-        <button className={btnCls} disabled={busy || !status.configured} onClick={run}>Lancer une sauvegarde maintenant</button>
-      )}
-    </section>
   );
 }

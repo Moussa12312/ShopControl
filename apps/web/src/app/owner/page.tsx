@@ -9,7 +9,6 @@ import {
   BarChart3,
   Calendar,
   ChevronRight,
-  Database,
   Package,
   Plus,
   QrCode,
@@ -415,7 +414,7 @@ export default function OwnerDashboardPage() {
         ) : shops.length === 0 ? (
           <EmptyState
             title="Créez votre première boutique"
-            description="Une base de données dédiée et isolée est provisionnée automatiquement pour chaque boutique."
+            description="Configurez votre première boutique pour gérer vos ventes, vos stocks et votre vitrine QR."
             action={
               <Link href="/owner/shops" className="sc-btn-primary rounded-full px-5">
                 <Plus className="h-4 w-4" />
@@ -775,10 +774,6 @@ export default function OwnerDashboardPage() {
                             <p className="truncate font-bold text-slate-900">{shop.shopName}</p>
                             <StatusBadge status={shop.status} />
                           </div>
-                          <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-slate-500">
-                            <Database className="h-3 w-3 shrink-0 text-brand-700" />
-                            <span className="truncate">{shop.dbName}</span>
-                          </p>
                         </div>
                       </div>
                       <div className="flex items-center justify-between gap-2 border-t border-slate-200/60 pt-2.5 text-xs text-slate-600 sm:border-t-0 sm:pt-0">

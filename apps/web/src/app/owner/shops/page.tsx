@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   CheckCircle2,
-  Database,
   ExternalLink,
   Layers,
   Pencil,
@@ -245,7 +244,7 @@ export default function OwnerShopsPage() {
     <AppShell
       allowedRoles={['OWNER']}
       title="Mes boutiques"
-      subtitle="Chaque boutique dispose automatiquement de sa propre base de données isolée et de son URL vitrine stable."
+      subtitle="Gérez vos points de vente, leurs paramètres fiscaux et leurs URLs vitrine QR."
       headerActions={
         !supportGrantId ? (
           <button type="button" onClick={openCreate} className="sc-hero-btn-primary text-xs sm:text-sm">
@@ -339,18 +338,10 @@ export default function OwnerShopsPage() {
                     </div>
                     <div className="flex flex-row sm:flex-col items-center sm:items-end gap-1.5 self-start">
                       <StatusBadge status={shop.status} />
-                      <StatusBadge status={shop.dbStatus} />
                     </div>
                   </div>
 
                   <div className="mt-4 space-y-1.5 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-                    <div className="flex min-w-0 items-start sm:items-center gap-1.5">
-                      <Database className="h-3.5 w-3.5 shrink-0 text-brand-700 mt-0.5 sm:mt-0" />
-                      <span className="shrink-0">Base :</span>
-                      <code className="break-all font-mono text-[11px] font-semibold text-slate-800">
-                        {shop.dbName}
-                      </code>
-                    </div>
                     <p className="leading-relaxed">
                       {COUNTRY_PRESETS[detectCountryFromTimezone(shop.timezone)]?.flag || '🌍'}{' '}
                       <strong>{COUNTRY_PRESETS[detectCountryFromTimezone(shop.timezone)]?.name || 'Boutique'}</strong> · Devise :{' '}

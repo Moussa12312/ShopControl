@@ -21,7 +21,6 @@ import {
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { AppShell } from '@/components/layout/AppShell';
-import { ImageUploader } from '@/components/ui/ImageUploader';
 import { EmptyState, ErrorState, LoadingSkeleton } from '@/components/ui/StateViews';
 
 interface ConversationListItem {
@@ -91,7 +90,6 @@ function MessagingContent() {
   const [error, setError] = useState<string | null>(null);
 
   const [bodyText, setBodyText] = useState('');
-  const [attachmentUrl, setAttachmentUrl] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const threadEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -195,10 +193,9 @@ function MessagingContent() {
     try {
       await apiFetch(`/messaging/conversations/${selectedId}/messages`, {
         method: 'POST',
-        body: { body: bodyText.trim(), attachmentUrl },
+        body: { body: bodyText.trim() },
       });
       setBodyText('');
-      setAttachmentUrl(null);
       await Promise.all([loadDetail(selectedId), loadList()]);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Envoi impossible.');
@@ -256,20 +253,8 @@ function MessagingContent() {
   };
 
   return (
-    <AppShell
-      allowedRoles={['SUPER_ADMIN', 'OWNER', 'AGENT']}
-      title="Messagerie Unifiée"
-      subtitle="Discussions clients vitrine QR, coordination équipe et support plateforme."
-      headerActions={
-        user?.role !== 'SUPER_ADMIN' ? (
-          <button type="button" onClick={() => setNewOpen(true)} className="sc-hero-btn-primary">
-            <Plus className="h-3.5 w-3.5" />
-            Nouvelle discussion
-          </button>
-        ) : null
-      }
-    >
-      <div className="space-y-4">
+    <AppShell allowedRoles={['SUPER_ADMIN', 'OWNER', 'AGENT']} hideHero>
+      <div className="flex h-full min-h-0 flex-col gap-2">
 
         {error ? <ErrorState message={error} onRetry={loadList} /> : null}
 
@@ -288,15 +273,15 @@ function MessagingContent() {
             }
           />
         ) : (
-          <div className="sc-card grid overflow-hidden lg:grid-cols-12 h-[calc(100dvh-5.5rem)] sm:h-[calc(100dvh-12rem)]">
+          <div className="sc-card grid h-full min-h-0 flex-1 overflow-hidden lg:grid-cols-12">
             {/* Colonne Liste des conversations */}
             <aside
-              className={`flex flex-col overflow-hidden border-r border-slate-200/80 bg-white lg:col-span-4 lg:flex ${
+              className={`flex h-full min-h-0 flex-col overflow-hidden border-r border-slate-200/80 bg-white lg:col-span-4 lg:flex ${
                 mobileShowThread ? 'hidden' : 'flex'
               }`}
             >
-              {/* Recherche & Filtres */}
-              <div className="space-y-2.5 border-b border-slate-100 bg-porcelain-50 p-3.5">
+              {/* Recherche & Filtres + Bouton (+) Nouvelle discussion */}
+              <div className="shrink-0 space-y-2 border-b border-slate-100 bg-porcelain-50 p-3">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
                   <input
@@ -307,33 +292,46 @@ function MessagingContent() {
                     className="sc-input py-2 pl-8 text-xs"
                   />
                 </div>
-                <div className="flex gap-1 overflow-x-auto pb-0.5 text-[11px] font-bold">
-                  {(
-                    [
-                      { key: '', label: `Toutes (${convs.length})` },
-                      { key: 'CLIENT_SHOP', label: 'Clients' },
-                      { key: 'INTERNAL_OWNER_AGENT', label: 'Équipe' },
-                      { key: 'SUPPORT_ADMIN_OWNER', label: 'Support' },
-                    ] as const
-                  ).map((f) => (
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-0.5 text-[11px] font-bold">
+                    {(
+                      [
+                        { key: '', label: `Toutes (${convs.length})` },
+                        { key: 'CLIENT_SHOP', label: 'Clients' },
+                        { key: 'INTERNAL_OWNER_AGENT', label: 'Équipe' },
+                        { key: 'SUPPORT_ADMIN_OWNER', label: 'Support' },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.key}
+                        type="button"
+                        onClick={() => setTypeFilter(f.key)}
+                        className={`shrink-0 rounded-full px-2.5 py-1 transition ${
+                          typeFilter === f.key
+                            ? 'bg-forest-900 text-white'
+                            : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                  {user?.role !== 'SUPER_ADMIN' ? (
                     <button
-                      key={f.key}
                       type="button"
-                      onClick={() => setTypeFilter(f.key)}
-                      className={`shrink-0 rounded-full px-2.5 py-1 transition ${
-                        typeFilter === f.key
-                          ? 'bg-forest-900 text-white'
-                          : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
-                      }`}
+                      onClick={() => setNewOpen(true)}
+                      aria-label="Nouvelle discussion"
+                      title="Nouvelle discussion"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-forest-900 text-limeglow-400 shadow-xs transition hover:bg-forest-800 active:scale-95"
                     >
-                      {f.label}
+                      <Plus className="h-4 w-4" />
                     </button>
-                  ))}
+                  ) : null}
                 </div>
               </div>
 
               {/* Liste scrollable */}
-              <div className="flex-1 divide-y divide-slate-100 overflow-y-auto">
+              <div className="flex-1 min-h-0 divide-y divide-slate-100 overflow-y-auto">
                 {filteredConvs.length === 0 ? (
                   <p className="p-8 text-center text-xs text-slate-400">
                     Aucune discussion ne correspond à votre recherche.
@@ -419,14 +417,14 @@ function MessagingContent() {
 
             {/* Colonne Fil de discussion actif */}
             <section
-              className={`flex flex-col overflow-hidden bg-porcelain-50 lg:col-span-8 lg:flex ${
+              className={`flex h-full min-h-0 flex-col overflow-hidden bg-porcelain-50 lg:col-span-8 lg:flex ${
                 mobileShowThread ? 'flex' : 'hidden'
               }`}
             >
               {detail ? (
                 <>
-                  {/* En-tête thread */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-4 py-3 sm:px-5">
+                  {/* En-tête thread (fixe en haut du fil) */}
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-4 py-3 sm:px-5">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <button
                         type="button"
@@ -483,8 +481,8 @@ function MessagingContent() {
                     ) : null}
                   </div>
 
-                  {/* Messages bulles modernes */}
-                  <div className="flex-1 space-y-3 overflow-y-auto px-4 py-5 sm:px-6">
+                  {/* Messages bulles (scroll interne uniquement) */}
+                  <div className="flex-1 min-h-0 space-y-3 overflow-y-auto px-4 py-4 sm:px-6">
                     {detail.messages.map((m) => {
                       const isMine =
                         m.senderRole === user?.role && m.senderName === user?.fullName;
@@ -542,27 +540,20 @@ function MessagingContent() {
                     <div ref={threadEndRef} />
                   </div>
 
-                  {/* Zone de rédaction */}
+                  {/* Zone de rédaction fixée en bas (façon WhatsApp, ne bouge jamais au défilement) */}
                   <form
                     onSubmit={handleSend}
-                    className="space-y-1.5 border-t border-slate-200/80 bg-white p-2.5 sm:p-4 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+                    className="shrink-0 border-t border-slate-200/80 bg-white px-3 py-2.5 sm:px-4"
                   >
-                    <ImageUploader
-                      purpose="message"
-                      compact
-                      label="Joindre une photo"
-                      value={attachmentUrl}
-                      onChange={setAttachmentUrl}
-                    />
-                    <div className="flex gap-2">
+                    <div className="flex items-center gap-2">
                       <input
                         required
                         value={bodyText}
                         onChange={(e) => setBodyText(e.target.value)}
-                        placeholder="Écrire votre réponse…"
+                        placeholder="Écrire votre message…"
                         className="sc-input text-sm"
                       />
-                      <button type="submit" disabled={sending} className="sc-btn-primary px-4">
+                      <button type="submit" disabled={sending} className="sc-btn-primary shrink-0 px-4">
                         <Send className="h-4 w-4" />
                         <span className="hidden sm:inline">Envoyer</span>
                       </button>
