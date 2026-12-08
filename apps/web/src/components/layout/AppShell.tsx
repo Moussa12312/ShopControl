@@ -118,6 +118,7 @@ const OWNER_SUPERVISION_NAV: NavItem[] = [
   { href: '/owner', label: 'Tableau de bord', shortLabel: 'Accueil', group: 'Pilotage', icon: LayoutDashboard, inMobileDock: true },
   { href: '/owner/shops', label: 'Boutiques & QR', shortLabel: 'Boutiques', group: 'Pilotage', icon: Store, inMobileDock: true },
   { href: '/owner/reports', label: 'Bilans & Exports', shortLabel: 'Bilans', group: 'Pilotage', icon: BarChart3, inMobileDock: true },
+  { href: '/owner/costs', label: 'Coûts d’achat', shortLabel: 'Coûts', group: 'Pilotage', icon: Wallet },
   { href: '/owner/restock', label: 'Réappro. Automatique', shortLabel: 'Réappro', group: 'Pilotage', icon: Sparkles, inMobileDock: true },
   { href: '/owner/subscription', label: 'Mon abonnement', shortLabel: 'Abonnement', group: 'Pilotage', icon: Crown },
   { href: '/owner/agents', label: 'Équipe & Agents', shortLabel: 'Agents', group: 'Organisation', icon: Users },

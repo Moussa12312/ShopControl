@@ -800,8 +800,12 @@ export default function ProductsPage() {
           ? Math.max(0, Math.round(Number(form.wholesalePriceXof)))
           : null,
         wholesaleMinQty: hasWholesalePrice ? parsedWholesaleMin : null,
-        costPriceXof:
-          form.costPriceXof.trim() === '' ? null : Math.round(Number(form.costPriceXof)),
+        ...(canReadCost
+          ? {
+              costPriceXof:
+                form.costPriceXof.trim() === '' ? null : Math.round(Number(form.costPriceXof)),
+            }
+          : {}),
         alertThreshold: Math.round(Number(form.alertThreshold) || 0),
         status: form.status,
         imageUrls: form.imageUrls,
@@ -856,10 +860,16 @@ export default function ProductsPage() {
                 sku: v.sku?.trim() || undefined,
                 barcode: v.barcode?.trim() || undefined,
                 salePriceXof: Math.round(Number(v.salePriceXof) || form.salePriceXof || 0),
-                costPriceXof:
-                  v.costPriceXof !== undefined && v.costPriceXof !== null && String(v.costPriceXof).trim() !== ''
-                    ? Math.round(Number(v.costPriceXof))
-                    : null,
+                ...(canReadCost
+                  ? {
+                      costPriceXof:
+                        v.costPriceXof !== undefined &&
+                        v.costPriceXof !== null &&
+                        String(v.costPriceXof).trim() !== ''
+                          ? Math.round(Number(v.costPriceXof))
+                          : null,
+                    }
+                  : {}),
                 alertThreshold: Math.round(Number(v.alertThreshold) || 2),
                 initialStockQty: !editing ? Math.max(0, Math.round(Number(v.initialStockQty) || 0)) : undefined,
                 targetStockQty:

@@ -18,6 +18,8 @@ import {
 import { z } from 'zod';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  bulkUpdateProductCostsSchema,
+  calculateProductPromotion,
   CategorySellingMode,
   createCategorySchema,
   createProductSchema,
@@ -30,7 +32,6 @@ import {
   updateCategorySchema,
   updateProductSchema,
   ventilateProductStockSchema,
-  calculateProductPromotion,
 } from '@shopcontrol/shared';
 import {
   CurrentOperator,
@@ -53,6 +54,33 @@ import { AuditService } from '../audit/audit.service';
 import { InventoryService } from '../inventory/inventory.module';
 import { RequestMeta } from '../auth/auth.service';
 
+/**
+ * Calcule le coût unitaire XOF à appliquer sur une ligne de vente historique restée sans coût,
+ * en respectant le conditionnement (carton/sac) ou la vente au poids / montant (milli-unités).
+ */
+export function computeMissingLineUnitCostXof(
+  baseUnitCostXof: number,
+  line: { bulkMultiplier?: number | null; fractionalQtyMilli?: number | null },
+): number {
+  const safeBase = Math.max(0, Math.round(baseUnitCostXof));
+  if (line.fractionalQtyMilli != null && line.fractionalQtyMilli > 0) {
+    return Math.round((safeBase * line.fractionalQtyMilli) / 1000);
+  }
+  const mult = Math.max(1, Math.round(line.bulkMultiplier || 1));
+  return safeBase * mult;
+}
+
+/**
+ * Filtre strictement le coût d'achat lorsqu'un acteur n'a pas `finance:read_margins`.
+ */
+export function sanitizeProductCostForActor(
+  canWriteCost: boolean,
+  requestedCost: number | null | undefined,
+): number | null | undefined {
+  if (!canWriteCost) return undefined;
+  return requestedCost;
+}
+
 @Injectable()
 export class CatalogService {
   constructor(
@@ -66,6 +94,71 @@ export class CatalogService {
     if (user.role === 'OWNER' || user.role === 'SUPER_ADMIN') return true;
     const access = user.shopAccesses.find((s) => s.shopId === shopId);
     return Boolean(access?.permissions['finance:read_margins']);
+  }
+
+  /**
+   * Synchronise rétroactivement les lignes de ventes et mouvements de stock restés à `unitCostXof = null`
+   * sans jamais écraser les coûts historiques déjà renseignés.
+   */
+  private async syncMissingCostsInTx(
+    tx: any,
+    productId: string,
+    newCostXof: number,
+  ): Promise<{ syncedSaleLinesCount: number; syncedMovementsCount: number }> {
+    const safeCost = Math.max(0, Math.round(newCostXof));
+    const variantsWithOwnCost = await tx.productVariant.findMany({
+      where: { productId, costPriceXof: { not: null } },
+      select: { id: true },
+    });
+    const excludedVariantIds = variantsWithOwnCost.map((v: { id: string }) => v.id);
+
+    const missingLines = await tx.saleLine.findMany({
+      where: {
+        productId,
+        unitCostXof: null,
+        ...(excludedVariantIds.length > 0
+          ? { OR: [{ variantId: null }, { variantId: { notIn: excludedVariantIds } }] }
+          : {}),
+      },
+      select: {
+        id: true,
+        bulkMultiplier: true,
+        fractionalQtyMilli: true,
+      },
+    });
+
+    const groupedIds = new Map<number, string[]>();
+    for (const line of missingLines) {
+      const computedCost = computeMissingLineUnitCostXof(safeCost, line);
+      const list = groupedIds.get(computedCost) ?? [];
+      list.push(line.id);
+      groupedIds.set(computedCost, list);
+    }
+
+    let syncedSaleLinesCount = 0;
+    for (const [unitCostXof, ids] of groupedIds.entries()) {
+      const res = await tx.saleLine.updateMany({
+        where: { id: { in: ids }, unitCostXof: null },
+        data: { unitCostXof },
+      });
+      syncedSaleLinesCount += res.count || 0;
+    }
+
+    const movRes = await tx.stockMovement.updateMany({
+      where: {
+        productId,
+        unitCostXof: null,
+        ...(excludedVariantIds.length > 0
+          ? { OR: [{ variantId: null }, { variantId: { notIn: excludedVariantIds } }] }
+          : {}),
+      },
+      data: { unitCostXof: safeCost },
+    });
+
+    return {
+      syncedSaleLinesCount,
+      syncedMovementsCount: movRes.count || 0,
+    };
   }
 
   async listCategories(shopId: string) {
@@ -436,6 +529,7 @@ export class CatalogService {
       }
     }
 
+    const canWriteCost = this.canReadCosts(user, shopId);
     // Préparation des variantes avec SKU et code-barres EAN-13 automatiques si non fournis
     const preparedVariants = (input.variants || []).map((v: any, idx: number) => {
       const vName = (v.name || '').trim();
@@ -450,18 +544,20 @@ export class CatalogService {
           productName: `${input.name} ${vName}`,
           uniqueSeed: `${Date.now()}-${idx + 1}`,
         });
+      const safeVarCost = sanitizeProductCostForActor(canWriteCost, v.costPriceXof);
       return {
         name: vName,
         sku: vSku,
         barcode: vBarcode,
         salePriceXof: v.salePriceXof ?? null,
-        costPriceXof: v.costPriceXof ?? null,
+        costPriceXof: safeVarCost ?? null,
         alertThreshold: v.alertThreshold ?? 5,
         isActive: v.isActive ?? true,
         initialStockQty: v.initialStockQty && v.initialStockQty > 0 ? v.initialStockQty : 0,
       };
     });
 
+    const safeProductCost = sanitizeProductCostForActor(canWriteCost, input.costPriceXof);
     const created = await client.$transaction(async (tx) => {
       const parsedExpiry = input.expiryDate ? new Date(input.expiryDate) : null;
       const product = await tx.product.create({
@@ -473,7 +569,7 @@ export class CatalogService {
           categoryId: input.categoryId ?? null,
           unit: input.unit || 'unité',
           salePriceXof: input.salePriceXof,
-          costPriceXof: input.costPriceXof ?? null,
+          costPriceXof: safeProductCost ?? null,
           alertThreshold: input.alertThreshold ?? 5,
           status: input.status || 'DRAFT',
           imageUrls: input.imageUrls || [],
@@ -611,6 +707,9 @@ export class CatalogService {
       }
     }
 
+    const canWriteCost = this.canReadCosts(user, shopId);
+    const safeUpdateCost = sanitizeProductCostForActor(canWriteCost, input.costPriceXof);
+
     const updated = await client.$transaction(async (tx) => {
       const prod = await tx.product.update({
         where: { id: productId },
@@ -622,7 +721,7 @@ export class CatalogService {
           ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
           ...(input.unit !== undefined ? { unit: input.unit } : {}),
           ...(input.salePriceXof !== undefined ? { salePriceXof: input.salePriceXof } : {}),
-          ...(input.costPriceXof !== undefined ? { costPriceXof: input.costPriceXof } : {}),
+          ...(safeUpdateCost !== undefined ? { costPriceXof: safeUpdateCost } : {}),
           ...(input.alertThreshold !== undefined ? { alertThreshold: input.alertThreshold } : {}),
           ...(input.status !== undefined ? { status: input.status } : {}),
           ...(input.imageUrls !== undefined ? { imageUrls: input.imageUrls } : {}),
@@ -672,7 +771,7 @@ export class CatalogService {
                 sku: v.sku?.trim() || null,
                 barcode: v.barcode?.trim() || null,
                 salePriceXof: v.salePriceXof ?? null,
-                costPriceXof: v.costPriceXof ?? null,
+                ...(canWriteCost ? { costPriceXof: v.costPriceXof ?? null } : {}),
                 alertThreshold: v.alertThreshold ?? 5,
                 isActive: v.isActive ?? true,
               },
@@ -725,7 +824,7 @@ export class CatalogService {
                 sku: vSku,
                 barcode: vBarcode,
                 salePriceXof: v.salePriceXof ?? null,
-                costPriceXof: v.costPriceXof ?? null,
+                costPriceXof: sanitizeProductCostForActor(canWriteCost, v.costPriceXof) ?? null,
                 alertThreshold: v.alertThreshold ?? 5,
                 isActive: v.isActive ?? true,
               },
@@ -763,6 +862,11 @@ export class CatalogService {
         }
       }
 
+      // Synchronise les ventes historiques restées sans coût dès que le propriétaire renseigne un coût
+      if (canWriteCost && prod.costPriceXof !== null) {
+        await this.syncMissingCostsInTx(tx, prod.id, prod.costPriceXof);
+      }
+
       return prod;
     });
 
@@ -790,7 +894,7 @@ export class CatalogService {
       correlationId: meta.correlationId,
     });
 
-    return updated;
+    return canWriteCost ? updated : { ...updated, costPriceXof: null };
   }
 
   async deleteProduct(
@@ -999,6 +1103,154 @@ export class CatalogService {
       message: `${totalToVentilate} unités ventilées avec succès sur les variantes.`,
     };
   }
+
+  async listProductsCostsOverview(shopId: string) {
+    const client = await this.shopDbManager.getClientForShop(shopId);
+    const [products, missingGroups] = await Promise.all([
+      client.product.findMany({
+        where: { status: { not: 'ARCHIVED' } },
+        include: {
+          category: { select: { name: true } },
+          stockBalances: { select: { physicalQty: true, reservedQty: true, fractionalRemainderMilli: true } },
+        },
+        orderBy: [{ name: 'asc' }],
+      }),
+      client.saleLine.groupBy({
+        by: ['productId'],
+        where: {
+          unitCostXof: null,
+          sale: { status: { not: 'CANCELLED' } },
+        },
+        _count: { id: true },
+      }),
+    ]);
+
+    const pendingByProduct = new Map<string, number>();
+    for (const g of missingGroups) {
+      pendingByProduct.set(g.productId, g._count.id);
+    }
+
+    const items = products
+      .map((p) => {
+        const stockAvailable = p.stockBalances.reduce(
+          (acc, b) => acc + (b.physicalQty - b.reservedQty),
+          0,
+        );
+        return {
+          id: p.id,
+          name: p.name,
+          sku: p.sku,
+          unit: p.unit,
+          categoryName: p.category?.name ?? null,
+          salePriceXof: p.salePriceXof,
+          wholesalePriceXof: p.wholesalePriceXof,
+          wholesaleMinQty: p.wholesaleMinQty,
+          costPriceXof: p.costPriceXof,
+          pendingSaleLinesCount: pendingByProduct.get(p.id) ?? 0,
+          stockAvailable,
+        };
+      })
+      .sort((a, b) => {
+        // Priorité aux produits sans coût d'achat, puis ceux avec le plus de ventes en attente
+        const aMissing = a.costPriceXof === null ? 0 : 1;
+        const bMissing = b.costPriceXof === null ? 0 : 1;
+        if (aMissing !== bMissing) return aMissing - bMissing;
+        if (a.pendingSaleLinesCount !== b.pendingSaleLinesCount) {
+          return b.pendingSaleLinesCount - a.pendingSaleLinesCount;
+        }
+        return a.name.localeCompare(b.name, 'fr');
+      });
+
+    const missingCostCount = items.filter((i) => i.costPriceXof === null).length;
+    const totalPendingSaleLines = items.reduce((acc, i) => acc + i.pendingSaleLinesCount, 0);
+
+    return {
+      missingCostCount,
+      totalPendingSaleLines,
+      items,
+    };
+  }
+
+  async bulkUpdateProductCosts(
+    shopId: string,
+    items: Array<{ productId: string; costPriceXof: number | null }>,
+    user: AuthenticatedUser,
+    operator: DeclaredOperatorContext | undefined,
+    meta: RequestMeta,
+  ) {
+    const client = await this.shopDbManager.getClientForShop(shopId);
+    const productIds = Array.from(new Set(items.map((i) => i.productId)));
+
+    const existingProducts = await client.product.findMany({
+      where: { id: { in: productIds } },
+      select: { id: true, name: true, costPriceXof: true },
+    });
+    const existingMap = new Map(existingProducts.map((p) => [p.id, p]));
+
+    const result = await client.$transaction(async (tx) => {
+      let updatedProductsCount = 0;
+      let syncedSaleLinesCount = 0;
+      let syncedMovementsCount = 0;
+
+      for (const item of items) {
+        const existing = existingMap.get(item.productId);
+        if (!existing) continue;
+
+        const nextCost =
+          item.costPriceXof === null ? null : Math.max(0, Math.round(item.costPriceXof));
+
+        if (existing.costPriceXof !== nextCost) {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: { costPriceXof: nextCost },
+          });
+          updatedProductsCount += 1;
+
+          if (nextCost !== null) {
+            await tx.productCostHistory.create({
+              data: {
+                productId: item.productId,
+                previousCostXof: existing.costPriceXof,
+                newCostXof: nextCost,
+                receivedQty: 0,
+                receivedUnitCostXof: nextCost,
+                sourceType: 'OWNER_COST_SYNC',
+                sourceId: item.productId,
+              },
+            });
+          }
+        }
+
+        if (nextCost !== null) {
+          const syncStats = await this.syncMissingCostsInTx(tx, item.productId, nextCost);
+          syncedSaleLinesCount += syncStats.syncedSaleLinesCount;
+          syncedMovementsCount += syncStats.syncedMovementsCount;
+        }
+      }
+
+      return { updatedProductsCount, syncedSaleLinesCount, syncedMovementsCount };
+    });
+
+    await this.auditService.recordShop({
+      shopId,
+      actorUserId: user.userId,
+      actorRole: user.role,
+      declaredOperatorId: operator?.id ?? null,
+      declaredOperatorName: operator?.firstName ?? null,
+      action: 'PRODUCT_COSTS_BULK_SYNCED',
+      entityType: 'Product',
+      entityId: productIds[0] || shopId,
+      afterData: {
+        submittedCount: items.length,
+        ...result,
+      },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      correlationId: meta.correlationId,
+    });
+
+    return result;
+  }
 }
 
 @ApiTags('Catalogue Produits & Catégories')
@@ -1045,6 +1297,37 @@ export class CatalogController {
     @Body(new ZodValidationPipe(updateCategorySchema)) body: z.infer<typeof updateCategorySchema>,
   ) {
     return this.catalogService.updateCategory(shopId, categoryId, body);
+  }
+
+  @Get('products/costs-overview')
+  @Roles('OWNER', 'AGENT')
+  @RequirePermissions('finance:read_margins')
+  @ApiOperation({
+    summary: 'Lister les produits avec coûts d’achat et nombre de ventes restées sans coût',
+  })
+  listProductsCostsOverview(@Param('shopId') shopId: string) {
+    return this.catalogService.listProductsCostsOverview(shopId);
+  }
+
+  @Patch('products/costs-bulk')
+  @Roles('OWNER', 'AGENT')
+  @RequirePermissions('finance:read_margins')
+  @ApiOperation({
+    summary: 'Enregistrer les coûts d’achat en masse et synchroniser rétroactivement les ventes sans coût',
+  })
+  bulkUpdateProductCosts(
+    @Param('shopId') shopId: string,
+    @Body(new ZodValidationPipe(bulkUpdateProductCostsSchema))
+    body: z.infer<typeof bulkUpdateProductCostsSchema>,
+    @CurrentUser() user: AuthenticatedUser,
+    @CurrentOperator() operator: DeclaredOperatorContext | undefined,
+    @Req() req: RequestWithAuth,
+  ) {
+    return this.catalogService.bulkUpdateProductCosts(shopId, body.items, user, operator, {
+      ipAddress: req.ip || null,
+      userAgent: req.header('user-agent') || null,
+      correlationId: req.correlationId || null,
+    });
   }
 
   @Get('products')

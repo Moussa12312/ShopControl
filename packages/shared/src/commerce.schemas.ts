@@ -72,6 +72,18 @@ export const updateProductSchema = createProductSchema
   .omit({ initialStockQty: true, batchNumber: true })
   .partial();
 
+export const bulkUpdateProductCostsSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        costPriceXof: xofInt.nullable(),
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+
 export const ventilateProductStockSchema = z.object({
   distributions: z.array(
     z.object({

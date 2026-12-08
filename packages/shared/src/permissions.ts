@@ -68,7 +68,7 @@ export const PERMISSION_CATALOG: PermissionMeta[] = [
   { key: 'sales:refund', domain: 'Ventes', label: 'Effectuer un remboursement', sensitive: true, defaultForAgent: false },
 
   { key: 'products:read', domain: 'Produits', label: 'Consulter le catalogue', defaultForAgent: true },
-  { key: 'products:create', domain: 'Produits', label: 'Créer un produit', defaultForAgent: false },
+  { key: 'products:create', domain: 'Produits', label: 'Créer un produit', defaultForAgent: true },
   { key: 'products:update', domain: 'Produits', label: 'Modifier un produit', defaultForAgent: false },
   { key: 'products:publish', domain: 'Produits', label: 'Publier sur la vitrine', defaultForAgent: false },
   { key: 'products:archive', domain: 'Produits', label: 'Archiver un produit', defaultForAgent: false },
