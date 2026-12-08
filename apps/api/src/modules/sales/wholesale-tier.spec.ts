@@ -2,6 +2,7 @@ import {
   computePerProductCartMilli,
   getWholesaleConfigForShopType,
   isProductWholesaleQtyEligible,
+  resolveWholesaleTierForCartMode,
 } from '@shopcontrol/shared';
 
 describe('Règles de prix en gros par produit et par type de boutique', () => {
@@ -92,5 +93,84 @@ describe('Règles de prix en gros par produit et par type de boutique', () => {
     expect(groceryCfg.supportsQtyThreshold).toBe(true);
     expect(groceryCfg.supportsPack).toBe(true);
     expect(groceryCfg.recommendedPackLabel).toBe('sac');
+  });
+
+  it('applique le mode En gros unique uniquement aux produits éligibles (ex: 10 Costume Pro + 3 Casquette)', () => {
+    const costumeId = '55555555-5555-4555-8555-555555555555';
+    const capId = '66666666-6666-4666-8666-666666666666';
+
+    const perProduct = computePerProductCartMilli([
+      { productId: costumeId, quantity: 10 },
+      { productId: capId, quantity: 3 },
+    ]);
+
+    // 1) Bouton unique En gros DÉSACTIVÉ : les deux restent en RETAIL
+    expect(
+      resolveWholesaleTierForCartMode({
+        wholesaleModeEnabled: false,
+        totalProductQtyMilli: perProduct[costumeId] ?? 0,
+        wholesalePriceXof: 35000,
+        wholesaleMinQty: 5,
+      }),
+    ).toBe('RETAIL');
+    expect(
+      resolveWholesaleTierForCartMode({
+        wholesaleModeEnabled: false,
+        totalProductQtyMilli: perProduct[capId] ?? 0,
+        wholesalePriceXof: 3000,
+        wholesaleMinQty: 5,
+      }),
+    ).toBe('RETAIL');
+
+    // 2) Bouton unique En gros ACTIVÉ :
+    //    - 10 Costume Pro (>= 5) passe en WHOLESALE_UNIT
+    //    - 3 Casquette (< 5) reste en RETAIL sans bloquer ni cumuler (10 + 3)
+    expect(
+      resolveWholesaleTierForCartMode({
+        wholesaleModeEnabled: true,
+        totalProductQtyMilli: perProduct[costumeId] ?? 0,
+        wholesalePriceXof: 35000,
+        wholesaleMinQty: 5,
+      }),
+    ).toBe('WHOLESALE_UNIT');
+    expect(
+      resolveWholesaleTierForCartMode({
+        wholesaleModeEnabled: true,
+        totalProductQtyMilli: perProduct[capId] ?? 0,
+        wholesalePriceXof: 3000,
+        wholesaleMinQty: 5,
+      }),
+    ).toBe('RETAIL');
+    // Sans tarif gros sur Casquette, reste également en RETAIL
+    expect(
+      resolveWholesaleTierForCartMode({
+        wholesaleModeEnabled: true,
+        totalProductQtyMilli: perProduct[capId] ?? 0,
+        wholesalePriceXof: null,
+        wholesaleMinQty: null,
+      }),
+    ).toBe('RETAIL');
+
+    // 3) Si Casquette atteint son propre seuil (ex: seuil 3 ou quantité augmentée à 5) -> WHOLESALE_UNIT
+    expect(
+      resolveWholesaleTierForCartMode({
+        wholesaleModeEnabled: true,
+        totalProductQtyMilli: perProduct[capId] ?? 0,
+        wholesalePriceXof: 3000,
+        wholesaleMinQty: 3,
+      }),
+    ).toBe('WHOLESALE_UNIT');
+
+    // 4) Un lot/carton physique reste toujours en BULK_PACK
+    expect(
+      resolveWholesaleTierForCartMode({
+        wholesaleModeEnabled: true,
+        currentPriceTier: 'BULK_PACK',
+        soldInBulk: true,
+        totalProductQtyMilli: 12000,
+        wholesalePriceXof: 3000,
+        wholesaleMinQty: 5,
+      }),
+    ).toBe('BULK_PACK');
   });
 });

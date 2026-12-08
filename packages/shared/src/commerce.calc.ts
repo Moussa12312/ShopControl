@@ -298,3 +298,39 @@ export function isProductWholesaleQtyEligible(params: {
   if (params.wholesaleMinQty == null || params.wholesaleMinQty < 2) return false;
   return params.totalProductQtyMilli >= params.wholesaleMinQty * 1000;
 }
+
+/**
+ * Résout le palier tarifaire d'une ligne de panier en mode En gros unique.
+ * - Si la ligne est un conditionnement physique (`BULK_PACK` / carton), il est conservé.
+ * - Si c'est une vente libre au montant sans poids, elle reste en `RETAIL`.
+ * - Sinon, lorsque le bouton unique `En gros` est actif (`wholesaleModeEnabled`),
+ *   SEULS les produits dont la quantité propre atteint leur seuil passent en `WHOLESALE_UNIT` ;
+ *   les autres produits du même panier restent automatiquement au prix `RETAIL`.
+ */
+export function resolveWholesaleTierForCartMode(params: {
+  wholesaleModeEnabled: boolean;
+  currentPriceTier?: 'RETAIL' | 'WHOLESALE_UNIT' | 'BULK_PACK' | null;
+  soldInBulk?: boolean | null;
+  hasCustomNonWeightAmount?: boolean;
+  totalProductQtyMilli: number;
+  wholesalePriceXof?: number | null;
+  wholesaleMinQty?: number | null;
+}): 'RETAIL' | 'WHOLESALE_UNIT' | 'BULK_PACK' {
+  if (params.currentPriceTier === 'BULK_PACK' || Boolean(params.soldInBulk)) {
+    return 'BULK_PACK';
+  }
+  if (params.hasCustomNonWeightAmount) {
+    return 'RETAIL';
+  }
+  if (
+    params.wholesaleModeEnabled &&
+    isProductWholesaleQtyEligible({
+      totalProductQtyMilli: params.totalProductQtyMilli,
+      wholesalePriceXof: params.wholesalePriceXof,
+      wholesaleMinQty: params.wholesaleMinQty,
+    })
+  ) {
+    return 'WHOLESALE_UNIT';
+  }
+  return 'RETAIL';
+}

@@ -34,6 +34,7 @@ import {
   normalizeBusinessProfile,
   normalizeShopType,
   PaymentMethodConfig,
+  resolveWholesaleTierForCartMode,
   SalePriceTier,
   TaxMode,
 } from '@shopcontrol/shared';
@@ -194,6 +195,7 @@ export default function PosPage() {
 
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartWholesaleMode, setCartWholesaleMode] = useState(false);
   const [discountPercent, setDiscountPercent] = useState(0);
   const [loyaltyTier, setLoyaltyTier] = useState<{ name: string; discountPercent: number; badgeColor: string } | null>(null);
   const [appliedReward, setAppliedReward] = useState<AppliedReward | null>(null);
@@ -386,32 +388,73 @@ export default function PosPage() {
     [cart, computeCartProductMilliMap],
   );
 
-  // Si la quantité baisse sous le seuil de ce produit, repasse automatiquement en Détail
-  const normalizeCartWholesaleEligibility = useCallback(
-    (items: CartItem[]): CartItem[] => {
+  // Synchronise chaque ligne avec le bouton unique "En gros" (strictement par produit, sans cumul entre articles)
+  const syncCartWithWholesaleMode = useCallback(
+    (items: CartItem[], wholesaleModeEnabled: boolean): CartItem[] => {
       const qtyMap = computeCartProductMilliMap(items);
       return items.map((item) => {
-        if (item.priceTier !== 'WHOLESALE_UNIT') return item;
-        const stillEligible = isProductWholesaleQtyEligible({
+        const hasCustomNonWeightAmount = Boolean(
+          !item.weightQty && item.customAmountXof && item.customAmountXof > 0,
+        );
+        const nextTier = resolveWholesaleTierForCartMode({
+          wholesaleModeEnabled,
+          currentPriceTier: item.priceTier,
+          soldInBulk: item.soldInBulk,
+          hasCustomNonWeightAmount,
           totalProductQtyMilli: qtyMap[item.product.id] ?? 0,
           wholesalePriceXof: item.product.wholesalePriceXof,
           wholesaleMinQty: item.product.wholesaleMinQty,
         });
-        if (stillEligible) return item;
+        const soldInBulk = nextTier === 'BULK_PACK';
+        const nextUnitPrice =
+          nextTier === 'WHOLESALE_UNIT' &&
+          item.product.wholesalePriceXof !== null &&
+          item.product.wholesalePriceXof !== undefined
+            ? item.product.wholesalePriceXof
+            : item.product.salePriceXof;
         const nextCustom =
-          item.weightQty && item.weightQty > 0
-            ? Math.round(item.weightQty * item.quantity * item.product.salePriceXof)
+          !soldInBulk && item.weightQty && item.weightQty > 0
+            ? Math.round(item.weightQty * item.quantity * nextUnitPrice)
             : item.customAmountXof;
         return {
           ...item,
-          priceTier: 'RETAIL',
-          soldInBulk: false,
+          priceTier: nextTier,
+          soldInBulk,
           customAmountXof: nextCustom,
         };
       });
     },
     [computeCartProductMilliMap],
   );
+
+  const wholesaleStats = useMemo(() => {
+    let eligibleLinesCount = 0;
+    for (const item of cart) {
+      if (item.priceTier === 'BULK_PACK' || item.soldInBulk) continue;
+      if (!item.weightQty && item.customAmountXof && item.customAmountXof > 0) continue;
+      if (
+        isProductWholesaleQtyEligible({
+          totalProductQtyMilli: perProductCartMilli[item.product.id] ?? 0,
+          wholesalePriceXof: item.product.wholesalePriceXof,
+          wholesaleMinQty: item.product.wholesaleMinQty,
+        })
+      ) {
+        eligibleLinesCount += 1;
+      }
+    }
+    return { eligibleLinesCount };
+  }, [cart, perProductCartMilli]);
+
+  const clearCart = () => {
+    setCart([]);
+    setCartWholesaleMode(false);
+  };
+
+  const toggleCartWholesaleMode = () => {
+    const nextMode = !cartWholesaleMode;
+    setCartWholesaleMode(nextMode);
+    setCart((prev) => syncCartWithWholesaleMode(prev, nextMode));
+  };
 
   const effectiveTierDiscount = loyaltyTier?.discountPercent ?? 0;
   const effectiveDiscountPercent = Math.max(discountPercent, effectiveTierDiscount);
@@ -598,56 +641,62 @@ export default function PosPage() {
       const idx = prev.findIndex(
         (i) => i.product.id === product.id && i.weightQty === weightQty && i.variantId === null,
       );
-      if (idx >= 0) {
-        return prev.map((item, i) => {
-          if (i !== idx) return item;
-          const nextQty = item.quantity + 1;
-          const unitP = getCartItemActiveUnitPrice(item);
-          return {
-            ...item,
-            quantity: nextQty,
-            customAmountXof: Math.round(weightQty * nextQty * unitP),
-          };
-        });
-      }
-      return [
-        ...prev,
-        {
-          key: `${product.id}_w${weightQty}_${Date.now()}`,
-          product,
-          quantity: 1,
-          soldInBulk: false,
-          priceTier: 'RETAIL' as SalePriceTier,
-          customAmountXof: amountXof,
-          serialNumber: '',
-          variantId: null,
-          variantName: null,
-          weightQty,
-          weightLabel,
-        },
-      ];
+      const next =
+        idx >= 0
+          ? prev.map((item, i) => {
+              if (i !== idx) return item;
+              const nextQty = item.quantity + 1;
+              const unitP = getCartItemActiveUnitPrice(item);
+              return {
+                ...item,
+                quantity: nextQty,
+                customAmountXof: Math.round(weightQty * nextQty * unitP),
+              };
+            })
+          : [
+              ...prev,
+              {
+                key: `${product.id}_w${weightQty}_${Date.now()}`,
+                product,
+                quantity: 1,
+                soldInBulk: false,
+                priceTier: 'RETAIL' as SalePriceTier,
+                customAmountXof: amountXof,
+                serialNumber: '',
+                variantId: null,
+                variantName: null,
+                weightQty,
+                weightLabel,
+              },
+            ];
+      return syncCartWithWholesaleMode(next, cartWholesaleMode);
     });
   };
 
   const addCustomAmountToCart = (product: ProductItem, amountXof: number) => {
     const safeAmount = Math.max(1, Math.round(amountXof));
     setFeedback(null);
-    setCart((prev) => [
-      ...prev,
-      {
-        key: `${product.id}_amt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        product,
-        quantity: 1,
-        soldInBulk: false,
-        priceTier: 'RETAIL' as SalePriceTier,
-        customAmountXof: safeAmount,
-        serialNumber: '',
-        variantId: null,
-        variantName: null,
-        weightQty: null,
-        weightLabel: null,
-      },
-    ]);
+    setCart((prev) =>
+      syncCartWithWholesaleMode(
+        [
+          ...prev,
+          {
+            key: `${product.id}_amt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            product,
+            quantity: 1,
+            soldInBulk: false,
+            priceTier: 'RETAIL' as SalePriceTier,
+            customAmountXof: safeAmount,
+            serialNumber: '',
+            variantId: null,
+            variantName: null,
+            weightQty: null,
+            weightLabel: null,
+          },
+        ],
+        cartWholesaleMode,
+      ),
+    );
   };
 
   const addToCart = (product: ProductItem, soldInBulk = false, variant?: ProductVariant) => {
@@ -662,28 +711,29 @@ export default function PosPage() {
           i.customAmountXof === null &&
           !product.trackSerialNumber,
       );
-      if (idx >= 0) {
-        return prev.map((item, i) =>
-          i === idx ? { ...item, quantity: item.quantity + 1 } : item,
-        );
-      }
       const effectivePrice = variant?.salePriceXof ?? product.salePriceXof;
-      return [
-        ...prev,
-        {
-          key: `${product.id}_${variant?.id ?? 'base'}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          product: { ...product, salePriceXof: effectivePrice },
-          quantity: 1,
-          soldInBulk,
-          priceTier: targetTier,
-          customAmountXof: null,
-          serialNumber: '',
-          variantId: variant?.id ?? null,
-          variantName: variant?.name ?? null,
-          weightQty: null,
-          weightLabel: null,
-        },
-      ];
+      const next =
+        idx >= 0
+          ? prev.map((item, i) =>
+              i === idx ? { ...item, quantity: item.quantity + 1 } : item,
+            )
+          : [
+              ...prev,
+              {
+                key: `${product.id}_${variant?.id ?? 'base'}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                product: { ...product, salePriceXof: effectivePrice },
+                quantity: 1,
+                soldInBulk,
+                priceTier: targetTier,
+                customAmountXof: null,
+                serialNumber: '',
+                variantId: variant?.id ?? null,
+                variantName: variant?.name ?? null,
+                weightQty: null,
+                weightLabel: null,
+              },
+            ];
+      return syncCartWithWholesaleMode(next, cartWholesaleMode);
     });
   };
 
@@ -700,32 +750,19 @@ export default function PosPage() {
           return { ...i, quantity: nextQty, customAmountXof: nextCustom };
         })
         .filter((i) => i.quantity > 0);
-      return normalizeCartWholesaleEligibility(next);
+      return syncCartWithWholesaleMode(next, cartWholesaleMode);
     });
   };
 
-  const setCartItemPriceTier = (cartKey: string, priceTier: SalePriceTier) => {
+  const setCartItemPriceTier = (cartKey: string, priceTier: 'RETAIL' | 'BULK_PACK') => {
     setCart((prev) => {
-      const qtyMap = computeCartProductMilliMap(prev);
-      return prev.map((i) => {
+      const next = prev.map((i) => {
         if (i.key !== cartKey) return i;
-        if (priceTier === 'WHOLESALE_UNIT') {
-          const ok = isProductWholesaleQtyEligible({
-            totalProductQtyMilli: qtyMap[i.product.id] ?? 0,
-            wholesalePriceXof: i.product.wholesalePriceXof,
-            wholesaleMinQty: i.product.wholesaleMinQty,
-          });
-          if (!ok) return i;
-        }
         const soldInBulk = priceTier === 'BULK_PACK';
-        const nextPrice =
-          priceTier === 'WHOLESALE_UNIT' && i.product.wholesalePriceXof != null
-            ? i.product.wholesalePriceXof
-            : i.product.salePriceXof;
         const nextCustom = soldInBulk
           ? null
           : i.weightQty && i.weightQty > 0
-            ? Math.round(i.weightQty * i.quantity * nextPrice)
+            ? Math.round(i.weightQty * i.quantity * i.product.salePriceXof)
             : i.customAmountXof;
         return {
           ...i,
@@ -734,24 +771,26 @@ export default function PosPage() {
           customAmountXof: nextCustom,
         };
       });
+      return syncCartWithWholesaleMode(next, cartWholesaleMode);
     });
   };
 
   const updateCartItemCustomAmount = (cartKey: string, rawVal: string) => {
     const num = rawVal.trim() === '' ? null : Math.max(0, Math.round(Number(rawVal) || 0));
     setCart((prev) =>
-      normalizeCartWholesaleEligibility(
+      syncCartWithWholesaleMode(
         prev.map((i) =>
           i.key === cartKey
             ? {
-              ...i,
-              customAmountXof: num && num > 0 ? num : null,
-              soldInBulk: num && num > 0 ? false : i.soldInBulk,
-              priceTier: num && num > 0 ? 'RETAIL' : i.priceTier,
-              quantity: num && num > 0 ? 1 : i.quantity,
-            }
+                ...i,
+                customAmountXof: num && num > 0 ? num : null,
+                soldInBulk: num && num > 0 ? false : i.soldInBulk,
+                priceTier: num && num > 0 ? 'RETAIL' : i.priceTier,
+                quantity: num && num > 0 ? 1 : i.quantity,
+              }
             : i,
         ),
+        cartWholesaleMode,
       ),
     );
   };
@@ -971,7 +1010,7 @@ export default function PosPage() {
       // Option B (Section 14.3) : si hors-ligne, enregistrement local en file d'attente IndexedDB
       if (!isOnline || !apiReachable) {
         const queued = await enqueueOfflineSale(shopId, payload, totals.totalXof);
-        setCart([]);
+        clearCart();
         setDiscountPercent(0);
         setLoyaltyTier(null);
         setAppliedReward(null);
@@ -998,7 +1037,7 @@ export default function PosPage() {
         body: payload,
       });
 
-      setCart([]);
+      clearCart();
       setMobilePosPane('catalog');
       setDiscountPercent(0);
       setLoyaltyTier(null);
@@ -1519,7 +1558,7 @@ export default function PosPage() {
                   }`}
               >
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                     <div className="flex items-center gap-2 font-bold text-slate-900">
                       {activeShop?.logoUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -1538,16 +1577,54 @@ export default function PosPage() {
                         ) : null}
                       </div>
                     </div>
-                    {cart.length > 0 ? (
+                    <div className="flex items-center gap-2">
+                      {/* Bouton unique "En gros" pour l'ensemble du panier */}
                       <button
                         type="button"
-                        onClick={() => setCart([])}
-                        className="text-xs font-medium text-red-600 hover:underline"
+                        onClick={toggleCartWholesaleMode}
+                        aria-pressed={cartWholesaleMode}
+                        title="Activer ou désactiver le tarif En gros sur le panier (appliqué uniquement aux produits atteignant leur seuil)"
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition active:scale-95 ${
+                          cartWholesaleMode
+                            ? 'bg-emerald-700 text-limeglow-400 shadow-xs ring-2 ring-emerald-200'
+                            : wholesaleStats.eligibleLinesCount > 0
+                              ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                              : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                        }`}
                       >
-                        Vider
+                        <Boxes className="h-3.5 w-3.5" />
+                        <span>{cartWholesaleMode ? 'En gros : ACTIF' : 'En gros'}</span>
+                        {wholesaleStats.eligibleLinesCount > 0 ? (
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-black ${
+                              cartWholesaleMode
+                                ? 'bg-emerald-950/60 text-white'
+                                : 'bg-emerald-600 text-white'
+                            }`}
+                          >
+                            {wholesaleStats.eligibleLinesCount} éligible{wholesaleStats.eligibleLinesCount > 1 ? 's' : ''}
+                          </span>
+                        ) : null}
                       </button>
-                    ) : null}
+                      {cart.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={clearCart}
+                          className="text-xs font-medium text-red-600 hover:underline"
+                        >
+                          Vider
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
+
+                  {cartWholesaleMode && cart.length > 0 ? (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-[11px] font-medium text-emerald-900">
+                      {wholesaleStats.eligibleLinesCount > 0
+                        ? `${wholesaleStats.eligibleLinesCount} article${wholesaleStats.eligibleLinesCount > 1 ? 's' : ''} au tarif En gros · les articles sous leur seuil restent au prix Détail.`
+                        : 'Mode En gros actif : chaque produit passe en tarif gros dès que sa propre quantité atteint son seuil.'}
+                    </div>
+                  ) : null}
 
                   {cart.length === 0 ? (
                     <p className="py-8 text-center text-sm text-slate-400">
@@ -1563,12 +1640,11 @@ export default function PosPage() {
                         const hasPackBulk = Boolean(
                           item.product.unitsPerBulk && item.product.unitsPerBulk >= 2,
                         );
-                        // Bouton "En gros" affiché UNIQUEMENT si CE produit précis atteint son seuil (>= wholesaleMinQty)
-                        const hasUnitWholesale = isProductWholesaleQtyEligible({
-                          totalProductQtyMilli: perProductCartMilli[item.product.id] ?? 0,
-                          wholesalePriceXof: item.product.wholesalePriceXof,
-                          wholesaleMinQty: item.product.wholesaleMinQty,
-                        });
+                        const hasWholesaleConfigured = Boolean(
+                          item.product.wholesalePriceXof != null &&
+                            item.product.wholesaleMinQty != null &&
+                            item.product.wholesaleMinQty >= 2,
+                        );
                         const computedFractionQty =
                           !item.weightLabel &&
                           item.customAmountXof &&
@@ -1609,6 +1685,17 @@ export default function PosPage() {
                                   {item.priceTier === 'WHOLESALE_UNIT' ? (
                                     <span className="inline-flex items-center rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-800">
                                       Tarif En Gros
+                                    </span>
+                                  ) : cartWholesaleMode &&
+                                    !item.soldInBulk &&
+                                    item.priceTier !== 'BULK_PACK' &&
+                                    hasWholesaleConfigured ? (
+                                    <span className="inline-flex items-center rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                                      Détail · seuil gros ≥{item.product.wholesaleMinQty}
+                                    </span>
+                                  ) : cartWholesaleMode && !item.soldInBulk && item.priceTier !== 'BULK_PACK' ? (
+                                    <span className="inline-flex items-center rounded-md bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                      Détail
                                     </span>
                                   ) : null}
                                   {item.weightLabel ? (
@@ -1694,47 +1781,33 @@ export default function PosPage() {
                               </div>
                             </div>
 
-                            {/* Bascule Détail ↔ En gros (apparaît automatiquement si seuil atteint) ↔ Lot */}
-                            {hasUnitWholesale || hasPackBulk ? (
+                            {/* Bascule Unité ↔ Lot/Carton (pour produits avec conditionnement physique uniquement) */}
+                            {hasPackBulk ? (
                               <div className="flex flex-wrap gap-1 rounded-lg bg-white p-1 text-[11px] font-bold">
                                 <button
                                   type="button"
                                   onClick={() => setCartItemPriceTier(item.key, 'RETAIL')}
-                                  className={`flex-1 rounded-md px-2 py-1 transition ${item.priceTier === 'RETAIL'
+                                  className={`flex-1 rounded-md px-2 py-1 transition ${item.priceTier !== 'BULK_PACK' && !item.soldInBulk
                                     ? 'bg-forest-900 text-white'
                                     : 'text-slate-600 hover:bg-slate-100'
                                     }`}
                                 >
-                                  Détail · {formatXof(item.product.salePriceXof)}
+                                  À l’unité
                                 </button>
-                                {hasUnitWholesale && item.product.wholesalePriceXof != null ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => setCartItemPriceTier(item.key, 'WHOLESALE_UNIT')}
-                                    className={`flex-1 rounded-md px-2 py-1 transition ${item.priceTier === 'WHOLESALE_UNIT'
-                                      ? 'bg-emerald-700 text-limeglow-400 shadow-xs'
-                                      : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                                      }`}
-                                  >
-                                    En gros · {formatXof(item.product.wholesalePriceXof)}
-                                  </button>
-                                ) : null}
-                                {hasPackBulk ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => setCartItemPriceTier(item.key, 'BULK_PACK')}
-                                    className={`flex-1 rounded-md px-2 py-1 transition ${item.priceTier === 'BULK_PACK' || item.soldInBulk
-                                      ? 'bg-forest-900 text-limeglow-400'
-                                      : 'text-slate-600 hover:bg-slate-100'
-                                      }`}
-                                  >
-                                    {item.product.bulkUnitLabel || 'Lot'} (×{item.product.unitsPerBulk}) ·{' '}
-                                    {formatXof(
-                                      item.product.bulkSalePriceXof ??
-                                      item.product.salePriceXof * (item.product.unitsPerBulk || 1),
-                                    )}
-                                  </button>
-                                ) : null}
+                                <button
+                                  type="button"
+                                  onClick={() => setCartItemPriceTier(item.key, 'BULK_PACK')}
+                                  className={`flex-1 rounded-md px-2 py-1 transition ${item.priceTier === 'BULK_PACK' || item.soldInBulk
+                                    ? 'bg-forest-900 text-limeglow-400'
+                                    : 'text-slate-600 hover:bg-slate-100'
+                                    }`}
+                                >
+                                  {item.product.bulkUnitLabel || 'Lot'} (×{item.product.unitsPerBulk}) ·{' '}
+                                  {formatXof(
+                                    item.product.bulkSalePriceXof ??
+                                    item.product.salePriceXof * (item.product.unitsPerBulk || 1),
+                                  )}
+                                </button>
                               </div>
                             ) : null}
 
@@ -2463,11 +2536,13 @@ export default function PosPage() {
                   {/* Presets rapides ¼, ½, ¾, 1, 2, 3, 5 */}
                   <div className="grid grid-cols-4 gap-2">
                     {getWeightPresets(fractionTarget.unit).map((preset) => {
-                      const isWhPreset = isProductWholesaleQtyEligible({
-                        totalProductQtyMilli: Math.round(preset.qty * 1000),
-                        wholesalePriceXof: fractionTarget.wholesalePriceXof,
-                        wholesaleMinQty: fractionTarget.wholesaleMinQty,
-                      });
+                      const isWhPreset =
+                        cartWholesaleMode &&
+                        isProductWholesaleQtyEligible({
+                          totalProductQtyMilli: Math.round(preset.qty * 1000),
+                          wholesalePriceXof: fractionTarget.wholesalePriceXof,
+                          wholesaleMinQty: fractionTarget.wholesaleMinQty,
+                        });
                       const unitRate =
                         isWhPreset && fractionTarget.wholesalePriceXof != null
                           ? fractionTarget.wholesalePriceXof
@@ -2655,65 +2730,172 @@ export default function PosPage() {
           </div>
         ) : null}
 
-        {/* Modal Sélecteur de Variante */}
-        {variantTarget ? (
-          <div className="fixed inset-0 z-50 flex items-end justify-center bg-forest-950/70 p-4 backdrop-blur-xs sm:items-center">
-            <div className="w-full max-w-sm space-y-4 rounded-3xl bg-white p-5 shadow-2xl">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div>
-                  <h3 className="text-base font-extrabold text-slate-900">{variantTarget.name}</h3>
-                  <p className="text-xs text-slate-500">Choisissez une variante</p>
+        {/* Modal Sélecteur de Variante (multi-sélection rapide & responsive, termine en 1 clic) */}
+        {variantTarget ? (() => {
+          const activeVariants = (variantTarget.variants ?? []).filter((v) => v.isActive !== false);
+          const totalVariantQtyInCart = cart
+            .filter((c) => c.product.id === variantTarget.id && !c.soldInBulk && c.variantId !== null)
+            .reduce((sum, c) => sum + c.quantity, 0);
+
+          return (
+            <div
+              onClick={() => setVariantTarget(null)}
+              className="fixed inset-0 z-50 flex items-end justify-center bg-forest-950/70 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-lg sm:rounded-3xl"
+              >
+                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 py-3.5 sm:px-5">
+                  <div className="min-w-0">
+                    <h3 className="truncate text-base font-extrabold text-slate-900">
+                      {variantTarget.name}
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Touchez une ou plusieurs variantes puis validez en 1 clic
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setVariantTarget(null)}
+                    aria-label="Fermer les variantes"
+                    className="shrink-0 rounded-xl p-1.5 text-slate-400 hover:bg-slate-100"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setVariantTarget(null)}
-                  className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {(variantTarget.variants ?? [])
-                  .filter((v) => v.isActive !== false)
-                  .map((v) => (
-                    <button
-                      key={v.id}
-                      type="button"
-                      onClick={() => {
-                        addToCart(variantTarget, false, v);
-                        setVariantTarget(null);
-                        setFeedback({ type: 'ok', msg: `${variantTarget.name} — ${v.name} ajouté.` });
-                      }}
-                      className="flex flex-col items-start rounded-2xl border border-slate-200 bg-slate-50 p-3 text-left transition hover:border-forest-900 hover:bg-forest-50"
-                    >
-                      <span className="font-bold text-slate-900 text-sm">{v.name}</span>
-                      {v.salePriceXof != null ? (
-                        v.promoPriceXof && v.promoPriceXof < v.salePriceXof ? (
-                          <div className="mt-1 flex items-baseline gap-1">
-                            <span className="rounded-lg bg-emerald-600 px-2 py-0.5 text-xs font-extrabold text-white">
-                              {formatXof(v.promoPriceXof)}
-                            </span>
-                            <span className="text-[10px] text-slate-400 line-through">
-                              {formatXof(v.salePriceXof)}
-                            </span>
+
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
+                  <div className="grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 sm:grid-cols-3">
+                    {activeVariants.map((v) => {
+                      const cartLine = cart.find(
+                        (c) =>
+                          c.product.id === variantTarget.id &&
+                          !c.soldInBulk &&
+                          c.variantId === v.id &&
+                          c.customAmountXof === null,
+                      );
+                      const qtyInCart = cartLine?.quantity ?? 0;
+
+                      return (
+                        <div
+                          key={v.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => addToCart(variantTarget, false, v)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              addToCart(variantTarget, false, v);
+                            }
+                          }}
+                          className={`flex cursor-pointer flex-col justify-between gap-2 rounded-2xl border p-3 text-left transition active:scale-[0.98] ${
+                            qtyInCart > 0
+                              ? 'border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-500/30'
+                              : 'border-slate-200 bg-slate-50 hover:border-forest-900 hover:bg-forest-50'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-1.5">
+                              <span className="text-sm font-bold leading-snug text-slate-900">
+                                {v.name}
+                              </span>
+                              {qtyInCart > 0 ? (
+                                <span className="shrink-0 rounded-full bg-emerald-700 px-2 py-0.5 text-[10px] font-black text-limeglow-400">
+                                  ×{qtyInCart}
+                                </span>
+                              ) : null}
+                            </div>
+
+                            {v.salePriceXof != null ? (
+                              v.promoPriceXof && v.promoPriceXof < v.salePriceXof ? (
+                                <div className="mt-1.5 flex flex-wrap items-baseline gap-1">
+                                  <span className="rounded-lg bg-emerald-600 px-2 py-0.5 text-xs font-extrabold text-white">
+                                    {formatXof(v.promoPriceXof)}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400 line-through">
+                                    {formatXof(v.salePriceXof)}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="mt-1.5 inline-block rounded-lg bg-limeglow-100 px-2 py-0.5 text-xs font-extrabold text-forest-900">
+                                  {formatXof(v.salePriceXof)}
+                                </span>
+                              )
+                            ) : null}
+
+                            {v.stockAvailable != null ? (
+                              <p
+                                className={`mt-1 text-[10px] font-semibold ${
+                                  v.stockAvailable <= 0
+                                    ? variantTarget.stockAvailable > 0
+                                      ? 'text-amber-700'
+                                      : 'text-rose-600'
+                                    : 'text-emerald-700'
+                                }`}
+                              >
+                                Stock :{' '}
+                                {v.stockAvailable > 0
+                                  ? v.stockAvailable
+                                  : variantTarget.stockAvailable > 0
+                                    ? `${v.stockAvailable} (Global : ${variantTarget.stockAvailable})`
+                                    : 0}
+                              </p>
+                            ) : null}
                           </div>
-                        ) : (
-                          <span className="mt-1 rounded-lg bg-limeglow-100 px-2 py-0.5 text-xs font-extrabold text-forest-900">
-                            {formatXof(v.salePriceXof)}
-                          </span>
-                        )
-                      ) : null}
-                      {v.stockAvailable != null ? (
-                        <span className={`mt-1 text-[10px] font-semibold ${v.stockAvailable <= 0 ? (variantTarget.stockAvailable > 0 ? 'text-amber-700' : 'text-rose-600') : 'text-emerald-700'}`}>
-                          Stock : {v.stockAvailable > 0 ? v.stockAvailable : (variantTarget.stockAvailable > 0 ? `${v.stockAvailable} (Global : ${variantTarget.stockAvailable})` : 0)}
-                        </span>
-                      ) : null}
-                    </button>
-                  ))}
+
+                          {qtyInCart > 0 && cartLine ? (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="flex items-center justify-between rounded-xl border border-emerald-200 bg-white p-1"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => updateCartQty(cartLine.key, -1)}
+                                aria-label={`Retirer 1 ${v.name}`}
+                                className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100"
+                              >
+                                <Minus className="h-3.5 w-3.5" />
+                              </button>
+                              <span className="text-xs font-black text-emerald-900">
+                                {qtyInCart}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => addToCart(variantTarget, false, v)}
+                                aria-label={`Ajouter 1 ${v.name}`}
+                                className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
+                  <span className="text-xs font-semibold text-slate-600">
+                    {totalVariantQtyInCart > 0
+                      ? `${totalVariantQtyInCart} article${totalVariantQtyInCart > 1 ? 's' : ''} au panier`
+                      : 'Cliquez sur une variante pour l’ajouter'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setVariantTarget(null)}
+                    className="sc-btn-primary shrink-0 px-5 py-2.5 text-xs font-extrabold sm:text-sm"
+                  >
+                    {totalVariantQtyInCart > 0
+                      ? `Terminer (${totalVariantQtyInCart})`
+                      : 'Fermer'}
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        ) : null}
+          );
+        })() : null}
 
         {/* Modale Scanner Code-Barres (Caméra + Lecteur USB/Saisie rapide) */}
         {scannerOpen ? (

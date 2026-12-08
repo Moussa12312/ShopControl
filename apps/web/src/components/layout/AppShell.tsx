@@ -243,9 +243,11 @@ export function AppShell({
 
   // Masque le dock inférieur mobile dès que l'utilisateur saisit du texte (clavier virtuel)
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [viewportHeightPx, setViewportHeightPx] = useState<number | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    let focusOutTimer: number | null = null;
 
     const checkKeyboard = () => {
       const activeEl = document.activeElement;
@@ -258,17 +260,30 @@ export function AppShell({
       const vv = window.visualViewport;
       const isVvShrunk = Boolean(vv && window.innerHeight - vv.height > 120);
       setKeyboardVisible(Boolean(isInput || isVvShrunk));
+      if (hideHero && vv && window.innerHeight - vv.height > 100) {
+        setViewportHeightPx(Math.round(vv.height));
+        if (window.scrollY !== 0) window.scrollTo(0, 0);
+      } else {
+        setViewportHeightPx(null);
+      }
+    };
+
+    const onFocusOut = () => {
+      if (focusOutTimer) window.clearTimeout(focusOutTimer);
+      focusOutTimer = window.setTimeout(checkKeyboard, 80);
     };
 
     window.addEventListener('focusin', checkKeyboard);
-    window.addEventListener('focusout', () => setTimeout(checkKeyboard, 80));
+    window.addEventListener('focusout', onFocusOut);
     window.visualViewport?.addEventListener('resize', checkKeyboard);
 
     return () => {
+      if (focusOutTimer) window.clearTimeout(focusOutTimer);
       window.removeEventListener('focusin', checkKeyboard);
+      window.removeEventListener('focusout', onFocusOut);
       window.visualViewport?.removeEventListener('resize', checkKeyboard);
     };
-  }, []);
+  }, [hideHero]);
 
   // Détection de mise à jour gérée globalement par NetworkStatusProvider (sans coupure)
 
@@ -647,7 +662,11 @@ export function AppShell({
   const headerLeftClass = expanded ? 'lg:left-[216px]' : 'lg:left-[64px]';
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip overscroll-none bg-porcelain-100">
+    <div
+      className={`${
+        hideHero ? 'h-dvh overflow-hidden' : 'min-h-screen'
+      } w-full overflow-x-clip overscroll-none bg-porcelain-100`}
+    >
       {/* Overlay mobile drawer */}
       {mobileOpen ? (
         <div
@@ -1166,9 +1185,12 @@ export function AppShell({
       {/* Contenu principal décalé sous le header fixe (pt-14 + safe-area) et à droite du sidebar fixe */}
       <div
         className={`flex min-w-0 flex-col transition-all duration-200 ${
-          hideHero ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
+          hideHero ? 'h-dvh overflow-hidden' : 'min-h-screen'
         } ${contentOffsetClass}`}
-        style={{ paddingTop: 'calc(3.5rem + env(safe-area-inset-top, 0px))' }}
+        style={{
+          paddingTop: 'calc(3.5rem + env(safe-area-inset-top, 0px))',
+          ...(hideHero && viewportHeightPx !== null ? { height: `${viewportHeightPx}px` } : {}),
+        }}
       >
         {/* Bandeaux d'alertes + Entête Obsidian Emerald présente sur TOUTES les pages */}
         <div className="no-print">

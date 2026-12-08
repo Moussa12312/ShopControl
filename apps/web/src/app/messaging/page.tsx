@@ -91,7 +91,7 @@ function MessagingContent() {
 
   const [bodyText, setBodyText] = useState('');
   const [sending, setSending] = useState(false);
-  const threadEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Modale nouvelle conversation
   const [newOpen, setNewOpen] = useState(false);
@@ -156,7 +156,10 @@ function MessagingContent() {
   }, [selectedId, loadDetail]);
 
   useEffect(() => {
-    threadEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Fait défiler UNIQUEMENT le conteneur des bulles (jamais window/ancêtres, évite de couper l'en-tête sur iOS)
+    const el = messagesScrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
   }, [detail?.messages.length, selectedId]);
 
   useEffect(() => {
@@ -273,10 +276,10 @@ function MessagingContent() {
             }
           />
         ) : (
-          <div className="sc-card grid h-full min-h-0 flex-1 overflow-hidden lg:grid-cols-12">
+          <div className="sc-card flex h-full min-h-0 flex-1 flex-col overflow-hidden lg:grid lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)]">
             {/* Colonne Liste des conversations */}
             <aside
-              className={`flex h-full min-h-0 flex-col overflow-hidden border-r border-slate-200/80 bg-white lg:col-span-4 lg:flex ${
+              className={`flex h-full min-h-0 flex-1 flex-col overflow-hidden border-r border-slate-200/80 bg-white lg:col-span-4 lg:flex ${
                 mobileShowThread ? 'hidden' : 'flex'
               }`}
             >
@@ -417,14 +420,14 @@ function MessagingContent() {
 
             {/* Colonne Fil de discussion actif */}
             <section
-              className={`flex h-full min-h-0 flex-col overflow-hidden bg-porcelain-50 lg:col-span-8 lg:flex ${
+              className={`flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-porcelain-50 lg:col-span-8 lg:flex ${
                 mobileShowThread ? 'flex' : 'hidden'
               }`}
             >
               {detail ? (
                 <>
-                  {/* En-tête thread (fixe en haut du fil) */}
-                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-4 py-3 sm:px-5">
+                  {/* En-tête thread figé en haut */}
+                  <div className="sticky top-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-3 py-2.5 sm:px-5 sm:py-3">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <button
                         type="button"
@@ -481,8 +484,11 @@ function MessagingContent() {
                     ) : null}
                   </div>
 
-                  {/* Messages bulles (scroll interne uniquement) */}
-                  <div className="flex-1 min-h-0 space-y-3 overflow-y-auto px-4 py-4 sm:px-6">
+                  {/* Messages bulles (seule zone qui défile) */}
+                  <div
+                    ref={messagesScrollRef}
+                    className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3 sm:px-6 sm:py-4"
+                  >
                     {detail.messages.map((m) => {
                       const isMine =
                         m.senderRole === user?.role && m.senderName === user?.fullName;
@@ -537,13 +543,12 @@ function MessagingContent() {
                         </div>
                       );
                     })}
-                    <div ref={threadEndRef} />
                   </div>
 
-                  {/* Zone de rédaction fixée en bas (façon WhatsApp, ne bouge jamais au défilement) */}
+                  {/* Zone de rédaction figée en bas (façon WhatsApp, ne bouge jamais au défilement) */}
                   <form
                     onSubmit={handleSend}
-                    className="shrink-0 border-t border-slate-200/80 bg-white px-3 py-2.5 sm:px-4"
+                    className="sticky bottom-0 z-10 shrink-0 border-t border-slate-200/80 bg-white px-3 py-2 sm:px-4 sm:py-2.5"
                   >
                     <div className="flex items-center gap-2">
                       <input
