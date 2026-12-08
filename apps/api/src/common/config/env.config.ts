@@ -70,6 +70,11 @@ const envSchema = z
       .transform((v) => v === 'true'),
     BACKUP_TELEGRAM_BOT_TOKEN: z.string().optional().transform((v) => v || undefined),
     BACKUP_TELEGRAM_CHAT_ID: z.string().optional().transform((v) => v || undefined),
+    BACKUP_INTERVAL_HOURS: z.coerce.number().int().min(1).max(24).default(6),
+    POSTGRES_SSL_REJECT_UNAUTHORIZED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
     PG_DUMP_PATH: z.string().default('pg_dump'),
     BOOTSTRAP_SUPER_ADMIN_EMAIL: z.string().email().optional(),
     BOOTSTRAP_SUPER_ADMIN_PASSWORD: z.string().optional(),

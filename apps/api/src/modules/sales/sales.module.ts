@@ -609,10 +609,22 @@ export class SalesService {
         openSessionId = openSession?.id ?? null;
       }
 
-      // 7. Génération du numéro unique séquentiel (ou numéro réservé terminal hors-ligne)
+      // 7. Génération du numéro unique séquentiel (avec repli serveur en cas de collision hors-ligne après reset navigateur)
       let saleNumber: string;
       if (isOfflineSync && input.offlineSaleNumber) {
-        saleNumber = input.offlineSaleNumber;
+        const [dupSale, dupDoc] = await Promise.all([
+          tx.sale.findUnique({ where: { saleNumber: input.offlineSaleNumber }, select: { id: true } }),
+          tx.saleDocument.findUnique({
+            where: { documentNumber: input.offlineSaleNumber },
+            select: { id: true },
+          }),
+        ]);
+        if (!dupSale && !dupDoc) {
+          saleNumber = input.offlineSaleNumber;
+        } else {
+          const seqRows = await tx.$queryRaw<Array<{ nextval: bigint }>>`SELECT nextval('sale_number_seq')`;
+          saleNumber = `VTE-${String(Number(seqRows[0].nextval)).padStart(6, '0')}`;
+        }
       } else {
         const seqRows = await tx.$queryRaw<Array<{ nextval: bigint }>>`SELECT nextval('sale_number_seq')`;
         saleNumber = `VTE-${String(Number(seqRows[0].nextval)).padStart(6, '0')}`;

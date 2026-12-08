@@ -1,5 +1,4 @@
-import * as fs from 'fs';
-import * as path from 'path';
+import { resolveExistingUploadFilePath } from '../../common/storage/upload-path.util';
 import {
   Controller,
   Get,
@@ -27,17 +26,7 @@ import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { ShopScopeGuard } from '../../common/guards/shop-scope.guard';
 
 function resolveLocalUploadPath(url?: string | null): string | null {
-  if (!url || !url.startsWith('/api/v1/uploads/')) return null;
-  const filename = url.slice('/api/v1/uploads/'.length);
-  if (!/^[a-z]+_[a-f0-9-]+\.(jpg|png|webp)$/.test(filename)) return null;
-  const candidates = [
-    path.resolve(process.cwd(), '../../uploads', filename),
-    path.resolve(process.cwd(), 'uploads', filename),
-  ];
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return p;
-  }
-  return null;
+  return resolveExistingUploadFilePath(url);
 }
 
 @Injectable()

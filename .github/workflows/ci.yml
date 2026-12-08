@@ -74,6 +74,9 @@ jobs:
       - name: Run Typecheck (Shared, API, Web)
         run: npm run typecheck
 
+      - name: Build Shared, API and Web
+        run: npm run build
+
       - name: Run Unit Tests
         run: npm test
 
@@ -109,3 +112,11 @@ jobs:
           file: ./Dockerfile.web
           push: false
           tags: shopcontrol-web:ci
+
+      - name: Build Unified Prod Docker Image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          tags: shopcontrol-app:ci

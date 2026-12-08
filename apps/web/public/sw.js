@@ -1,5 +1,5 @@
-const CACHE_NAME = 'shopcontrol-shell-v21';
-const STATIC_CACHE_NAME = 'shopcontrol-static-v21';
+const CACHE_NAME = 'shopcontrol-shell-v22';
+const STATIC_CACHE_NAME = 'shopcontrol-static-v22';
 
 const PRECACHE_URLS = [
   '/',
@@ -14,6 +14,9 @@ const PRECACHE_URLS = [
   '/commerce/transfers',
   '/commerce/documents',
   '/owner',
+  '/owner/costs',
+  '/owner/growth',
+  '/owner/restock',
   '/owner/settings',
   '/owner/shops',
   '/owner/reports',

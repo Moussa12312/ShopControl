@@ -179,7 +179,7 @@ export class AnalyticsService {
         where: {
           status: 'COMPLETED',
           createdAt: { gte: spec.previousStart },
-          ...(operatorId ? { operatorId } : {}),
+          ...(operatorId ? { declaredOperatorId: operatorId } : {}),
         },
         select: {
           id: true,

@@ -31,6 +31,7 @@ import {
   blockPhoneSchema,
   canShopDeliver,
   completeOrderToSaleSchema,
+  computePerProductCartMilli,
   createPublicOrderSchema,
   customerLoginSchema,
   customerRegisterSchema,
@@ -40,6 +41,7 @@ import {
   DEFAULT_RECEIPT_SETTINGS,
   DeliveryConfig,
   formatXof,
+  isProductWholesaleQtyEligible,
   normalizeBusinessProfile,
   normalizeShopType,
   OnlineOrderStatus,
@@ -341,6 +343,8 @@ export class OrdersService {
           bulkUnitLabel: p.bulkUnitLabel,
           unitsPerBulk: p.unitsPerBulk,
           bulkSalePriceXof: p.bulkSalePriceXof,
+          wholesalePriceXof: p.wholesalePriceXof,
+          wholesaleMinQty: p.wholesaleMinQty,
           allowFractionalSale: p.allowFractionalSale,
           warrantyMonths: p.warrantyMonths,
           trackSerialNumber: p.trackSerialNumber,
@@ -567,84 +571,6 @@ export class OrdersService {
       lineTotalXof: number;
     }> = [];
 
-    for (const item of input.items) {
-      const prod = await shopClient.product.findUnique({
-        where: { id: item.productId },
-        include: {
-          variants: { where: { isActive: true } },
-          stockBalances: true,
-        },
-      });
-      if (!prod || prod.status !== 'PUBLISHED') {
-        throw new BadRequestException({
-          code: 'PRODUCT_UNAVAILABLE',
-          message: 'Un produit de votre panier n’est plus disponible.',
-        });
-      }
-
-      let matchedVariant = null;
-      if (item.variantId) {
-        matchedVariant = prod.variants.find((v) => v.id === item.variantId) || null;
-      } else if (item.selectedSize || item.selectedColor) {
-        const needle = [item.selectedSize, item.selectedColor].filter(Boolean).join(' ').toLowerCase();
-        matchedVariant =
-          prod.variants.find((v) => v.name.toLowerCase().includes(needle)) || null;
-      }
-
-      const variantKey = matchedVariant?.id ?? 'BASE';
-      const bal = prod.stockBalances.find((b) => b.variantKey === variantKey);
-      const available = Math.max(0, (bal?.physicalQty ?? 0) - (bal?.reservedQty ?? 0));
-
-      let soldInBulk = false;
-      let bulkMultiplier = 1;
-      let unitLabel = prod.unit || 'unité';
-      let unitPriceXof = matchedVariant?.salePriceXof ?? prod.salePriceXof;
-      let productName = matchedVariant ? `${prod.name} (${matchedVariant.name})` : prod.name;
-      let sku = matchedVariant?.sku || prod.sku;
-
-      if (item.soldInBulk) {
-        if (!prod.unitsPerBulk || prod.unitsPerBulk < 2) {
-          throw new BadRequestException({
-            code: 'BULK_NOT_CONFIGURED',
-            message: `Le conditionnement de gros n’est pas activé sur « ${prod.name} ».`,
-          });
-        }
-        soldInBulk = true;
-        bulkMultiplier = prod.unitsPerBulk;
-        unitLabel = prod.bulkUnitLabel || 'carton';
-        unitPriceXof = prod.bulkSalePriceXof ?? unitPriceXof * bulkMultiplier;
-        productName = `${productName} [${unitLabel} ×${bulkMultiplier}]`;
-      }
-
-      const requiredUnits = item.quantity * bulkMultiplier;
-      if (requiredUnits > available) {
-        throw new BadRequestException({
-          code: 'INSUFFICIENT_STOCK',
-          message: `Stock insuffisant pour « ${productName} » (disponible : ${available} ${prod.unit}, demandé : ${requiredUnits} ${prod.unit}).`,
-        });
-      }
-
-      // Application automatique de la meilleure promotion active
-      const promoInfo = calculateProductPromotion(unitPriceXof, prod.id, activePromos, nowOrder);
-      const effectiveUnitPriceXof = promoInfo.promoPriceXof ?? unitPriceXof;
-      const lineTotal = effectiveUnitPriceXof * item.quantity;
-      subtotalXof += lineTotal;
-      resolvedLines.push({
-        productId: prod.id,
-        variantId: matchedVariant?.id ?? null,
-        productName,
-        sku,
-        selectedSize: item.selectedSize?.trim() || null,
-        selectedColor: item.selectedColor?.trim() || null,
-        soldInBulk,
-        unitLabel,
-        bulkMultiplier,
-        orderedQty: item.quantity,
-        unitPriceXof: effectiveUnitPriceXof,
-        lineTotalXof: lineTotal,
-      });
-    }
-
     let deliveryFeeXof = 0;
     if (effectiveFulfillmentMode === 'DELIVERY') {
       const matchedZone = (deliveryConfig.deliveryZones || []).find(
@@ -652,18 +578,6 @@ export class OrdersService {
       );
       deliveryFeeXof = matchedZone ? matchedZone.feeXof : deliveryConfig.defaultDeliveryFeeXof;
     }
-
-    const totalXof = subtotalXof + deliveryFeeXof;
-    if (totalXof > (deliveryConfig.maxOrderAmountXof || 5_000_000)) {
-      throw new BadRequestException({
-        code: 'ORDER_AMOUNT_LIMIT',
-        message: `Le montant maximal par commande en ligne est de ${formatXof(deliveryConfig.maxOrderAmountXof)}.`,
-      });
-    }
-
-    const seqRows = await shopClient.$queryRaw<Array<{ nextval: bigint }>>`SELECT nextval('order_number_seq')`;
-    const orderNumber = `CMD-${String(Number(seqRows[0].nextval)).padStart(6, '0')}`;
-    const secretToken = crypto.randomBytes(24).toString('hex');
 
     let linkedClientId = this.verifyCustomerToken(customerToken, shop.id);
     if (!linkedClientId) {
@@ -691,36 +605,174 @@ export class OrdersService {
       ? `${paymentInfoNote} ${input.deliveryNotes.trim()}`
       : paymentInfoNote;
 
-    const created = await shopClient.onlineOrder.create({
-      data: {
-        orderNumber,
-        secretToken,
-        status: 'NEW',
-        fulfillmentMode: effectiveFulfillmentMode,
-        clientId: linkedClientId,
-        clientName: input.clientName.trim(),
-        clientPhone: cleanPhone,
-        deliveryAddress: effectiveFulfillmentMode === 'DELIVERY' ? input.deliveryAddress?.trim() || null : null,
-        deliveryDistrict: effectiveFulfillmentMode === 'DELIVERY' ? input.deliveryDistrict?.trim() || null : null,
-        deliveryNotes: fullDeliveryNotes,
-        deliveryFeeXof,
-        subtotalXof,
-        totalXof,
-        outOfHours: !isOpenNow,
-        marketingConsent: Boolean(input.marketingConsent),
-        clientIp,
-        expiresAt: new Date(Date.now() + 48 * 3_600_000),
-        lines: { create: resolvedLines },
-        statusEvents: {
-          create: {
-            fromStatus: null,
-            toStatus: 'NEW',
-            reason: `${linkedClientId ? 'Vitrine QR (compte client)' : 'Vitrine QR sans compte'} · ${paymentLabel}${input.paymentReference ? ` (Réf: ${input.paymentReference})` : ''}`,
+    // Transaction atomique avec verrou FOR UPDATE sur stock_balances et tarification gros anti-cumul par productId
+    const rawItems = (Array.isArray(input.items) ? input.items : []) as Array<{
+      productId: string;
+      variantId?: string | null;
+      selectedSize?: string | null;
+      selectedColor?: string | null;
+      soldInBulk?: boolean;
+      priceTier?: 'RETAIL' | 'WHOLESALE_UNIT' | 'BULK_PACK';
+      quantity: number;
+    }>;
+
+    const created = await shopClient.$transaction(async (tx) => {
+      const distinctIds: string[] = Array.from(new Set(rawItems.map((i) => i.productId)));
+      const loadedProds = await tx.product.findMany({
+        where: { id: { in: distinctIds } },
+        include: {
+          variants: { where: { isActive: true } },
+          stockBalances: true,
+        },
+      });
+      const prodMap = new Map(loadedProds.map((p) => [p.id, p]));
+
+      const perProductCartMilli = computePerProductCartMilli(
+        rawItems.map((item) => {
+          const p = prodMap.get(item.productId);
+          return {
+            productId: item.productId,
+            quantity: item.quantity,
+            soldInBulk: item.soldInBulk,
+            priceTier: item.priceTier,
+            unitsPerBulk: p?.unitsPerBulk ?? null,
+          };
+        }),
+      );
+
+      for (const item of rawItems) {
+        const prod = prodMap.get(item.productId);
+        if (!prod || prod.status !== 'PUBLISHED') {
+          throw new BadRequestException({
+            code: 'PRODUCT_UNAVAILABLE',
+            message: 'Un produit de votre panier n’est plus disponible.',
+          });
+        }
+
+        let matchedVariant = null;
+        if (item.variantId) {
+          matchedVariant = prod.variants.find((v) => v.id === item.variantId) || null;
+        } else if (item.selectedSize || item.selectedColor) {
+          const needle = [item.selectedSize, item.selectedColor].filter(Boolean).join(' ').toLowerCase();
+          matchedVariant =
+            prod.variants.find((v) => v.name.toLowerCase().includes(needle)) || null;
+        }
+
+        const variantKey = matchedVariant?.id ?? 'BASE';
+        const lockedRows = await tx.$queryRaw<Array<{ physical_qty: number; reserved_qty: number }>>`
+          SELECT physical_qty, reserved_qty FROM stock_balances
+          WHERE product_id = ${prod.id}::uuid AND variant_key = ${variantKey}
+          FOR UPDATE
+        `;
+        const bal = lockedRows[0];
+        const available = Math.max(0, (bal?.physical_qty ?? 0) - (bal?.reserved_qty ?? 0));
+
+        let soldInBulk = false;
+        let bulkMultiplier = 1;
+        let unitLabel = prod.unit || 'unité';
+        let unitPriceXof = matchedVariant?.salePriceXof ?? prod.salePriceXof;
+        let productName = matchedVariant ? `${prod.name} (${matchedVariant.name})` : prod.name;
+        const sku = matchedVariant?.sku || prod.sku;
+
+        if (item.soldInBulk || item.priceTier === 'BULK_PACK') {
+          if (!prod.unitsPerBulk || prod.unitsPerBulk < 2) {
+            throw new BadRequestException({
+              code: 'BULK_NOT_CONFIGURED',
+              message: `Le conditionnement de gros n’est pas activé sur « ${prod.name} ».`,
+            });
+          }
+          soldInBulk = true;
+          bulkMultiplier = prod.unitsPerBulk;
+          unitLabel = prod.bulkUnitLabel || 'carton';
+          unitPriceXof = prod.bulkSalePriceXof ?? unitPriceXof * bulkMultiplier;
+          productName = `${productName} [${unitLabel} ×${bulkMultiplier}]`;
+        } else {
+          const isWhEligible = isProductWholesaleQtyEligible({
+            totalProductQtyMilli: perProductCartMilli[prod.id] ?? 0,
+            wholesalePriceXof: prod.wholesalePriceXof,
+            wholesaleMinQty: prod.wholesaleMinQty,
+          });
+          if (isWhEligible && prod.wholesalePriceXof != null) {
+            unitPriceXof = prod.wholesalePriceXof;
+            productName = `${productName} [Gros]`;
+          }
+        }
+
+        const requiredUnits = item.quantity * bulkMultiplier;
+        if (requiredUnits > available) {
+          throw new BadRequestException({
+            code: 'INSUFFICIENT_STOCK',
+            message: `Stock insuffisant pour « ${productName} » (disponible : ${available} ${prod.unit}, demandé : ${requiredUnits} ${prod.unit}).`,
+          });
+        }
+
+        const promoInfo = calculateProductPromotion(unitPriceXof, prod.id, activePromos, nowOrder);
+        const effectiveUnitPriceXof = promoInfo.promoPriceXof ?? unitPriceXof;
+        const lineTotal = effectiveUnitPriceXof * item.quantity;
+        subtotalXof += lineTotal;
+        resolvedLines.push({
+          productId: prod.id,
+          variantId: matchedVariant?.id ?? null,
+          productName,
+          sku,
+          selectedSize: item.selectedSize?.trim() || null,
+          selectedColor: item.selectedColor?.trim() || null,
+          soldInBulk,
+          unitLabel,
+          bulkMultiplier,
+          orderedQty: item.quantity,
+          unitPriceXof: effectiveUnitPriceXof,
+          lineTotalXof: lineTotal,
+        });
+      }
+
+      const totalXof = subtotalXof + deliveryFeeXof;
+      if (totalXof > (deliveryConfig.maxOrderAmountXof || 5_000_000)) {
+        throw new BadRequestException({
+          code: 'ORDER_AMOUNT_LIMIT',
+          message: `Le montant maximal par commande en ligne est de ${formatXof(deliveryConfig.maxOrderAmountXof)}.`,
+        });
+      }
+
+      const seqRows = await tx.$queryRaw<Array<{ nextval: bigint }>>`SELECT nextval('order_number_seq')`;
+      const orderNumber = `CMD-${String(Number(seqRows[0].nextval)).padStart(6, '0')}`;
+      const secretToken = crypto.randomBytes(24).toString('hex');
+
+      return tx.onlineOrder.create({
+        data: {
+          orderNumber,
+          secretToken,
+          status: 'NEW',
+          fulfillmentMode: effectiveFulfillmentMode,
+          clientId: linkedClientId,
+          clientName: input.clientName.trim(),
+          clientPhone: cleanPhone,
+          deliveryAddress: effectiveFulfillmentMode === 'DELIVERY' ? input.deliveryAddress?.trim() || null : null,
+          deliveryDistrict: effectiveFulfillmentMode === 'DELIVERY' ? input.deliveryDistrict?.trim() || null : null,
+          deliveryNotes: fullDeliveryNotes,
+          deliveryFeeXof,
+          subtotalXof,
+          totalXof,
+          outOfHours: !isOpenNow,
+          marketingConsent: Boolean(input.marketingConsent),
+          clientIp,
+          expiresAt: new Date(Date.now() + 48 * 3_600_000),
+          lines: { create: resolvedLines },
+          statusEvents: {
+            create: {
+              fromStatus: null,
+              toStatus: 'NEW',
+              reason: `${linkedClientId ? 'Vitrine QR (compte client)' : 'Vitrine QR sans compte'} · ${paymentLabel}${input.paymentReference ? ` (Réf: ${input.paymentReference})` : ''}`,
+            },
           },
         },
-      },
-      include: { lines: true, statusEvents: true },
+        include: { lines: true, statusEvents: true },
+      });
     });
+
+    const orderNumber = created.orderNumber;
+    const secretToken = created.secretToken;
+    const totalXof = created.totalXof;
 
     // Notifie immédiatement le Propriétaire et les Agents de cette boutique
     await this.notificationsService.notifyMerchantOwners(shop.merchantId, {

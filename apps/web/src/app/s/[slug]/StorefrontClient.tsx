@@ -41,8 +41,10 @@ import {
 import {
   BusinessProfileConfig,
   canShopDeliver,
+  computePerProductCartMilli,
   formatDateTimeInTimezone,
   formatXof,
+  isProductWholesaleQtyEligible,
   FulfillmentMode,
   normalizeBusinessProfile,
   normalizeShopType,
@@ -288,6 +290,8 @@ interface StorefrontProduct {
   bulkUnitLabel?: string | null;
   unitsPerBulk?: number | null;
   bulkSalePriceXof?: number | null;
+  wholesalePriceXof?: number | null;
+  wholesaleMinQty?: number | null;
   allowFractionalSale?: boolean;
   warrantyMonths?: number | null;
   trackSerialNumber?: boolean;
@@ -791,8 +795,40 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
     );
   };
 
+  const perProductCartMilli = useMemo(
+    () =>
+      computePerProductCartMilli(
+        cart.map((c) => ({
+          productId: c.product.id,
+          quantity: c.qty,
+          soldInBulk: c.soldInBulk,
+          unitsPerBulk: c.product.unitsPerBulk ?? null,
+        })),
+      ),
+    [cart],
+  );
+
+  const resolveCartItemUnitPrice = (item: CartItem): { price: number; isWholesale: boolean } => {
+    if (!item.soldInBulk) {
+      const eligible = isProductWholesaleQtyEligible({
+        totalProductQtyMilli: perProductCartMilli[item.product.id] ?? 0,
+        wholesalePriceXof: item.product.wholesalePriceXof,
+        wholesaleMinQty: item.product.wholesaleMinQty,
+      });
+      if (eligible && item.product.wholesalePriceXof != null) {
+        const promoPct = item.product.discountPercent ?? 0;
+        const discounted =
+          promoPct > 0
+            ? Math.round(item.product.wholesalePriceXof * (1 - promoPct / 100))
+            : item.product.wholesalePriceXof;
+        return { price: discounted, isWholesale: true };
+      }
+    }
+    return { price: resolveProductUnitPrice(item.product, item.soldInBulk), isWholesale: false };
+  };
+
   const subtotalXof = cart.reduce(
-    (a, i) => a + resolveProductUnitPrice(i.product, i.soldInBulk) * i.qty,
+    (a, i) => a + resolveCartItemUnitPrice(i).price * i.qty,
     0,
   );
   const rawSubtotalXof = cart.reduce((a, i) => {
@@ -835,14 +871,18 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
           paymentMethod: paymentChoice,
           paymentReference: paymentChoice !== 'CASH' ? mobileMoneyRef.trim() : undefined,
           websiteHp,
-          items: cart.map((c) => ({
-            productId: c.product.id,
-            quantity: c.qty,
-            soldInBulk: c.soldInBulk,
-            selectedSize: c.selectedSize || null,
-            selectedColor: c.selectedColor || null,
-            ...(c.variantId ? { variantId: c.variantId } : {}),
-          })),
+          items: cart.map((c) => {
+            const { isWholesale } = resolveCartItemUnitPrice(c);
+            return {
+              productId: c.product.id,
+              quantity: c.qty,
+              soldInBulk: c.soldInBulk,
+              priceTier: c.soldInBulk ? 'BULK_PACK' : isWholesale ? 'WHOLESALE_UNIT' : 'RETAIL',
+              selectedSize: c.selectedSize || null,
+              selectedColor: c.selectedColor || null,
+              ...(c.variantId ? { variantId: c.variantId } : {}),
+            };
+          }),
         },
       });
       setConfirmed(res);
@@ -2080,13 +2120,16 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                                   {c.product.name}
                                   {c.soldInBulk
                                     ? ` [${c.product.bulkUnitLabel || 'carton'} ×${c.product.unitsPerBulk}]`
-                                    : ''}
+                                    : resolveCartItemUnitPrice(c).isWholesale
+                                      ? ' [Tarif gros]'
+                                      : ''}
                                 </p>
                                 <div className="flex flex-wrap items-baseline gap-1.5 text-slate-500 tabular">
-                                  {c.product.promoPriceXof && c.product.promoPriceXof < c.product.salePriceXof ? (
+                                  {resolveCartItemUnitPrice(c).isWholesale ||
+                                  (c.product.promoPriceXof && c.product.promoPriceXof < c.product.salePriceXof) ? (
                                     <>
                                       <span className="font-extrabold text-emerald-600">
-                                        {formatXof(resolveProductUnitPrice(c.product, c.soldInBulk))}
+                                        {formatXof(resolveCartItemUnitPrice(c).price)}
                                       </span>
                                       <span className="text-[10px] line-through text-slate-400">
                                         {formatXof(
@@ -2095,19 +2138,23 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                                             : c.product.salePriceXof,
                                         )}
                                       </span>
-                                      {c.product.discountPercent ? (
+                                      {resolveCartItemUnitPrice(c).isWholesale ? (
+                                        <span className="rounded bg-emerald-100 px-1 py-0.2 text-[9px] font-extrabold text-emerald-800">
+                                          Gros ≥{c.product.wholesaleMinQty}
+                                        </span>
+                                      ) : c.product.discountPercent ? (
                                         <span className="rounded bg-rose-600 px-1 py-0.2 text-[9px] font-extrabold text-white">
                                           -{c.product.discountPercent}%
                                         </span>
                                       ) : null}
                                     </>
                                   ) : (
-                                    <span>{formatXof(resolveProductUnitPrice(c.product, c.soldInBulk))}</span>
+                                    <span>{formatXof(resolveCartItemUnitPrice(c).price)}</span>
                                   )}
                                   <span>× {c.qty} =</span>
                                   <strong className="text-slate-900">
                                     {formatXof(
-                                      resolveProductUnitPrice(c.product, c.soldInBulk) * c.qty,
+                                      resolveCartItemUnitPrice(c).price * c.qty,
                                     )}
                                   </strong>
                                 </div>

@@ -32,12 +32,26 @@ export class RedisService implements OnModuleDestroy {
     });
     this.client.on('error', (err) => {
       this.connected = false;
-      this.logger.warn(`Redis indisponible (${err.message})`);
+      if (env.NODE_ENV === 'production') {
+        this.logger.error(`Redis indisponible en production (${err.message}) — fallback mémoire actif.`);
+      } else {
+        this.logger.warn(`Redis indisponible (${err.message})`);
+      }
     });
   }
 
   private canFallbackToMemory(): boolean {
     return true;
+  }
+
+  private pruneExpiredFallback(): void {
+    if (this.fallbackStore.size < 2000) return;
+    const now = Date.now();
+    for (const [k, entry] of this.fallbackStore.entries()) {
+      if (entry.expiresAt !== null && entry.expiresAt <= now) {
+        this.fallbackStore.delete(k);
+      }
+    }
   }
 
   private readFallback(key: string): string | null {
@@ -62,6 +76,7 @@ export class RedisService implements OnModuleDestroy {
   }
 
   async set(key: string, value: string, ttlSeconds?: number): Promise<void> {
+    this.pruneExpiredFallback();
     this.fallbackStore.set(key, {
       value,
       expiresAt: ttlSeconds && ttlSeconds > 0 ? Date.now() + ttlSeconds * 1000 : null,

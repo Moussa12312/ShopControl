@@ -101,7 +101,7 @@ export class ShopDatabaseManagerService implements OnModuleDestroy {
       (!isLocalHost && env.POSTGRES_HOST.includes('.'));
     return {
       connectionString: env.POSTGRES_ADMIN_URL,
-      ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+      ...(needsSsl ? { ssl: { rejectUnauthorized: env.POSTGRES_SSL_REJECT_UNAUTHORIZED } } : {}),
     };
   }
 

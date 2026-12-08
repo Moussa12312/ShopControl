@@ -1,22 +1,7 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Get,
-  HttpException,
-  HttpStatus,
-  Logger,
-  Module,
-  NotFoundException,
-  Param,
-  Post,
-  Req,
-  Res,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpException, HttpStatus, Logger, Module, NotFoundException, Param, Post, Query, Req, Res, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Response } from 'express';
@@ -25,26 +10,40 @@ import { Public, Roles } from '../../common/auth/auth.decorators';
 import { RequestWithAuth } from '../../common/auth/request-context.types';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { ControlPrismaService } from '../../common/database/control-prisma.service';
+import { ShopDatabaseManagerService } from '../../common/database/shop-database-manager.service';
 import { RedisService } from '../../common/redis/redis.module';
+import {
+  extractSafeUploadFilename,
+  resolveExistingUploadFilePath,
+  resolveUploadsDir,
+  SAFE_UPLOAD_FILENAME_RE,
+} from '../../common/storage/upload-path.util';
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5 Mo (Section 14.1)
-const SAFE_FILENAME_RE = /^[a-z]+_[a-f0-9-]+\.(jpg|png|webp)$/;
 
-function resolveUploadsDir(): string {
-  const candidates = [
-    path.resolve('/app/apps/api/uploads'),
-    path.resolve(process.cwd(), 'uploads'),
-    path.resolve(process.cwd(), '../../uploads'),
-    path.resolve('/app/uploads'),
-  ];
-  for (const dir of candidates) {
-    if (fs.existsSync(dir)) {
-      return dir;
+/**
+ * Collecte tous les noms de fichiers médias référencés (logos, messages, photos produits multi-boutiques)
+ * afin qu'aucune photo produit ne soit jamais considérée orpheline lors du nettoyage.
+ */
+export function collectReferencedUploadFilenames(sources: {
+  shopLogos: Array<string | null | undefined>;
+  messageAttachments: Array<string | null | undefined>;
+  productImageUrlLists: unknown[];
+}): Set<string> {
+  const referenced = new Set<string>();
+  const addUrl = (val: unknown) => {
+    if (typeof val !== 'string') return;
+    const fname = extractSafeUploadFilename(val);
+    if (fname) referenced.add(fname);
+  };
+  for (const logo of sources.shopLogos) addUrl(logo);
+  for (const att of sources.messageAttachments) addUrl(att);
+  for (const list of sources.productImageUrlLists) {
+    if (Array.isArray(list)) {
+      for (const item of list) addUrl(item);
     }
   }
-  const fallback = candidates[0];
-  fs.mkdirSync(fallback, { recursive: true });
-  return fallback;
+  return referenced;
 }
 
 function detectImageTypeFromMagicBytes(buf: Buffer): { mime: string; ext: 'jpg' | 'png' | 'webp' } | null {
@@ -83,6 +82,7 @@ export class UploadsController {
 
   constructor(
     private readonly controlPrisma: ControlPrismaService,
+    private readonly shopDbManager: ShopDatabaseManagerService,
     private readonly redis: RedisService,
   ) {}
 
@@ -177,16 +177,7 @@ export class UploadsController {
   @Public()
   @ApiOperation({ summary: 'Servir une image téléversée (logo boutique ou photo produit)' })
   getImage(@Param('filename') filename: string, @Res() res: Response) {
-    if (!SAFE_FILENAME_RE.test(filename)) {
-      throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Image introuvable.' });
-    }
-    const candidates = [
-      path.resolve('/app/apps/api/uploads', filename),
-      path.resolve(process.cwd(), 'uploads', filename),
-      path.resolve(process.cwd(), '../../uploads', filename),
-      path.resolve('/app/uploads', filename),
-    ];
-    const fullPath = candidates.find((p) => fs.existsSync(p));
+    const fullPath = resolveExistingUploadFilePath(filename);
     if (!fullPath) {
       throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Image introuvable.' });
     }
@@ -204,56 +195,85 @@ export class UploadsController {
   @Post('cleanup')
   @Roles('SUPER_ADMIN')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Nettoyer les fichiers téléversés orphelins (> 24h et non référencés en base)' })
-  async cleanupOrphans() {
-    return this.cleanupOrphanFiles();
+  @ApiOperation({ summary: 'Nettoyer les fichiers téléversés orphelins (> 24h et non référencés Control + Boutiques)' })
+  async cleanupOrphans(@Query('dryRun') dryRun?: string) {
+    return this.cleanupOrphanFiles(dryRun === 'true');
   }
 
   /**
-   * Scanne le répertoire des uploads et supprime les fichiers temporaires orphelins âgés de plus de 24h
+   * Scanne le répertoire des uploads et supprime (sauf dryRun) les fichiers orphelins > 24h
+   * après vérification dans le Control Plane ET dans toutes les bases boutiques prêtes.
    */
-  async cleanupOrphanFiles(): Promise<{ scannedCount: number; deletedCount: number }> {
+  async cleanupOrphanFiles(
+    dryRun = false,
+  ): Promise<{ scannedCount: number; deletedCount: number; dryRun: boolean }> {
     const dir = resolveUploadsDir();
     let entries: string[] = [];
     try {
       entries = await fs.promises.readdir(dir);
     } catch {
-      return { scannedCount: 0, deletedCount: 0 };
+      return { scannedCount: 0, deletedCount: 0, dryRun };
     }
+
+    const [shopsWithLogos, messagesWithAttachments] = await Promise.all([
+      this.controlPrisma.shop.findMany({
+        select: { id: true, logoUrl: true, dbStatus: true },
+      }),
+      this.controlPrisma.message.findMany({
+        where: { attachmentUrl: { not: null } },
+        select: { attachmentUrl: true },
+      }),
+    ]);
+
+    const productImageUrlLists: unknown[] = [];
+    for (const s of shopsWithLogos) {
+      if (s.dbStatus !== 'READY') continue;
+      try {
+        const shopClient = await this.shopDbManager.getClientForShop(s.id);
+        const prods = await shopClient.product.findMany({
+          select: { imageUrls: true },
+        });
+        for (const p of prods) {
+          productImageUrlLists.push(p.imageUrls);
+        }
+      } catch (err: any) {
+        // Abandon sécurisé : si une base boutique est injoignable, ne pas prendre le risque de supprimer ses photos !
+        this.logger.warn(
+          `Nettoyage annulé : base boutique ${s.id} injoignable (${err?.message}).`,
+        );
+        return { scannedCount: entries.length, deletedCount: 0, dryRun };
+      }
+    }
+
+    const referenced = collectReferencedUploadFilenames({
+      shopLogos: shopsWithLogos.map((s) => s.logoUrl),
+      messageAttachments: messagesWithAttachments.map((m) => m.attachmentUrl),
+      productImageUrlLists,
+    });
 
     const oneDayAgo = Date.now() - 24 * 3600 * 1000;
     let deletedCount = 0;
 
     for (const filename of entries) {
-      if (!SAFE_FILENAME_RE.test(filename)) continue;
+      if (!SAFE_UPLOAD_FILENAME_RE.test(filename)) continue;
+      if (referenced.has(filename)) continue;
+
       const fullPath = path.join(dir, filename);
       try {
         const stats = await fs.promises.stat(fullPath);
         if (stats.mtimeMs < oneDayAgo) {
-          // Vérifier si le fichier est référencé dans les logos ou pièces jointes du Control Plane
-          const [referencedLogo, referencedAttachment] = await Promise.all([
-            this.controlPrisma.shop.findFirst({
-              where: { logoUrl: { contains: filename } },
-              select: { id: true },
-            }),
-            this.controlPrisma.message.findFirst({
-              where: { attachmentUrl: { contains: filename } },
-              select: { id: true },
-            }),
-          ]);
-
-          if (!referencedLogo && !referencedAttachment) {
+          if (!dryRun) {
             await fs.promises.unlink(fullPath);
-            deletedCount++;
             this.logger.log(`Fichier orphelin supprimé : ${filename}`);
           }
+          deletedCount++;
         }
       } catch (err: any) {
         this.logger.warn(`Impossible de vérifier/supprimer ${filename}: ${err?.message}`);
       }
     }
 
-    return { scannedCount: entries.length, deletedCount };
+    return { scannedCount: entries.length, deletedCount, dryRun };
   }
 }
 

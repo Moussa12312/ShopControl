@@ -37,9 +37,6 @@ async function bootstrap(): Promise<void> {
   if (!allowedOrigins.includes('https://myshop.unisphere-ai.com')) {
     allowedOrigins.push('https://myshop.unisphere-ai.com');
   }
-  if (!allowedOrigins.includes('http://myshop.unisphere-ai.com')) {
-    allowedOrigins.push('http://myshop.unisphere-ai.com');
-  }
 
   app.enableCors({
     origin: (
@@ -50,14 +47,12 @@ async function bootstrap(): Promise<void> {
       if (!origin) return callback(null, true);
 
       const cleanOrigin = origin.trim().replace(/\/$/, '');
+      const isDevOrigin =
+        env.NODE_ENV !== 'production' &&
+        (cleanOrigin.startsWith('http://127.0.0.1') ||
+          cleanOrigin.startsWith('http://localhost'));
 
-      // Vérifie si l'origine correspond à allowedOrigins ou au domaine unisphere-ai.com
-      const isAllowed =
-        allowedOrigins.includes(cleanOrigin) ||
-        cleanOrigin.endsWith('.unisphere-ai.com') ||
-        cleanOrigin === 'https://unisphere-ai.com' ||
-        cleanOrigin.includes('127.0.0.1') ||
-        cleanOrigin.includes('localhost');
+      const isAllowed = allowedOrigins.includes(cleanOrigin) || isDevOrigin;
 
       if (isAllowed) {
         return callback(null, true);

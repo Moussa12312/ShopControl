@@ -21,6 +21,8 @@ export interface CachedProductItem {
   sku: string;
   barcode: string | null;
   salePriceXof: number;
+  wholesalePriceXof?: number | null;
+  wholesaleMinQty?: number | null;
   stockAvailable: number;
   stockAvailableDecimal?: number;
   status: string;

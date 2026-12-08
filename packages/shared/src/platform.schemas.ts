@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SALE_PRICE_TIERS } from './commerce.schemas';
 import {
   FULFILLMENT_MODES,
   ONLINE_ORDER_STATUSES,
@@ -159,6 +160,7 @@ export const createPublicOrderSchema = z.object({
         selectedSize: z.string().trim().max(32).nullable().optional(),
         selectedColor: z.string().trim().max(40).nullable().optional(),
         soldInBulk: z.boolean().default(false),
+        priceTier: z.enum(SALE_PRICE_TIERS).optional(),
         quantity: positiveInt,
       }),
     )

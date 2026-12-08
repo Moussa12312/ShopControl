@@ -246,13 +246,14 @@ export default function PosPage() {
     await loadOfflineQueue();
 
     try {
-      const [shopDetails, prodRes, clientRes, salesRes] = await Promise.all([
+      const PAGE_SIZE = 500;
+      const [shopDetails, firstProdPage, clientRes, salesRes] = await Promise.all([
         apiFetch<{
           paymentMethods: PaymentMethodConfig[];
           taxMode: TaxMode;
           defaultTaxRateBps: number;
         }>(`/shops/${shopId}`, { shopId, requiresOnline: false }),
-        apiFetch<{ items: ProductItem[] }>(`/shops/${shopId}/products?limit=1000`, {
+        apiFetch<{ items: ProductItem[] }>(`/shops/${shopId}/products?page=1&limit=${PAGE_SIZE}`, {
           shopId,
           requiresOnline: false,
         }),
@@ -264,6 +265,20 @@ export default function PosPage() {
           requiresOnline: false,
         }),
       ]);
+
+      const allProdItems: ProductItem[] = [...firstProdPage.items];
+      if (firstProdPage.items.length === PAGE_SIZE) {
+        for (let page = 2; page <= 20; page += 1) {
+          const nextPage = await apiFetch<{ items: ProductItem[] }>(
+            `/shops/${shopId}/products?page=${page}&limit=${PAGE_SIZE}`,
+            { shopId, requiresOnline: false },
+          );
+          if (!nextPage.items.length) break;
+          allProdItems.push(...nextPage.items);
+          if (nextPage.items.length < PAGE_SIZE) break;
+        }
+      }
+      const prodRes = { items: allProdItems };
 
       const enabledMethods = (shopDetails.paymentMethods || []).filter((m) => m.enabled);
       setPaymentMethods(enabledMethods);

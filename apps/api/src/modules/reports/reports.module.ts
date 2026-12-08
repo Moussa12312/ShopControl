@@ -113,8 +113,10 @@ export class ReportsService {
 
     const client = await this.shopDbManager.getClientForShop(shopId);
     const [
-      sales,
-      refunds,
+      salesAgg,
+      lineAggRows,
+      paymentRows,
+      refundsAgg,
       expenses,
       openReceivables,
       cashSessions,
@@ -124,12 +126,56 @@ export class ReportsService {
       supplierPaymentsAgg,
       allActivePOs,
     ] = await Promise.all([
-      client.sale.findMany({
+      client.sale.aggregate({
         where: { status: 'COMPLETED', createdAt: { gte: start, lte: end } },
-        include: { lines: true, payments: true },
+        _count: { _all: true },
+        _sum: { totalXof: true, dueAmountXof: true },
       }),
-      client.saleRefund.findMany({
+      client.$queryRaw<
+        Array<{
+          items_sold_qty: bigint | number;
+          cogs_xof: bigint | number;
+          missing_cost_count: bigint | number;
+        }>
+      >`
+        WITH line_calc AS (
+          SELECT
+            sl.product_id,
+            GREATEST(0, sl.quantity - sl.returned_qty)::double precision AS net_qty,
+            sl.unit_cost_xof,
+            CASE
+              WHEN EXISTS (
+                SELECT 1 FROM sale_lines sl2
+                WHERE sl2.sale_id = s.id AND sl2.returned_qty > 0
+              ) THEN 1.0
+              WHEN s.total_xof > 0 AND s.refunded_amount_xof > 0
+                THEN GREATEST(0.0, 1.0 - (s.refunded_amount_xof::double precision / s.total_xof::double precision))
+              ELSE 1.0
+            END AS refund_scale
+          FROM sale_lines sl
+          INNER JOIN sales s ON s.id = sl.sale_id
+          WHERE s.status = 'COMPLETED'
+            AND s.created_at >= ${start}
+            AND s.created_at <= ${end}
+        )
+        SELECT
+          COALESCE(SUM(ROUND(net_qty * refund_scale)), 0)::bigint AS items_sold_qty,
+          COALESCE(SUM(CASE WHEN unit_cost_xof IS NOT NULL THEN ROUND(unit_cost_xof::double precision * net_qty * refund_scale) ELSE 0 END), 0)::bigint AS cogs_xof,
+          COUNT(DISTINCT CASE WHEN unit_cost_xof IS NULL AND net_qty > 0 AND refund_scale > 0 THEN product_id END)::bigint AS missing_cost_count
+        FROM line_calc
+      `,
+      client.$queryRaw<Array<{ payment_method_code: string; total_xof: bigint | number }>>`
+        SELECT sp.payment_method_code, COALESCE(SUM(sp.amount_xof), 0)::bigint AS total_xof
+        FROM sale_payments sp
+        INNER JOIN sales s ON s.id = sp.sale_id
+        WHERE s.status = 'COMPLETED'
+          AND s.created_at >= ${start}
+          AND s.created_at <= ${end}
+        GROUP BY sp.payment_method_code
+      `,
+      client.saleRefund.aggregate({
         where: { createdAt: { gte: start, lte: end }, sale: { status: { not: 'CANCELLED' } } },
+        _sum: { amountXof: true },
       }),
       client.expense.aggregate({
         where: { status: 'ACTIVE', expenseDate: { gte: start, lte: end } },
@@ -169,37 +215,19 @@ export class ReportsService {
       }),
     ]);
 
-    let grossSalesXof = 0;
-    let itemsSoldQty = 0;
-    let cogsXof = 0;
-    let receivablesCreatedXof = 0;
-    const missingCostIds = new Set<string>();
-    const paymentsBreakdown: Record<string, number> = {};
+    const grossSalesXof = salesAgg._sum.totalXof ?? 0;
+    const receivablesCreatedXof = salesAgg._sum.dueAmountXof ?? 0;
+    const lineAgg = lineAggRows[0];
+    const itemsSoldQty = Number(lineAgg?.items_sold_qty ?? 0);
+    const cogsXof = Number(lineAgg?.cogs_xof ?? 0);
+    const missingCostProductsCount = Number(lineAgg?.missing_cost_count ?? 0);
 
-    for (const s of sales) {
-      grossSalesXof += s.totalXof;
-      receivablesCreatedXof += s.dueAmountXof;
-      const hasExplicitReturns = s.lines.some((l) => l.returnedQty > 0);
-      const refundScale =
-        !hasExplicitReturns && s.totalXof > 0 && s.refundedAmountXof > 0
-          ? Math.max(0, 1 - s.refundedAmountXof / s.totalXof)
-          : 1;
-      for (const l of s.lines) {
-        const netQty = Math.max(0, l.quantity - l.returnedQty);
-        itemsSoldQty += Math.round(netQty * refundScale);
-        if (l.unitCostXof !== null) {
-          cogsXof += Math.round(l.unitCostXof * netQty * refundScale);
-        } else if (netQty > 0 && refundScale > 0) {
-          missingCostIds.add(l.productId);
-        }
-      }
-      for (const p of s.payments) {
-        paymentsBreakdown[p.paymentMethodCode] =
-          (paymentsBreakdown[p.paymentMethodCode] || 0) + p.amountXof;
-      }
+    const paymentsBreakdown: Record<string, number> = {};
+    for (const pr of paymentRows) {
+      paymentsBreakdown[pr.payment_method_code] = Number(pr.total_xof);
     }
 
-    const refundsXof = refunds.reduce((a, r) => a + r.amountXof, 0);
+    const refundsXof = refundsAgg._sum.amountXof ?? 0;
     const netSalesXof = Math.max(0, grossSalesXof - refundsXof);
     const expensesXof = expenses._sum.amountXof ?? 0;
     const grossMarginXof = netSalesXof - cogsXof;
@@ -231,7 +259,7 @@ export class ReportsService {
       shopName: shop.name,
       from: start.toISOString(),
       to: end.toISOString(),
-      salesCount: sales.length,
+      salesCount: salesAgg._count._all,
       itemsSoldQty,
       grossSalesXof,
       refundsXof,
@@ -240,8 +268,8 @@ export class ReportsService {
       grossMarginXof,
       expensesXof,
       estimatedNetProfitXof,
-      isEstimated: missingCostIds.size > 0,
-      missingCostProductsCount: missingCostIds.size,
+      isEstimated: missingCostProductsCount > 0,
+      missingCostProductsCount,
       receivablesCreatedXof,
       receivablesOutstandingXof: openReceivables._sum.remainingAmountXof ?? 0,
       purchasesOrderedXof,
