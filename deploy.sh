@@ -54,7 +54,7 @@ $COMPOSE_CMD up -d --remove-orphans
 
 # 6. Reconnexion automatique au proxy Nginx Unisphere
 echo "Reconnexion au proxy Nginx et rechargement..."
-APP_ID=$(docker compose -f docker-compose.contabo.yml ps -q shopcontrol_app 2>/dev/null || true)
+APP_ID=$($COMPOSE_CMD ps -q shopcontrol_app 2>/dev/null || true)
 if [ -n "$APP_ID" ] && docker ps -q -f name=unisphere_nginx | grep -q .; then
     docker network connect shopcontrol_net unisphere_nginx 2>/dev/null || true
     for net in $(docker inspect unisphere_nginx --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{"\n"}}{{end}}' 2>/dev/null); do
@@ -72,16 +72,19 @@ fi
 
 # 7. Attente et vérification de santé
 echo "Attente du démarrage des services..."
-for i in $(seq 1 30); do
-  if curl -sf -o /dev/null http://127.0.0.1:3200 2>/dev/null; then
+for i in $(seq 1 45); do
+  if curl -sf -o /dev/null http://127.0.0.1:3200/api/v1/health 2>/dev/null; then
     echo "✅ Serveur local prêt !"
     break
   fi
   sleep 2
 done
 
-echo "Test de l'accès public HTTPS..."
-curl -I https://myshop.unisphere-ai.com || true
+DOMAIN=$(grep -E '^DOMAIN=' .env.production | head -n1 | cut -d= -f2- | tr -d '[:space:]' || true)
+if [ -n "$DOMAIN" ] && [ "$DOMAIN" != "localhost" ]; then
+  echo "Test de l'accès public HTTPS (https://${DOMAIN})..."
+  curl -sfI "https://${DOMAIN}/api/v1/health" || true
+fi
 
 echo "=== Déploiement terminé avec succès ! ==="
 $COMPOSE_CMD ps

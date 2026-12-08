@@ -73,13 +73,28 @@ Le projet intègre une conteneurisation Docker durcie avec utilisateurs non-root
 
 ```bash
 # 1. Rendre les scripts exécutables
-chmod +x scripts/generate-secrets.sh deploy.sh
+chmod +x scripts/generate-secrets.sh scripts/reset-databases.sh deploy.sh update.sh
 
-# 2. Générer les secrets cryptographiques sécurisés (JWT, TOTP, PostgreSQL, Redis, Super Admin)
-./scripts/generate-secrets.sh
+# 2. Générer des secrets uniques (remplace domaine et email Super Admin en option)
+./scripts/generate-secrets.sh myshop.unisphere-ai.com admin@unisphere-ai.com
 
-# 3. Personnaliser DOMAIN dans .env.production si besoin, puis lancer le déploiement automatique
+# 3. Lancer le déploiement complet (base vierge + Super Admin initial)
 ./deploy.sh
+```
+
+### Installation propre sur un nouveau VPS Contabo (sans reprendre d'anciennes données)
+
+Lors d'un changement de serveur avec démarrage à zéro (bases vides) :
+1. Cloner le dépôt sur le VPS Contabo (`git clone ... /opt/shopcontrol && cd /opt/shopcontrol`).
+2. Exécuter `./scripts/generate-secrets.sh <votre-domaine> <email-super-admin>` pour forger de nouveaux secrets (`.env.production`, `chmod 600`).
+3. Exécuter `./deploy.sh` : PostgreSQL démarre avec un volume vide, crée automatiquement la base `shopcontrol_control`, applique les migrations Prisma et initialise uniquement le compte Super Admin (aucune donnée de test).
+4. Pointer le DNS / reverse-proxy (Caddy, Nginx ou Cloudflare Tunnel) vers `http://127.0.0.1:3200`.
+
+### Vider toutes les bases sur un serveur existant (remise à zéro)
+
+Pour repartir d'une base complètement vierge sur le serveur courant (supprime toutes les boutiques, ventes, Redis et fichiers uploadés, puis recrée uniquement le Super Admin) :
+```bash
+bash scripts/reset-databases.sh
 ```
 
 Conteneurs orchestrés dans `docker-compose.prod.yml` :
