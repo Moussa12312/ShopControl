@@ -148,11 +148,13 @@ export default function LandingPage() {
   const dashboardHref =
     user?.role === 'SUPER_ADMIN'
       ? '/admin'
-      : user?.role === 'OWNER'
-        ? '/owner'
-        : user?.role === 'AGENT'
-          ? '/agent'
-          : '/login';
+      : user?.role === 'PARTNER'
+        ? '/partner'
+        : user?.role === 'OWNER'
+          ? '/owner'
+          : user?.role === 'AGENT'
+            ? '/agent'
+            : '/login';
 
   const enabledCycles = SUBSCRIPTION_BILLING_CYCLES.filter((c) =>
     plans.length === 0
@@ -205,6 +207,9 @@ export default function LandingPage() {
             </a>
             <a href="#tarifs" className="hover:text-limeglow-400">
               Tarifs
+            </a>
+            <a href="#partenaires" className="hover:text-limeglow-400">
+              Partenaires (20 %)
             </a>
             <a href="#disponibilite" className="hover:text-limeglow-400">
               Disponibilité
@@ -619,6 +624,64 @@ export default function LandingPage() {
           </div>
         </section>
 
+        {/* Programme Partenaires ShopControl */}
+        <section id="partenaires" className="scroll-mt-20">
+          <div className="sc-card overflow-hidden border-emerald-200/80 bg-gradient-to-br from-emerald-50 via-white to-limeglow-50/40 p-6 sm:p-8">
+            <div className="grid items-center gap-6 lg:grid-cols-12">
+              <div className="space-y-3 lg:col-span-7">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-forest-900 px-3 py-1 text-[11px] font-extrabold text-limeglow-400">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Programme Partenaires ShopControl
+                </span>
+                <h2 className="text-xl font-extrabold text-slate-900 sm:text-2xl">
+                  Recommandez ShopControl et percevez 20 % à vie sur vos clients
+                </h2>
+                <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
+                  Inscription gratuite sans attendre. Prospectez les commerçants via votre lien personnel ou en inscrivant directement leurs boutiques sur le terrain. Attribution permanente au premier partenaire et retrait dès <strong>10 000 FCFA</strong>.
+                </p>
+                <div className="flex flex-wrap gap-2.5 pt-1">
+                  <Link
+                    href="/partners/register"
+                    className="sc-btn-primary rounded-full px-5 py-2.5 text-xs sm:text-sm"
+                  >
+                    <span>Devenir partenaire gratuitement</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                  <Link
+                    href="/login"
+                    className="inline-flex items-center rounded-full border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    Accéder à mon espace partenaire
+                  </Link>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs lg:col-span-5">
+                <div className="rounded-2xl border border-emerald-200 bg-white p-3.5">
+                  <p className="text-[11px] font-semibold text-slate-500">Commission récurrente</p>
+                  <p className="mt-1 text-xl font-black text-forest-900">20 %</p>
+                  <p className="mt-0.5 text-[11px] text-slate-600">Renouvellements inclus</p>
+                </div>
+                <div className="rounded-2xl border border-emerald-200 bg-white p-3.5">
+                  <p className="text-[11px] font-semibold text-slate-500">Retrait minimum</p>
+                  <p className="mt-1 text-xl font-black text-forest-900">10 000 F</p>
+                  <p className="mt-0.5 text-[11px] text-slate-600">Orange, Wave, Moov…</p>
+                </div>
+                <div className="rounded-2xl border border-emerald-200 bg-white p-3.5">
+                  <p className="text-[11px] font-semibold text-slate-500">Validation inscription</p>
+                  <p className="mt-1 text-sm font-black text-emerald-700">Automatique</p>
+                  <p className="mt-0.5 text-[11px] text-slate-600">KYC avant 1er retrait</p>
+                </div>
+                <div className="rounded-2xl border border-emerald-200 bg-white p-3.5">
+                  <p className="text-[11px] font-semibold text-slate-500">Attribution client</p>
+                  <p className="mt-1 text-sm font-black text-forest-900">1er partenaire</p>
+                  <p className="mt-0.5 text-[11px] text-slate-600">Conservée à vie</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* Disponibilité & Mise en route */}
         <section id="disponibilite" className="scroll-mt-20 space-y-5">
           <div className="grid gap-5 lg:grid-cols-12">
@@ -706,6 +769,9 @@ export default function LandingPage() {
           <div className="flex flex-wrap items-center gap-4 font-bold">
             <Link href="/login" className="text-slate-700 hover:text-brand-700">
               Connexion
+            </Link>
+            <Link href="/partners/register" className="text-emerald-700 hover:underline">
+              Devenir partenaire (20 %)
             </Link>
             <Link href="/register?trial=1" className="text-brand-700 hover:underline">
               Essai gratuit {maxTrialDays} jours

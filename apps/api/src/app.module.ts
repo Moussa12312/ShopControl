@@ -38,6 +38,7 @@ import { PlatformModule } from './modules/platform/platform.module';
 import { BillingJobsModule } from './modules/billing/billing-jobs.module';
 import { GrowthModule } from './modules/growth/growth.module';
 import { BackupModule } from './modules/backup/backup.module';
+import { PartnersModule } from './modules/partners/partners.module';
 
 @Module({
   imports: [
@@ -79,6 +80,7 @@ import { BackupModule } from './modules/backup/backup.module';
     BillingJobsModule,
     GrowthModule,
     BackupModule,
+    PartnersModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

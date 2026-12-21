@@ -38,6 +38,7 @@ import { ShopDatabaseManagerService } from '../../common/database/shop-database-
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.module';
+import { generateNumericTemporaryPassword } from '../partners/partners.module';
 import { ShopsModule } from '../shops/shops.module';
 import { ShopsService } from '../shops/shops.service';
 import { RequestMeta } from '../auth/auth.service';
@@ -194,7 +195,7 @@ export class AdminService {
       ownerFullName: string;
       ownerEmail: string;
       ownerPhone?: string;
-      ownerPassword: string;
+      ownerPassword?: string;
       initialShopName?: string;
       initialShopSlug?: string;
       initialShopType?: ShopType;
@@ -212,7 +213,11 @@ export class AdminService {
       });
     }
 
-    const passwordHash = await argon2.hash(input.ownerPassword, { type: argon2.argon2id });
+    const rawProvidedPassword = input.ownerPassword?.trim();
+    const generatedTempPassword = rawProvidedPassword ? null : generateNumericTemporaryPassword(8);
+    const effectivePassword = rawProvidedPassword || generatedTempPassword!;
+    const mustChangePassword = true;
+    const passwordHash = await argon2.hash(effectivePassword, { type: argon2.argon2id });
 
     const { merchant, owner } = await this.controlPrisma.$transaction(async (tx) => {
       const m = await tx.merchant.create({
@@ -235,6 +240,7 @@ export class AdminService {
           phone: input.ownerPhone || input.phone,
           fullName: input.ownerFullName,
           passwordHash,
+          mustChangePassword,
           isActive: true,
         },
       });
@@ -296,7 +302,9 @@ export class AdminService {
         id: owner.id,
         email: owner.email,
         fullName: owner.fullName,
+        mustChangePassword,
       },
+      temporaryNumericPassword: generatedTempPassword,
       initialShop,
     };
   }

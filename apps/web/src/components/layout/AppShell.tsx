@@ -29,6 +29,7 @@ import {
   Package,
   Receipt,
   Settings,
+  Share2,
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
@@ -38,6 +39,7 @@ import {
   Upload,
   User,
   UserCheck,
+  UserPlus,
   Users,
   Wallet,
   Wrench,
@@ -145,9 +147,19 @@ const ADMIN_NAV: NavItem[] = [
   { href: '/admin', label: 'Tableau de bord', shortLabel: 'Accueil', group: 'Plateforme', icon: LayoutDashboard, inMobileDock: true },
   { href: '/admin/merchants', label: 'Marchands', group: 'Plateforme', icon: Building2, inMobileDock: true },
   { href: '/admin/shops', label: 'Boutiques & BDD', shortLabel: 'Boutiques', group: 'Plateforme', icon: Database, inMobileDock: true },
+  { href: '/admin/partners', label: 'Partenaires', shortLabel: 'Partenaires', group: 'Plateforme', icon: Share2 },
   { href: '/admin/platform', label: 'Abonnements & Support', shortLabel: 'SaaS', group: 'Plateforme', icon: Crown, inMobileDock: true },
   { href: '/messaging', label: 'Messagerie', group: 'Communication', icon: MessageSquare },
   { href: '/admin/security', label: 'Sécurité & Audit', shortLabel: 'Sécurité', group: 'Sécurité', icon: ShieldCheck },
+];
+
+const PARTNER_NAV: NavItem[] = [
+  { href: '/partner', label: 'Tableau de bord', shortLabel: 'Accueil', group: 'Espace partenaire', icon: LayoutDashboard, inMobileDock: true },
+  { href: '/partner/shops', label: 'Mes boutiques', shortLabel: 'Boutiques', group: 'Acquisition', icon: Store, inMobileDock: true },
+  { href: '/partner/enroll', label: 'Inscrire une boutique', shortLabel: 'Inscrire', group: 'Acquisition', icon: UserPlus, inMobileDock: true },
+  { href: '/partner/link', label: 'Mon lien', shortLabel: 'Mon lien', group: 'Acquisition', icon: Share2, inMobileDock: true },
+  { href: '/partner/commissions', label: 'Mes commissions', shortLabel: 'Commissions', group: 'Finances', icon: Banknote },
+  { href: '/partner/withdrawals', label: 'Mes retraits', shortLabel: 'Retraits', group: 'Finances', icon: Wallet },
 ];
 
 const AGENT_NAV: NavItem[] = [
@@ -197,6 +209,13 @@ export function AppShell({
     setSupportGrantId,
     logout,
   } = useAuth();
+
+  // Obligation de modifier le mot de passe provisoire dès la première connexion (boutiques créées par partenaire/admin)
+  useEffect(() => {
+    if (!loading && user?.mustChangePassword && pathname !== '/change-password') {
+      router.replace('/change-password');
+    }
+  }, [loading, user?.mustChangePassword, pathname, router]);
 
   // Sidebar fermé par défaut avec mémorisation locale
   const [expanded, setExpandedState] = useState(false);
@@ -485,7 +504,7 @@ export function AppShell({
   const navRole =
     user.role === 'SUPER_ADMIN' && supportGrantId
       ? 'OWNER'
-      : (user.role as 'SUPER_ADMIN' | 'OWNER' | 'AGENT');
+      : (user.role as 'SUPER_ADMIN' | 'OWNER' | 'AGENT' | 'PARTNER');
 
   const isOwnerLike = navRole === 'OWNER';
   const agentPerms = user.role === 'AGENT' ? shops[0]?.permissions : null;
@@ -493,11 +512,13 @@ export function AppShell({
   const rawNav =
     navRole === 'SUPER_ADMIN'
       ? ADMIN_NAV
-      : navRole === 'AGENT'
-        ? AGENT_NAV
-        : ownerMode === 'management'
-          ? OWNER_MANAGEMENT_NAV
-          : OWNER_SUPERVISION_NAV;
+      : navRole === 'PARTNER'
+        ? PARTNER_NAV
+        : navRole === 'AGENT'
+          ? AGENT_NAV
+          : ownerMode === 'management'
+            ? OWNER_MANAGEMENT_NAV
+            : OWNER_SUPERVISION_NAV;
 
   const navItems = rawNav.filter((item) => {
     if (!item.requiredPerm || user.role !== 'AGENT') return true;
@@ -519,17 +540,21 @@ export function AppShell({
   const brandTitle =
     user.role === 'SUPER_ADMIN' && !supportGrantId
       ? 'Administration'
-      : activeShop
-        ? activeShop.shopName
-        : shops.length === 1
-          ? shops[0].shopName
-          : merchant?.name || 'Espace Boutique';
+      : user.role === 'PARTNER'
+        ? 'Programme Partenaires'
+        : activeShop
+          ? activeShop.shopName
+          : shops.length === 1
+            ? shops[0].shopName
+            : merchant?.name || 'Espace Boutique';
   const brandSubtitle =
     user.role === 'SUPER_ADMIN' && !supportGrantId
       ? 'Plateforme'
-      : activeShop && merchant?.name && activeShop.shopName !== merchant.name
-        ? merchant.name
-        : USER_ROLE_LABELS[user.role];
+      : user.role === 'PARTNER'
+        ? 'Partenaire commercial'
+        : activeShop && merchant?.name && activeShop.shopName !== merchant.name
+          ? merchant.name
+          : USER_ROLE_LABELS[user.role];
   const brandLogoUrl = brandShop?.logoUrl || null;
   const brandMonogram = brandTitle
     .split(/[\s-]+/)
@@ -549,11 +574,12 @@ export function AppShell({
     ...OWNER_SUPERVISION_NAV,
     ...OWNER_MANAGEMENT_NAV,
     ...ADMIN_NAV,
+    ...PARTNER_NAV,
     ...AGENT_NAV,
   ];
   const isNavActive = (href: string) =>
     pathname === href ||
-    (href !== '/admin' && href !== '/owner' && href !== '/agent' && pathname.startsWith(href));
+    (href !== '/admin' && href !== '/owner' && href !== '/agent' && href !== '/partner' && pathname.startsWith(href));
 
   const currentNavItem =
     navItems.find((i) => isNavActive(i.href)) ||
@@ -594,16 +620,20 @@ export function AppShell({
   const profileHref =
     user.role === 'AGENT'
       ? '/agent/profile'
-      : user.role === 'SUPER_ADMIN' && !supportGrantId
-        ? '/admin/security'
-        : '/owner/settings';
+      : user.role === 'PARTNER'
+        ? '/partner/withdrawals'
+        : user.role === 'SUPER_ADMIN' && !supportGrantId
+          ? '/admin/security'
+          : '/owner/settings';
 
   const settingsHref =
     user.role === 'AGENT'
       ? '/agent/profile'
-      : user.role === 'SUPER_ADMIN' && !supportGrantId
-        ? '/admin/platform'
-        : '/owner/settings';
+      : user.role === 'PARTNER'
+        ? '/partner/withdrawals'
+        : user.role === 'SUPER_ADMIN' && !supportGrantId
+          ? '/admin/platform'
+          : '/owner/settings';
 
   const handleSwitchOwnerMode = (nextMode: OwnerWorkspaceMode) => {
     setOwnerMode(nextMode);

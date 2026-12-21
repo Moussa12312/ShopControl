@@ -42,6 +42,7 @@ import {
 } from '../../common/crypto/security.util';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.module';
+import { PartnersService } from '../partners/partners.module';
 import { ShopsService } from '../shops/shops.service';
 import { AuthenticatedUser } from '../../common/auth/request-context.types';
 
@@ -107,6 +108,7 @@ export class AuthService {
     private readonly auditService: AuditService,
     private readonly shopsService: ShopsService,
     private readonly notificationsService: NotificationsService,
+    private readonly partnersService: PartnersService,
   ) {}
 
   async registerMerchant(input: RegisterMerchantInput, meta: RequestMeta) {
@@ -183,7 +185,7 @@ export class AuthService {
 
     const paymentRef = input.subscriptionPaymentReference?.trim() || null;
 
-    const { merchant, owner } = await this.controlPrisma.$transaction(async (tx) => {
+    const { merchant, owner, initialPaidPaymentId } = await this.controlPrisma.$transaction(async (tx) => {
       const m = await tx.merchant.create({
         data: {
           name: merchantName,
@@ -224,10 +226,11 @@ export class AuthService {
         },
       });
 
+      let paidId: string | null = null;
       if (!isFreeTrial || paymentRef) {
         const now = new Date();
         const periodLabel = now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-        await tx.platformPayment.create({
+        const createdPay = await tx.platformPayment.create({
           data: {
             merchantId: m.id,
             amountXof: priceXof,
@@ -240,10 +243,31 @@ export class AuthService {
             recordedByUserId: u.id,
           },
         });
+        if (!isFreeTrial) {
+          paidId = createdPay.id;
+        }
       }
 
-      return { merchant: m, owner: u };
+      return { merchant: m, owner: u, initialPaidPaymentId: paidId };
     });
+
+    if (input.referralCode) {
+      await this.partnersService.attributeMerchantFromSelfRegister({
+        merchantId: merchant.id,
+        ownerEmail,
+        ownerPhone: input.ownerPhone.trim(),
+        referralCode: input.referralCode,
+        meta,
+      });
+    }
+
+    if (initialPaidPaymentId) {
+      await this.partnersService.creditCommissionForPayment(
+        initialPaidPaymentId,
+        { planCode, billingCycle: chosenCycle },
+        meta,
+      );
+    }
 
     const primaryType: ShopType = normalizeShopType(input.shopType);
     const enabledShopTypes: ShopType[] =
@@ -768,6 +792,7 @@ export class AuthService {
         role: user.role,
         totpEnabled: user.totpEnabled,
         mustSetupTwoFactor: user.role === 'SUPER_ADMIN' && !user.totpEnabled,
+        mustChangePassword: Boolean(dbUser?.mustChangePassword),
       },
       merchant: merchantSummary,
       shops: user.shopAccesses,
@@ -849,7 +874,7 @@ export class AuthService {
     const nextHash = await argon2.hash(input.newPassword, { type: argon2.argon2id });
     await this.controlPrisma.user.update({
       where: { id: user.userId },
-      data: { passwordHash: nextHash },
+      data: { passwordHash: nextHash, mustChangePassword: false },
     });
 
     await this.auditService.recordControl({
@@ -865,6 +890,10 @@ export class AuthService {
     });
 
     return { ok: true };
+  }
+
+  async issueSessionForUserById(userId: string, deviceName: string | undefined, meta: RequestMeta) {
+    return this.issueSessionForUser(userId, deviceName, meta);
   }
 
   private getSessionHoursForRole(role: UserRole): number {
@@ -975,6 +1004,7 @@ export class AuthService {
         role,
         totpEnabled: user.totpEnabled,
         mustSetupTwoFactor: role === 'SUPER_ADMIN' && !user.totpEnabled,
+        mustChangePassword: Boolean(user.mustChangePassword),
       },
       merchant: user.merchant
         ? {

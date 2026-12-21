@@ -12,6 +12,7 @@ enum UserRole {
   SUPER_ADMIN
   OWNER
   AGENT
+  PARTNER
   CLIENT
 }
 
@@ -76,6 +77,9 @@ model Merchant {
   platformPayments    PlatformPayment[]
   supportTickets      SupportTicket[]
   renewalRequests     SubscriptionRenewalRequest[]
+  partnerReferral     PartnerReferral?
+  partnerCommissions  PartnerCommission[]
+  partnerDisputes     PartnerDispute[]
 
   @@index([status])
   @@index([createdAt])
@@ -146,6 +150,7 @@ model User {
   phone               String?   @db.VarChar(30)
   fullName            String    @map("full_name") @db.VarChar(120)
   passwordHash        String    @map("password_hash")
+  mustChangePassword  Boolean   @default(false) @map("must_change_password")
   isActive            Boolean   @default(true) @map("is_active")
   totpSecretEncrypted String?   @map("totp_secret_encrypted")
   totpEnabled         Boolean   @default(false) @map("totp_enabled")
@@ -161,6 +166,7 @@ model User {
   notifications       Notification[]
   supportGrantsIssued SupportAccessGrant[] @relation("SuperAdminGrants")
   auditLogs           AuditLog[]
+  partnerProfile      Partner?
 
   @@index([merchantId])
   @@index([role])
@@ -480,18 +486,20 @@ model SubscriptionRenewalRequest {
 }
 
 model PlatformPayment {
-  id                String   @id @default(uuid()) @db.Uuid
-  merchantId        String   @map("merchant_id") @db.Uuid
-  amountXof         Int      @map("amount_xof")
-  paymentMethodCode String   @map("payment_method_code") @db.VarChar(32)
-  reference         String?  @db.VarChar(120)
-  periodLabel       String   @map("period_label") @db.VarChar(80)
-  notes             String?  @db.VarChar(300)
-  recordedByUserId  String   @map("recorded_by_user_id") @db.Uuid
-  paidAt            DateTime @default(now()) @map("paid_at") @db.Timestamptz(6)
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                    String   @id @default(uuid()) @db.Uuid
+  merchantId            String   @map("merchant_id") @db.Uuid
+  amountXof             Int      @map("amount_xof")
+  paymentMethodCode     String   @map("payment_method_code") @db.VarChar(32)
+  reference             String?  @db.VarChar(120)
+  periodLabel           String   @map("period_label") @db.VarChar(80)
+  notes                 String?  @db.VarChar(300)
+  recordedByUserId      String   @map("recorded_by_user_id") @db.Uuid
+  isRefundedOrCancelled Boolean  @default(false) @map("is_refunded_or_cancelled")
+  paidAt                DateTime @default(now()) @map("paid_at") @db.Timestamptz(6)
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  merchant          Merchant           @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  partnerCommission PartnerCommission?
 
   @@index([merchantId, paidAt])
   @@map("platform_payments")
@@ -544,4 +552,222 @@ model PlatformAnnouncement {
 
   @@index([isActive, createdAt])
   @@map("platform_announcements")
+}
+
+// ============================================================================
+// LOT 8 — PROGRAMME PARTENAIRES SHOPCONTROL (ATTRIBUTION DURABLE & 20 % À VIE)
+// ============================================================================
+
+model PartnerProgramSettings {
+  id                   String   @id @default("DEFAULT") @db.VarChar(16)
+  commissionRateBps    Int      @default(2000) @map("commission_rate_bps")
+  minWithdrawalXof     Int      @default(10000) @map("min_withdrawal_xof")
+  commissionHoldDays   Int      @default(0) @map("commission_hold_days")
+  processingDelayLabel String   @default("48 à 72 heures ouvrables") @map("processing_delay_label") @db.VarChar(80)
+  isRegistrationOpen   Boolean  @default(true) @map("is_registration_open")
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("partner_program_settings")
+}
+
+model Partner {
+  id                  String    @id @default(uuid()) @db.Uuid
+  userId              String    @unique @map("user_id") @db.Uuid
+  partnerCode         String    @unique @map("partner_code") @db.VarChar(32)
+  fullName            String    @map("full_name") @db.VarChar(120)
+  phone               String    @unique @db.VarChar(30)
+  email               String    @unique @db.VarChar(160)
+  city                String    @db.VarChar(80)
+  status              String    @default("ACTIVE") @db.VarChar(20)
+  statusReason        String?   @map("status_reason") @db.VarChar(400)
+  kycStatus           String    @default("NOT_SUBMITTED") @map("kyc_status") @db.VarChar(20)
+  kycIdType           String?   @map("kyc_id_type") @db.VarChar(24)
+  kycIdNumber         String?   @map("kyc_id_number") @db.VarChar(60)
+  kycDocumentUrl      String?   @map("kyc_document_url") @db.VarChar(500)
+  kycBackUrl          String?   @map("kyc_back_url") @db.VarChar(500)
+  kycSubmittedAt      DateTime? @map("kyc_submitted_at") @db.Timestamptz(6)
+  kycReviewedAt       DateTime? @map("kyc_reviewed_at") @db.Timestamptz(6)
+  kycReviewedByUserId String?   @map("kyc_reviewed_by_user_id") @db.Uuid
+  kycRejectionReason  String?   @map("kyc_rejection_reason") @db.VarChar(400)
+  payoutMethodCode    String?   @map("payout_method_code") @db.VarChar(32)
+  payoutAccountName   String?   @map("payout_account_name") @db.VarChar(120)
+  payoutAccountNumber String?   @map("payout_account_number") @db.VarChar(60)
+  fraudFlagsCount     Int       @default(0) @map("fraud_flags_count")
+  lastFraudNote       String?   @map("last_fraud_note") @db.VarChar(400)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet      PartnerWallet?
+  referrals   PartnerReferral[]
+  commissions PartnerCommission[]
+  withdrawals PartnerWithdrawal[]
+  payments    PartnerPayment[]
+  disputes    PartnerDispute[]
+  auditLogs   PartnerAuditLog[]
+
+  @@index([status])
+  @@index([kycStatus])
+  @@index([createdAt])
+  @@map("partners")
+}
+
+model PartnerWallet {
+  id                    String   @id @default(uuid()) @db.Uuid
+  partnerId             String   @unique @map("partner_id") @db.Uuid
+  pendingBalanceXof     Int      @default(0) @map("pending_balance_xof")
+  availableBalanceXof   Int      @default(0) @map("available_balance_xof")
+  withdrawingBalanceXof Int      @default(0) @map("withdrawing_balance_xof")
+  paidTotalXof          Int      @default(0) @map("paid_total_xof")
+  lifetimeEarnedXof     Int      @default(0) @map("lifetime_earned_xof")
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  partner Partner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@map("partner_wallets")
+}
+
+model PartnerReferral {
+  id                String   @id @default(uuid()) @db.Uuid
+  partnerId         String   @map("partner_id") @db.Uuid
+  merchantId        String   @unique @map("merchant_id") @db.Uuid
+  acquisitionMethod String   @map("acquisition_method") @db.VarChar(24)
+  referralCodeUsed  String   @map("referral_code_used") @db.VarChar(32)
+  status            String   @default("ACTIVE") @db.VarChar(20)
+  prospectCity      String?  @map("prospect_city") @db.VarChar(80)
+  prospectDistrict  String?  @map("prospect_district") @db.VarChar(120)
+  plannedShopsCount Int      @default(1) @map("planned_shops_count")
+  attributionProof  Json     @map("attribution_proof")
+  attributedAt      DateTime @default(now()) @map("attributed_at") @db.Timestamptz(6)
+  lockedForever     Boolean  @default(true) @map("locked_forever")
+
+  partner     Partner             @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  merchant    Merchant            @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  commissions PartnerCommission[]
+
+  @@index([partnerId, attributedAt])
+  @@index([status])
+  @@map("partner_referrals")
+}
+
+model PartnerCommission {
+  id                  String    @id @default(uuid()) @db.Uuid
+  reference           String    @unique @db.VarChar(48)
+  partnerId           String    @map("partner_id") @db.Uuid
+  referralId          String    @map("referral_id") @db.Uuid
+  merchantId          String    @map("merchant_id") @db.Uuid
+  platformPaymentId   String    @unique @map("platform_payment_id") @db.Uuid
+  grossAmountXof      Int       @map("gross_amount_xof")
+  rateBps             Int       @default(2000) @map("rate_bps")
+  commissionXof       Int       @map("commission_xof")
+  planCode            String?   @map("plan_code") @db.VarChar(32)
+  billingCycle        String?   @map("billing_cycle") @db.VarChar(24)
+  isDirectSaleOneTime Boolean   @default(false) @map("is_direct_sale_one_time")
+  status              String    @default("AVAILABLE") @db.VarChar(20)
+  availableAt         DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
+  withdrawalId        String?   @map("withdrawal_id") @db.Uuid
+  paidAt              DateTime? @map("paid_at") @db.Timestamptz(6)
+  cancelledReason     String?   @map("cancelled_reason") @db.VarChar(300)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  partner         Partner            @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  referral        PartnerReferral    @relation(fields: [referralId], references: [id], onDelete: Restrict)
+  merchant        Merchant           @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  platformPayment PlatformPayment    @relation(fields: [platformPaymentId], references: [id], onDelete: Restrict)
+  withdrawal      PartnerWithdrawal? @relation(fields: [withdrawalId], references: [id], onDelete: SetNull)
+
+  @@index([partnerId, status])
+  @@index([merchantId, createdAt])
+  @@index([withdrawalId])
+  @@index([status, availableAt])
+  @@map("partner_commissions")
+}
+
+model PartnerWithdrawal {
+  id                String    @id @default(uuid()) @db.Uuid
+  reference         String    @unique @db.VarChar(48)
+  partnerId         String    @map("partner_id") @db.Uuid
+  amountXof         Int       @map("amount_xof")
+  paymentMethodCode String    @map("payment_method_code") @db.VarChar(32)
+  accountName       String    @map("account_name") @db.VarChar(120)
+  accountNumber     String    @map("account_number") @db.VarChar(60)
+  status            String    @default("PENDING") @db.VarChar(20)
+  partnerNote       String?   @map("partner_note") @db.VarChar(300)
+  adminNote         String?   @map("admin_note") @db.VarChar(400)
+  reviewedByUserId  String?   @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt        DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  paidAt            DateTime? @map("paid_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  partner     Partner             @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  commissions PartnerCommission[]
+  payment     PartnerPayment?
+
+  @@index([partnerId, status])
+  @@index([status, createdAt])
+  @@map("partner_withdrawals")
+}
+
+model PartnerPayment {
+  id                String   @id @default(uuid()) @db.Uuid
+  reference         String   @unique @db.VarChar(48)
+  partnerId         String   @map("partner_id") @db.Uuid
+  withdrawalId      String   @unique @map("withdrawal_id") @db.Uuid
+  amountXof         Int      @map("amount_xof")
+  paymentMethodCode String   @map("payment_method_code") @db.VarChar(32)
+  externalTxRef     String?  @map("external_tx_ref") @db.VarChar(120)
+  proofNote         String?  @map("proof_note") @db.VarChar(400)
+  paidByUserId      String   @map("paid_by_user_id") @db.Uuid
+  paidAt            DateTime @default(now()) @map("paid_at") @db.Timestamptz(6)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  partner    Partner           @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  withdrawal PartnerWithdrawal @relation(fields: [withdrawalId], references: [id], onDelete: Restrict)
+
+  @@index([partnerId, paidAt])
+  @@map("partner_payments")
+}
+
+model PartnerDispute {
+  id                  String    @id @default(uuid()) @db.Uuid
+  partnerId           String    @map("partner_id") @db.Uuid
+  merchantId          String?   @map("merchant_id") @db.Uuid
+  merchantPhoneOrName String    @map("merchant_phone_or_name") @db.VarChar(160)
+  reason              String    @db.VarChar(600)
+  evidenceNote        String?   @map("evidence_note") @db.VarChar(600)
+  status              String    @default("OPEN") @db.VarChar(24)
+  adminResolutionNote String?   @map("admin_resolution_note") @db.VarChar(500)
+  resolvedByUserId    String?   @map("resolved_by_user_id") @db.Uuid
+  resolvedAt          DateTime? @map("resolved_at") @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  partner  Partner   @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  merchant Merchant? @relation(fields: [merchantId], references: [id], onDelete: SetNull)
+
+  @@index([partnerId, createdAt])
+  @@index([status, createdAt])
+  @@map("partner_disputes")
+}
+
+model PartnerAuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  partnerId   String?  @map("partner_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  actorRole   String?  @map("actor_role") @db.VarChar(24)
+  action      String   @db.VarChar(80)
+  entityType  String   @map("entity_type") @db.VarChar(60)
+  entityId    String?  @map("entity_id") @db.VarChar(120)
+  beforeData  Json?    @map("before_data")
+  afterData   Json?    @map("after_data")
+  reason      String?  @db.VarChar(500)
+  ipAddress   String?  @map("ip_address") @db.VarChar(64)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  partner Partner? @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+
+  @@index([partnerId, createdAt])
+  @@index([action, createdAt])
+  @@map("partner_audit_logs")
 }

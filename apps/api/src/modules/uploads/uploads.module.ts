@@ -29,6 +29,7 @@ export function collectReferencedUploadFilenames(sources: {
   shopLogos: Array<string | null | undefined>;
   messageAttachments: Array<string | null | undefined>;
   productImageUrlLists: unknown[];
+  partnerKycUrls?: Array<string | null | undefined>;
 }): Set<string> {
   const referenced = new Set<string>();
   const addUrl = (val: unknown) => {
@@ -38,6 +39,7 @@ export function collectReferencedUploadFilenames(sources: {
   };
   for (const logo of sources.shopLogos) addUrl(logo);
   for (const att of sources.messageAttachments) addUrl(att);
+  for (const kycUrl of sources.partnerKycUrls ?? []) addUrl(kycUrl);
   for (const list of sources.productImageUrlLists) {
     if (Array.isArray(list)) {
       for (const item of list) addUrl(item);
@@ -92,7 +94,7 @@ export class UploadsController {
   @ApiOperation({ summary: 'Téléverser une image sécurisée (produit, logo boutique ou pièce jointe photo)' })
   async uploadImage(
     @Body(new ZodValidationPipe(uploadImageSchema))
-    body: { dataUrl: string; purpose: 'product' | 'logo' | 'message' },
+    body: { dataUrl: string; purpose: 'product' | 'logo' | 'message' | 'kyc' },
     @Req() req: RequestWithAuth,
   ) {
     const isAuth = Boolean(req.user);
@@ -215,13 +217,17 @@ export class UploadsController {
       return { scannedCount: 0, deletedCount: 0, dryRun };
     }
 
-    const [shopsWithLogos, messagesWithAttachments] = await Promise.all([
+    const [shopsWithLogos, messagesWithAttachments, partnerKycDocs] = await Promise.all([
       this.controlPrisma.shop.findMany({
         select: { id: true, logoUrl: true, dbStatus: true },
       }),
       this.controlPrisma.message.findMany({
         where: { attachmentUrl: { not: null } },
         select: { attachmentUrl: true },
+      }),
+      this.controlPrisma.partner.findMany({
+        where: { OR: [{ kycDocumentUrl: { not: null } }, { kycBackUrl: { not: null } }] },
+        select: { kycDocumentUrl: true, kycBackUrl: true },
       }),
     ]);
 
@@ -249,6 +255,7 @@ export class UploadsController {
       shopLogos: shopsWithLogos.map((s) => s.logoUrl),
       messageAttachments: messagesWithAttachments.map((m) => m.attachmentUrl),
       productImageUrlLists,
+      partnerKycUrls: partnerKycDocs.flatMap((p) => [p.kycDocumentUrl, p.kycBackUrl]),
     });
 
     const oneDayAgo = Date.now() - 24 * 3600 * 1000;

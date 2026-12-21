@@ -9,3 +9,5 @@ export * from './platform.enums';
 export * from './platform.schemas';
 export * from './shop-profiles';
 export * from './product-codes';
+export * from './partner.enums';
+export * from './partner.schemas';

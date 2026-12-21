@@ -20,6 +20,7 @@ export interface AuthUserSummary {
   role: UserRole;
   totpEnabled: boolean;
   mustSetupTwoFactor: boolean;
+  mustChangePassword?: boolean;
 }
 
 export interface AuthMerchantSummary {

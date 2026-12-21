@@ -60,6 +60,11 @@ export default function AdminMerchantsPage() {
   });
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [createdCredentials, setCreatedCredentials] = useState<{
+    merchantName: string;
+    ownerEmail: string;
+    temporaryNumericPassword: string;
+  } | null>(null);
 
   const [statusModal, setStatusModal] = useState<{
     merchant: MerchantRow;
@@ -98,14 +103,26 @@ export default function AdminMerchantsPage() {
     setFormError(null);
     setBusy(true);
     try {
-      await apiFetch('/admin/merchants', {
+      const created = await apiFetch<{
+        merchant: { name: string };
+        owner: { email: string };
+        temporaryNumericPassword?: string | null;
+      }>('/admin/merchants', {
         method: 'POST',
         body: {
           ...form,
+          ownerPassword: form.ownerPassword.trim() || undefined,
           initialShopName: form.initialShopName.trim() || undefined,
           initialShopType: form.initialShopName.trim() ? form.initialShopType : undefined,
         },
       });
+      if (created.temporaryNumericPassword) {
+        setCreatedCredentials({
+          merchantName: created.merchant.name,
+          ownerEmail: created.owner.email,
+          temporaryNumericPassword: created.temporaryNumericPassword,
+        });
+      }
       setShowCreate(false);
       setForm({
         merchantName: '',
@@ -179,6 +196,30 @@ export default function AdminMerchantsPage() {
       }
     >
       <div className="space-y-5">
+        {createdCredentials ? (
+          <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-xs text-emerald-950">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="font-extrabold">
+                  Boutique créée : {createdCredentials.merchantName} (changement MDP obligatoire à la 1re connexion)
+                </p>
+                <p className="mt-1">
+                  Identifiant : <strong className="font-mono">{createdCredentials.ownerEmail}</strong> · Code provisoire (0–9) :{' '}
+                  <strong className="rounded bg-white px-2 py-0.5 font-mono text-sm text-forest-900">
+                    {createdCredentials.temporaryNumericPassword}
+                  </strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreatedCredentials(null)}
+                className="rounded-lg bg-white px-2.5 py-1 font-bold text-slate-700 hover:bg-slate-100"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
           <div className="relative flex-1 sm:min-w-[220px]">
@@ -408,13 +449,13 @@ export default function AdminMerchantsPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700">
-                    Mot de passe initial propriétaire (8+ car., majuscule, minuscule, chiffre) *
+                    Mot de passe initial propriétaire (optionnel — laissez vide pour générer un code aléatoire 0–9)
                   </label>
                   <input
                     type="password"
-                    required
                     value={form.ownerPassword}
                     onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })}
+                    placeholder="Vide = code aléatoire 0–9 obligatoire à changer au 1er login"
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>

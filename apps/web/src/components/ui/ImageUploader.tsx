@@ -17,7 +17,7 @@ import { apiFetch, ApiError } from '@/lib/api-client';
 interface ImageUploaderProps {
   value: string | null | undefined;
   onChange: (url: string | null) => void;
-  purpose: 'product' | 'logo' | 'message';
+  purpose: 'product' | 'logo' | 'message' | 'kyc';
   label?: string;
   hint?: string;
   compact?: boolean;

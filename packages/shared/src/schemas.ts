@@ -357,6 +357,7 @@ export const registerMerchantSchema = z.object({
   startFreeTrial: z.boolean().default(true),
   subscriptionPaymentMethod: z.enum(SUBSCRIPTION_PAYMENT_METHODS).default('ORANGE_MONEY'),
   subscriptionPaymentReference: z.string().trim().max(120).optional(),
+  referralCode: z.string().trim().max(40).optional(),
   deviceName: z.string().trim().max(100).optional(),
 });
 
@@ -372,7 +373,7 @@ export const createMerchantSchema = z.object({
   ownerFullName: z.string().trim().min(2, 'Le nom du propriétaire est requis.').max(120),
   ownerEmail: z.string().trim().email('Adresse e-mail du propriétaire invalide.').toLowerCase(),
   ownerPhone: z.string().trim().min(6).max(30).optional(),
-  ownerPassword: strongPasswordSchema,
+  ownerPassword: strongPasswordSchema.optional().or(z.literal('')),
   initialShopName: z.string().trim().min(2).max(120).optional(),
   initialShopSlug: slugSchema.optional(),
   initialShopType: z.enum(SHOP_TYPES).optional(),

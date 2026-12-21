@@ -93,7 +93,7 @@ export const uploadImageSchema = z.object({
     .string()
     .min(30, 'Image invalide.')
     .max(7_500_000, 'Image trop volumineuse (maximum 5 Mo).'),
-  purpose: z.enum(['product', 'logo', 'message']).default('product'),
+  purpose: z.enum(['product', 'logo', 'message', 'kyc']).default('product'),
 });
 
 // --- Lot 4 : Transferts inter-boutiques ---

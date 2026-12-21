@@ -1,4 +1,4 @@
-export const USER_ROLES = ['SUPER_ADMIN', 'OWNER', 'AGENT', 'CLIENT'] as const;
+export const USER_ROLES = ['SUPER_ADMIN', 'OWNER', 'AGENT', 'PARTNER', 'CLIENT'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 export const TENANT_STATUSES = ['ACTIVE', 'PAST_DUE', 'SUSPENDED', 'TERMINATED'] as const;
@@ -70,6 +70,7 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
   SUPER_ADMIN: 'Super Admin',
   OWNER: 'Propriétaire',
   AGENT: 'Agent',
+  PARTNER: 'Partenaire commercial',
   CLIENT: 'Client',
 };
 

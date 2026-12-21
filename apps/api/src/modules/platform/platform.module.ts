@@ -35,6 +35,7 @@ import { ControlPrismaService } from '../../common/database/control-prisma.servi
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.module';
+import { PartnersModule, PartnersService } from '../partners/partners.module';
 import { RequestMeta } from '../auth/auth.service';
 
 const DEFAULT_PLATFORM_PLANS: Array<{
@@ -132,6 +133,7 @@ export class PlatformService {
     private readonly controlPrisma: ControlPrismaService,
     private readonly auditService: AuditService,
     private readonly notificationsService: NotificationsService,
+    private readonly partnersService: PartnersService,
   ) {}
 
   private formatPlan(p: any) {
@@ -428,6 +430,8 @@ export class PlatformService {
       targetPath: '/owner/settings',
     });
 
+    await this.partnersService.creditCommissionForPayment(payment.id, undefined, meta);
+
     return payment;
   }
 
@@ -577,7 +581,7 @@ export class PlatformService {
         ? new Date('2099-12-31T23:59:59.000Z')
         : new Date(base.getTime() + (req.billingCycle === 'YEARLY' ? 365 : 30) * 86_400_000);
 
-    await this.controlPrisma.$transaction([
+    const [, createdPayment] = await this.controlPrisma.$transaction([
       this.controlPrisma.subscriptionRenewalRequest.update({
         where: { id },
         data: { status: 'APPROVED', reviewedByUserId: actor.userId, reviewedAt: now, reviewNote: note ?? null },
@@ -612,6 +616,12 @@ export class PlatformService {
         data: { status: 'ACTIVE', statusReason: null, gracePeriodEndsAt: null },
       }),
     ]);
+
+    await this.partnersService.creditCommissionForPayment(
+      createdPayment.id,
+      { planCode: req.planCode, billingCycle: req.billingCycle },
+      meta,
+    );
 
     await this.auditService.recordControl({
       merchantId: req.merchantId,
@@ -1009,7 +1019,7 @@ export class PlatformController {
   }
 
   @Get('announcements/active')
-  @Roles('SUPER_ADMIN', 'OWNER', 'AGENT')
+  @Roles('SUPER_ADMIN', 'OWNER', 'AGENT', 'PARTNER')
   @ApiOperation({ summary: 'Annonces de service actives pour le rôle connecté' })
   activeAnnouncements(@CurrentUser() user: AuthenticatedUser) {
     return this.platformService.listAnnouncements(user.role);
@@ -1017,6 +1027,7 @@ export class PlatformController {
 }
 
 @Module({
+  imports: [PartnersModule],
   controllers: [PlatformController],
   providers: [PlatformService],
   exports: [PlatformService],

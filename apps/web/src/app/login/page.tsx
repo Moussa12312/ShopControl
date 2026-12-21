@@ -30,13 +30,22 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const redirectAfterLogin = async (role: string, mustSetupTwoFactor: boolean) => {
+  const redirectAfterLogin = async (
+    role: string,
+    mustSetupTwoFactor: boolean,
+    mustChangePassword?: boolean,
+  ) => {
     await refreshMe();
+    if (mustChangePassword) {
+      router.replace('/change-password');
+      return;
+    }
     if (mustSetupTwoFactor) {
       router.replace('/setup-2fa');
       return;
     }
     if (role === 'SUPER_ADMIN') router.replace('/admin');
+    else if (role === 'PARTNER') router.replace('/partner');
     else if (role === 'OWNER') router.replace('/owner');
     else router.replace('/agent');
   };
@@ -50,7 +59,7 @@ export default function LoginPage() {
         | { requiresTwoFactor: true; challengeToken: string }
         | {
             requiresTwoFactor: false;
-            user: { role: string; mustSetupTwoFactor: boolean };
+            user: { role: string; mustSetupTwoFactor: boolean; mustChangePassword?: boolean };
           }
       >('/auth/login', {
         method: 'POST',
@@ -65,7 +74,7 @@ export default function LoginPage() {
       if (res.requiresTwoFactor) {
         setChallengeToken(res.challengeToken);
       } else {
-        await redirectAfterLogin(res.user.role, res.user.mustSetupTwoFactor);
+        await redirectAfterLogin(res.user.role, res.user.mustSetupTwoFactor, res.user.mustChangePassword);
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erreur lors de la connexion.');
@@ -81,13 +90,13 @@ export default function LoginPage() {
     setBusy(true);
     try {
       const res = await apiFetch<{
-        user: { role: string; mustSetupTwoFactor: boolean };
+        user: { role: string; mustSetupTwoFactor: boolean; mustChangePassword?: boolean };
       }>('/auth/2fa/verify-login', {
         method: 'POST',
         body: { challengeToken, code: totpCode },
         skipRefresh: true,
       });
-      await redirectAfterLogin(res.user.role, res.user.mustSetupTwoFactor);
+      await redirectAfterLogin(res.user.role, res.user.mustSetupTwoFactor, res.user.mustChangePassword);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Code 2FA invalide.');
     } finally {
@@ -289,6 +298,12 @@ export default function LoginPage() {
               <span>Créer ma boutique (Inscription)</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
+            <div className="mt-3 border-t border-emerald-200/70 pt-2.5 text-[11px] text-slate-600">
+              <span>Vous voulez recommander ShopControl ? </span>
+              <Link href="/partners/register" className="font-extrabold text-brand-700 hover:underline">
+                Devenir partenaire (20 % à vie) →
+              </Link>
+            </div>
           </div>
 
           <p className="mt-7 text-center text-[11px] text-slate-400">

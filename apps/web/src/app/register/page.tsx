@@ -90,6 +90,12 @@ export default function RegisterMerchantPage() {
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [plansLoading, setPlansLoading] = useState(true);
   const [plansErr, setPlansErr] = useState<string | null>(null);
+  const [referralCode, setReferralCode] = useState('');
+  const [resolvedPartner, setResolvedPartner] = useState<{
+    partnerCode: string;
+    fullName: string;
+    city: string;
+  } | null>(null);
 
   const [form, setForm] = useState({
     // Étape 1 : Boutique, Type & Logo
@@ -136,6 +142,27 @@ export default function RegisterMerchantPage() {
       const qPlan = sp.get('plan');
       const qBilling = sp.get('billing');
       const qTrial = sp.get('trial');
+      const qRef = (sp.get('ref') || sp.get('partner') || '').trim().toUpperCase();
+      const storedRef = (window.sessionStorage.getItem('sc_partner_ref') || '').trim().toUpperCase();
+      const effectiveRef = qRef || storedRef;
+      if (effectiveRef) {
+        window.sessionStorage.setItem('sc_partner_ref', effectiveRef);
+        setReferralCode(effectiveRef);
+        apiFetch<{ valid: boolean; partnerCode?: string; fullName?: string; city?: string }>(
+          `/public/partners/resolve/${encodeURIComponent(effectiveRef)}`,
+          { requiresOnline: false },
+        )
+          .then((res) => {
+            if (res.valid && res.partnerCode && res.fullName) {
+              setResolvedPartner({
+                partnerCode: res.partnerCode,
+                fullName: res.fullName,
+                city: res.city || '',
+              });
+            }
+          })
+          .catch(() => undefined);
+      }
       setForm((prev) => ({
         ...prev,
         ...(qPlan === 'STARTER' || qPlan === 'PRO' || qPlan === 'ENTERPRISE'
@@ -270,11 +297,15 @@ export default function RegisterMerchantPage() {
           subscriptionPaymentMethod: form.subscriptionPaymentMethod,
           subscriptionPaymentReference:
             form.subscriptionPaymentReference.trim() || undefined,
+          referralCode: referralCode.trim() || undefined,
           deviceName: typeof navigator !== 'undefined' ? navigator.platform : 'Navigateur',
         },
         skipRefresh: true,
       });
 
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.removeItem('sc_partner_ref');
+      }
       await refreshMe();
       router.replace('/owner');
     } catch (err) {
@@ -1029,6 +1060,28 @@ export default function RegisterMerchantPage() {
                     className="sc-input mt-1"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Code partenaire (optionnel)
+                </label>
+                <input
+                  value={referralCode}
+                  onChange={(e) => {
+                    const next = e.target.value.toUpperCase();
+                    setReferralCode(next);
+                    if (!next.trim()) setResolvedPartner(null);
+                  }}
+                  placeholder="Ex. SC-PRT-XXXXXX (si recommandé par un partenaire)"
+                  className="sc-input mt-1 font-mono uppercase"
+                />
+                {resolvedPartner ? (
+                  <p className="mt-1 text-[11px] font-bold text-emerald-700">
+                    ✓ Accompagné par le partenaire {resolvedPartner.fullName}
+                    {resolvedPartner.city ? ` (${resolvedPartner.city})` : ''} · {resolvedPartner.partnerCode}
+                  </p>
+                ) : null}
               </div>
 
               {/* Récapitulatif avant création */}

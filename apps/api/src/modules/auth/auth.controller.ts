@@ -20,6 +20,8 @@ import {
   loginSchema,
   RegisterMerchantInput,
   registerMerchantSchema,
+  RegisterPartnerInput,
+  registerPartnerSchema,
   verifyTwoFactorLoginSchema,
 } from '@shopcontrol/shared';
 import { getEnv } from '../../common/config/env.config';
@@ -30,12 +32,16 @@ import {
 } from '../../common/auth/auth.decorators';
 import { AuthenticatedUser, RequestWithAuth } from '../../common/auth/request-context.types';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
+import { PartnersService } from '../partners/partners.module';
 import { AuthService } from './auth.service';
 
 @ApiTags('Authentification')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly partnersService: PartnersService,
+  ) {}
 
   @Post('register-merchant')
   @Public()
@@ -59,6 +65,38 @@ export class AuthController {
       user: result.user,
       merchant: result.merchant,
       shops: result.shops,
+    };
+  }
+
+  @Post('register-partner')
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 3600_000 } })
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Inscription gratuite et activation automatique au Programme Partenaires ShopControl',
+  })
+  async registerPartner(
+    @Body(new ZodValidationPipe(registerPartnerSchema))
+    body: RegisterPartnerInput,
+    @Req() req: RequestWithAuth,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const meta = this.extractMeta(req);
+    const { user, partner } = await this.partnersService.registerPartner(body, meta);
+    const session = await this.authService.issueSessionForUserById(user.id, body.deviceName, meta);
+    this.setAuthCookies(res, session.accessToken, session.refreshToken, session.refreshTtlMs);
+    return {
+      requiresTwoFactor: false,
+      accessToken: session.accessToken,
+      user: session.user,
+      partner: {
+        id: partner.id,
+        partnerCode: partner.partnerCode,
+        fullName: partner.fullName,
+        city: partner.city,
+        status: partner.status,
+        kycStatus: partner.kycStatus,
+      },
     };
   }
 
