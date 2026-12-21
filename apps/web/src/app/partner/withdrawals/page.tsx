@@ -164,7 +164,7 @@ export default function PartnerWithdrawalsPage() {
     try {
       await apiFetch('/partner/kyc', {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           idType: kycForm.idType,
           idNumber: kycForm.idNumber,
           idDocumentUrl: kycForm.idDocumentUrl,
@@ -172,7 +172,7 @@ export default function PartnerWithdrawalsPage() {
           payoutMethodCode: kycForm.payoutMethodCode,
           payoutAccountName: kycForm.payoutAccountName,
           payoutAccountNumber: kycForm.payoutAccountNumber,
-        }),
+        },
       });
       setKycMessage('Votre dossier d’identité et vos coordonnées de paiement ont été soumis pour vérification.');
       await load();
@@ -191,13 +191,13 @@ export default function PartnerWithdrawalsPage() {
     try {
       await apiFetch('/partner/withdrawals', {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           amountXof: Number(withdrawForm.amountXof),
           paymentMethodCode: withdrawForm.paymentMethodCode,
           accountName: withdrawForm.accountName,
           accountNumber: withdrawForm.accountNumber,
           partnerNote: withdrawForm.partnerNote || undefined,
-        }),
+        },
       });
       setWithdrawMessage(
         `Demande de retrait envoyée ! Délai de traitement habituel : ${

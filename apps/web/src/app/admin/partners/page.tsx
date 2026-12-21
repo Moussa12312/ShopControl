@@ -356,7 +356,7 @@ export default function AdminPartnersPage() {
     try {
       await apiFetch(`/admin/partners/${partnerId}/status`, {
         method: 'POST',
-        body: JSON.stringify({ status, reason: reason.trim() }),
+        body: { status, reason: reason.trim() },
       });
       setFeedback(`Statut partenaire mis à jour (${PARTNER_ACCOUNT_STATUS_LABELS[status]}).`);
       await Promise.all([loadOverview(), loadTabData(), openPartnerDetail(partnerId)]);
@@ -378,7 +378,7 @@ export default function AdminPartnersPage() {
     try {
       await apiFetch(`/admin/partners/${partnerId}/kyc/review`, {
         method: 'POST',
-        body: JSON.stringify({ decision, reason }),
+        body: { decision, reason },
       });
       setFeedback(
         decision === 'VERIFIED'
@@ -401,7 +401,7 @@ export default function AdminPartnersPage() {
     try {
       await apiFetch('/admin/partners/referrals/manual', {
         method: 'POST',
-        body: JSON.stringify(manualForm),
+        body: manualForm,
       });
       setFeedback('Attribution commerciale enregistrée avec trace dans le journal.');
       setManualForm({ merchantId: '', partnerCode: '', reason: '' });
@@ -430,7 +430,7 @@ export default function AdminPartnersPage() {
     try {
       await apiFetch(`/admin/partners/commissions/${id}/status`, {
         method: 'POST',
-        body: JSON.stringify({ status, reason: reason.trim() }),
+        body: { status, reason: reason.trim() },
       });
       setFeedback('Commission mise à jour.');
       await Promise.all([loadOverview(), loadTabData()]);
@@ -465,7 +465,7 @@ export default function AdminPartnersPage() {
     try {
       await apiFetch(`/admin/partners/withdrawals/${id}/review`, {
         method: 'POST',
-        body: JSON.stringify({ action, externalTxRef, adminNote }),
+        body: { action, externalTxRef, adminNote },
       });
       setFeedback('Demande de retrait traitée.');
       await Promise.all([loadOverview(), loadTabData()]);
@@ -493,11 +493,11 @@ export default function AdminPartnersPage() {
     try {
       await apiFetch(`/admin/partners/disputes/${dispute.id}/resolve`, {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           status,
           reassignPartnerCode,
           resolutionNote: resolutionNote.trim(),
-        }),
+        },
       });
       setFeedback('Litige résolu et notifié.');
       await Promise.all([loadOverview(), loadTabData()]);
@@ -516,13 +516,13 @@ export default function AdminPartnersPage() {
     try {
       await apiFetch('/admin/partners/program-settings', {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           commissionRateBps: Number(settingsForm.commissionRateBps),
           minWithdrawalXof: Number(settingsForm.minWithdrawalXof),
           commissionHoldDays: Number(settingsForm.commissionHoldDays),
           processingDelayLabel: settingsForm.processingDelayLabel,
           isRegistrationOpen: settingsForm.isRegistrationOpen,
-        }),
+        },
       });
       setFeedback('Paramètres du Programme Partenaires mis à jour.');
       await loadOverview();

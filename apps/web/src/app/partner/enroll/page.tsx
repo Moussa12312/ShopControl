@@ -92,10 +92,10 @@ export default function PartnerEnrollShopPage() {
     try {
       const res = await apiFetch<EnrollResult>('/partner/shops/enroll', {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           ...form,
           plannedShopsCount: Number(form.plannedShopsCount) || 1,
-        }),
+        },
       });
       setResult(res);
     } catch (err) {

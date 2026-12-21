@@ -107,11 +107,11 @@ export default function PartnerShopsPage() {
     try {
       await apiFetch('/partner/disputes', {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           merchantPhoneOrName: disputeTarget,
           reason: disputeReason,
           evidenceNote: disputeEvidence || undefined,
-        }),
+        },
       });
       setDisputeFeedback('Votre réclamation a bien été transmise à l’administration ShopControl.');
       setDisputeTarget('');
