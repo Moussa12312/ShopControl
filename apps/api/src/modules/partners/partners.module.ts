@@ -1143,16 +1143,21 @@ export class PartnersService implements OnModuleInit, OnModuleDestroy {
       throw new ForbiddenException('Compte suspendu.');
     }
 
+    const idNumber = input.idNumber?.trim() || null;
+    const idDocumentUrl = input.idDocumentUrl?.trim() || null;
+    const idBackUrl = input.idBackUrl?.trim() || null;
+    const hasIdentityDoc = Boolean(idNumber || idDocumentUrl);
+
     const updated = await this.controlPrisma.partner.update({
       where: { id: partner.id },
       data: {
-        kycStatus: 'PENDING',
-        kycIdType: input.idType,
-        kycIdNumber: input.idNumber.trim(),
-        kycDocumentUrl: input.idDocumentUrl.trim(),
-        kycBackUrl: input.idBackUrl?.trim() || null,
-        kycSubmittedAt: new Date(),
-        kycRejectionReason: null,
+        kycStatus: hasIdentityDoc ? 'PENDING' : partner.kycStatus,
+        kycIdType: hasIdentityDoc ? (input.idType ?? partner.kycIdType) : partner.kycIdType,
+        kycIdNumber: idNumber ?? partner.kycIdNumber,
+        kycDocumentUrl: idDocumentUrl ?? partner.kycDocumentUrl,
+        kycBackUrl: idBackUrl ?? partner.kycBackUrl,
+        kycSubmittedAt: hasIdentityDoc ? new Date() : partner.kycSubmittedAt,
+        kycRejectionReason: hasIdentityDoc ? null : partner.kycRejectionReason,
         payoutMethodCode: input.payoutMethodCode,
         payoutAccountName: input.payoutAccountName.trim(),
         payoutAccountNumber: input.payoutAccountNumber.trim(),
@@ -1163,30 +1168,33 @@ export class PartnersService implements OnModuleInit, OnModuleDestroy {
       partnerId: partner.id,
       actorUserId: actor.userId,
       actorRole: actor.role,
-      action: 'PARTNER_KYC_SUBMITTED',
+      action: hasIdentityDoc ? 'PARTNER_KYC_SUBMITTED' : 'PARTNER_PAYOUT_UPDATED',
       entityType: 'Partner',
       entityId: partner.id,
       afterData: {
-        idType: input.idType,
+        hasIdentityDoc,
+        idType: input.idType ?? null,
         payoutMethodCode: input.payoutMethodCode,
         payoutAccountName: input.payoutAccountName,
       },
       ipAddress: meta.ipAddress ?? null,
     });
 
-    const admins = await this.controlPrisma.user.findMany({
-      where: { role: 'SUPER_ADMIN', isActive: true },
-      select: { id: true },
-    });
-    for (const admin of admins) {
-      await this.notificationsService.create({
-        recipientUserId: admin.id,
-        type: 'PLATFORM',
-        priority: 'WARNING',
-        title: `Vérification identité partenaire à valider (${partner.partnerCode})`,
-        message: `${partner.fullName} a soumis sa pièce (${input.idType}) pour débloquer les retraits.`,
-        targetPath: '/admin/partners',
+    if (hasIdentityDoc) {
+      const admins = await this.controlPrisma.user.findMany({
+        where: { role: 'SUPER_ADMIN', isActive: true },
+        select: { id: true },
       });
+      for (const admin of admins) {
+        await this.notificationsService.create({
+          recipientUserId: admin.id,
+          type: 'PLATFORM',
+          priority: 'INFO',
+          title: `Pièce facultative ajoutée par partenaire (${partner.partnerCode})`,
+          message: `${partner.fullName} a ajouté un document facultatif (${input.idType || 'Pièce'}).`,
+          targetPath: '/admin/partners',
+        });
+      }
     }
 
     return { ok: true, kycStatus: updated.kycStatus };
@@ -1788,9 +1796,6 @@ export class PartnersService implements OnModuleInit, OnModuleDestroy {
 
     if (input.action === 'REJECT' && (!input.adminNote || input.adminNote.trim().length < 4)) {
       throw new BadRequestException('Une justification est requise pour refuser le retrait.');
-    }
-    if (input.action === 'MARK_PAID' && w.partner.kycStatus !== 'VERIFIED') {
-      throw new BadRequestException('L’identité du partenaire doit être vérifiée avant de marquer ce retrait payé.');
     }
 
     const now = new Date();

@@ -20,7 +20,7 @@ export const PARTNER_KYC_STATUSES = ['NOT_SUBMITTED', 'PENDING', 'VERIFIED', 'RE
 export type PartnerKycStatus = (typeof PARTNER_KYC_STATUSES)[number];
 
 export const PARTNER_KYC_STATUS_LABELS: Record<PartnerKycStatus, string> = {
-  NOT_SUBMITTED: 'Non soumise',
+  NOT_SUBMITTED: 'Non fournie (facultatif)',
   PENDING: 'En cours de vérification',
   VERIFIED: 'Identité vérifiée',
   REJECTED: 'Refusée',
@@ -124,10 +124,11 @@ export function calculatePartnerCommissionXof(
 
 /**
  * Vérifie si un partenaire peut soumettre une demande de retrait.
+ * La pièce d'identité reste facultative pour ne pas bloquer les partenaires de terrain.
  */
 export function checkPartnerWithdrawalEligibility(params: {
   partnerStatus: PartnerAccountStatus;
-  kycStatus: PartnerKycStatus;
+  kycStatus?: PartnerKycStatus;
   availableBalanceXof: number;
   requestedAmountXof: number;
   minWithdrawalXof?: number;
@@ -138,12 +139,6 @@ export function checkPartnerWithdrawalEligibility(params: {
   }
   if (params.partnerStatus === 'LIMITED') {
     return { eligible: false, reason: 'Compte limité temporairement par l’administration.' };
-  }
-  if (params.kycStatus !== 'VERIFIED') {
-    return {
-      eligible: false,
-      reason: 'La vérification de votre pièce d’identité (KYC) est obligatoire avant le premier retrait.',
-    };
   }
   if (params.requestedAmountXof < minXof) {
     return {

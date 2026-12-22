@@ -1450,12 +1450,12 @@ export default function AdminPartnersPage() {
                     </div>
                   )}
 
-                  {/* Actions KYC */}
+                  {/* Identité facultative & Coordonnées */}
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="text-xs font-bold text-slate-900">
-                          Dossier KYC : {PARTNER_KYC_STATUS_LABELS[selectedPartner.kycStatus]}
+                          Identité (facultative) : {PARTNER_KYC_STATUS_LABELS[selectedPartner.kycStatus]}
                         </p>
                         {selectedPartner.kycIdType && (
                           <p className="text-xs text-slate-600">

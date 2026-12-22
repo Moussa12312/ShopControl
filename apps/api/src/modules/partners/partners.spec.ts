@@ -261,4 +261,59 @@ describe('PartnersService — Règles commerciales et sécurité Programme Parte
       ),
     ).rejects.toThrow(ForbiddenException);
   });
+
+  it('permet d’enregistrer les coordonnées de paiement sans pièce d’identité ni photo', async () => {
+    const prisma = createMockControlPrisma();
+    prisma.partner.findUnique.mockResolvedValue({
+      id: 'prt-nokyc',
+      userId: 'u-nokyc',
+      partnerCode: 'SC-PRT-TEST01',
+      fullName: 'Sidy Diallo',
+      status: 'ACTIVE',
+      kycStatus: 'NOT_SUBMITTED',
+      kycIdType: null,
+      kycIdNumber: null,
+      kycDocumentUrl: null,
+      kycBackUrl: null,
+      kycSubmittedAt: null,
+      kycRejectionReason: null,
+    });
+    prisma.partner.update.mockResolvedValue({
+      id: 'prt-nokyc',
+      kycStatus: 'NOT_SUBMITTED',
+    });
+
+    const notifications = { create: jest.fn() };
+    const service = new PartnersService(prisma, {} as any, notifications as any);
+    const res = await service.submitKyc(
+      { userId: 'u-nokyc', role: 'PARTNER' } as any,
+      {
+        idType: null,
+        idNumber: null,
+        idDocumentUrl: null,
+        idBackUrl: null,
+        payoutMethodCode: 'ORANGE_MONEY',
+        payoutAccountName: 'Sidy Diallo',
+        payoutAccountNumber: '+22370112233',
+      },
+      {},
+    );
+
+    expect(res).toEqual({ ok: true, kycStatus: 'NOT_SUBMITTED' });
+    expect(prisma.partner.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          kycStatus: 'NOT_SUBMITTED',
+          payoutMethodCode: 'ORANGE_MONEY',
+          payoutAccountName: 'Sidy Diallo',
+          payoutAccountNumber: '+22370112233',
+        }),
+      }),
+    );
+    expect(prisma.partnerAuditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: 'PARTNER_PAYOUT_UPDATED' }),
+      }),
+    );
+  });
 });

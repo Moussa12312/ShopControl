@@ -670,7 +670,7 @@ export default function LandingPage() {
                 <div className="rounded-2xl border border-emerald-200 bg-white p-3.5">
                   <p className="text-[11px] font-semibold text-slate-500">Validation inscription</p>
                   <p className="mt-1 text-sm font-black text-emerald-700">Automatique</p>
-                  <p className="mt-0.5 text-[11px] text-slate-600">KYC avant 1er retrait</p>
+                  <p className="mt-0.5 text-[11px] text-slate-600">Sans pièce requise</p>
                 </div>
                 <div className="rounded-2xl border border-emerald-200 bg-white p-3.5">
                   <p className="text-[11px] font-semibold text-slate-500">Attribution client</p>

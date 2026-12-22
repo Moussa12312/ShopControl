@@ -154,10 +154,6 @@ export default function PartnerWithdrawalsPage() {
 
   const handleSubmitKyc = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!kycForm.idDocumentUrl) {
-      setKycError('Veuillez téléverser la photo recto de votre pièce d’identité.');
-      return;
-    }
     setKycSaving(true);
     setKycError(null);
     setKycMessage(null);
@@ -165,19 +161,23 @@ export default function PartnerWithdrawalsPage() {
       await apiFetch('/partner/kyc', {
         method: 'POST',
         body: {
-          idType: kycForm.idType,
-          idNumber: kycForm.idNumber,
-          idDocumentUrl: kycForm.idDocumentUrl,
+          idType: kycForm.idNumber.trim() || kycForm.idDocumentUrl ? kycForm.idType : null,
+          idNumber: kycForm.idNumber.trim() || null,
+          idDocumentUrl: kycForm.idDocumentUrl || null,
           idBackUrl: kycForm.idBackUrl || null,
           payoutMethodCode: kycForm.payoutMethodCode,
           payoutAccountName: kycForm.payoutAccountName,
           payoutAccountNumber: kycForm.payoutAccountNumber,
         },
       });
-      setKycMessage('Votre dossier d’identité et vos coordonnées de paiement ont été soumis pour vérification.');
+      setKycMessage(
+        kycForm.idDocumentUrl || kycForm.idNumber.trim()
+          ? 'Vos coordonnées de paiement et votre pièce facultative ont été enregistrées.'
+          : 'Vos coordonnées de paiement par défaut ont été enregistrées.',
+      );
       await load();
     } catch (err) {
-      setKycError(err instanceof ApiError ? err.message : 'Impossible d’enregistrer votre dossier KYC.');
+      setKycError(err instanceof ApiError ? err.message : 'Impossible d’enregistrer vos coordonnées.');
     } finally {
       setKycSaving(false);
     }
@@ -391,7 +391,7 @@ export default function PartnerWithdrawalsPage() {
               </button>
             </form>
 
-            {/* Vérification d'identité (KYC) */}
+            {/* Coordonnées de paiement & pièce facultative */}
             <form
               onSubmit={handleSubmitKyc}
               className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4"
@@ -399,29 +399,32 @@ export default function PartnerWithdrawalsPage() {
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold text-slate-900">
-                    Vérification d’identité (KYC)
+                    Compte de versement & Pièce d’identité (facultative)
                   </h2>
                   <p className="text-xs text-slate-600">
-                    Obligatoire avant le premier retrait pour sécuriser les versements.
+                    Enregistrez votre compte Mobile Money ou bancaire. La pièce d’identité est
+                    entièrement facultative et n’est pas requise pour retirer.
                   </p>
                 </div>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
-                    data.partner.kycStatus === 'VERIFIED'
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : data.partner.kycStatus === 'REJECTED'
-                        ? 'bg-rose-50 text-rose-700'
-                        : 'bg-amber-50 text-amber-800'
-                  }`}
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  {PARTNER_KYC_STATUS_LABELS[data.partner.kycStatus]}
-                </span>
+                {data.partner.kycStatus !== 'NOT_SUBMITTED' && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
+                      data.partner.kycStatus === 'VERIFIED'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : data.partner.kycStatus === 'REJECTED'
+                          ? 'bg-rose-50 text-rose-700'
+                          : 'bg-amber-50 text-amber-800'
+                    }`}
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    {PARTNER_KYC_STATUS_LABELS[data.partner.kycStatus]}
+                  </span>
+                )}
               </div>
 
               {data.partner.kycStatus === 'REJECTED' && data.partner.kycRejectionReason && (
                 <div className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
-                  Motif de refus : {data.partner.kycRejectionReason}
+                  Note admin sur la pièce : {data.partner.kycRejectionReason}
                 </div>
               )}
               {kycMessage && (
@@ -434,53 +437,6 @@ export default function PartnerWithdrawalsPage() {
                   {kycError}
                 </div>
               )}
-
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="idType" className="block text-xs font-semibold text-slate-700">
-                    Type de pièce *
-                  </label>
-                  <select
-                    id="idType"
-                    value={kycForm.idType}
-                    onChange={(e) => setKycForm({ ...kycForm, idType: e.target.value as PartnerKycIdType })}
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
-                  >
-                    {PARTNER_KYC_ID_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {PARTNER_KYC_ID_TYPE_LABELS[t]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="idNumber" className="block text-xs font-semibold text-slate-700">
-                    Numéro de pièce *
-                  </label>
-                  <input
-                    id="idNumber"
-                    required
-                    value={kycForm.idNumber}
-                    onChange={(e) => setKycForm({ ...kycForm, idNumber: e.target.value })}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <ImageUploader
-                  purpose="kyc"
-                  label="Recto de la pièce *"
-                  value={kycForm.idDocumentUrl}
-                  onChange={(url) => setKycForm({ ...kycForm, idDocumentUrl: url })}
-                />
-                <ImageUploader
-                  purpose="kyc"
-                  label="Verso (facultatif)"
-                  value={kycForm.idBackUrl}
-                  onChange={(url) => setKycForm({ ...kycForm, idBackUrl: url })}
-                />
-              </div>
 
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
                 <div>
@@ -531,16 +487,64 @@ export default function PartnerWithdrawalsPage() {
                 </div>
               </div>
 
+              <div className="border-t border-slate-100 pt-3 space-y-3">
+                <p className="text-xs font-semibold text-slate-500">
+                  Informations d’identité (facultatif — laissez vide si vous n’avez pas de pièce)
+                </p>
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="idType" className="block text-xs font-semibold text-slate-700">
+                      Type de pièce (facultatif)
+                    </label>
+                    <select
+                      id="idType"
+                      value={kycForm.idType}
+                      onChange={(e) => setKycForm({ ...kycForm, idType: e.target.value as PartnerKycIdType })}
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                    >
+                      {PARTNER_KYC_ID_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {PARTNER_KYC_ID_TYPE_LABELS[t]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="idNumber" className="block text-xs font-semibold text-slate-700">
+                      Numéro de pièce (facultatif)
+                    </label>
+                    <input
+                      id="idNumber"
+                      value={kycForm.idNumber}
+                      onChange={(e) => setKycForm({ ...kycForm, idNumber: e.target.value })}
+                      placeholder="Facultatif"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <ImageUploader
+                    purpose="kyc"
+                    label="Photo recto (facultative)"
+                    value={kycForm.idDocumentUrl}
+                    onChange={(url) => setKycForm({ ...kycForm, idDocumentUrl: url })}
+                  />
+                  <ImageUploader
+                    purpose="kyc"
+                    label="Photo verso (facultative)"
+                    value={kycForm.idBackUrl}
+                    onChange={(url) => setKycForm({ ...kycForm, idBackUrl: url })}
+                  />
+                </div>
+              </div>
+
               <button
                 type="submit"
                 disabled={kycSaving || data.partner.status === 'SUSPENDED'}
                 className="w-full rounded-xl border border-forest-900 bg-white px-4 py-2.5 text-sm font-bold text-forest-900 hover:bg-emerald-50 disabled:opacity-50 transition"
               >
-                {kycSaving
-                  ? 'Envoi en cours...'
-                  : data.partner.kycStatus === 'VERIFIED'
-                    ? 'Mettre à jour mes coordonnées'
-                    : 'Soumettre mon identité pour vérification'}
+                {kycSaving ? 'Enregistrement...' : 'Enregistrer mes coordonnées'}
               </button>
             </form>
           </div>
@@ -553,7 +557,7 @@ export default function PartnerWithdrawalsPage() {
                 title="Aucune demande de retrait"
                 description={`Vous pourrez demander un virement dès que votre solde disponible atteint ${formatXof(
                   data.program.minWithdrawalXof,
-                )} et que votre identité est vérifiée.`}
+                )} (aucune pièce d’identité requise).`}
               />
             ) : (
               <div className="overflow-x-auto">

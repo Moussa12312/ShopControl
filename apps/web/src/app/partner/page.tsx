@@ -203,18 +203,15 @@ export default function PartnerDashboardPage() {
             </div>
           )}
 
-          {data.partner.kycStatus !== 'VERIFIED' && (
+          {data.partner.kycStatus === 'REJECTED' && (
             <div className="flex flex-col justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center">
               <div className="flex items-start gap-3 text-amber-950">
                 <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
                 <div className="text-sm">
-                  <p className="font-semibold">
-                    Identité (KYC) : {PARTNER_KYC_STATUS_LABELS[data.partner.kycStatus]}
-                  </p>
+                  <p className="font-semibold">Pièce facultative refusée</p>
                   <p className="mt-0.5 text-amber-800">
-                    {data.partner.kycStatus === 'REJECTED'
-                      ? `Motif de refus : ${data.partner.kycRejectionReason || 'Document illisible'}. Veuillez soumettre à nouveau votre pièce.`
-                      : 'Vous pouvez déjà prospecter librement. La vérification de votre pièce d’identité sera obligatoire avant votre premier retrait.'}
+                    Motif : {data.partner.kycRejectionReason || 'Document illisible'}. Cela ne bloque
+                    pas vos retraits vers votre compte Mobile Money ou bancaire.
                   </p>
                 </div>
               </div>
@@ -223,7 +220,7 @@ export default function PartnerDashboardPage() {
                 className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700 transition"
               >
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                Vérifier mon identité
+                Mes retraits
               </Link>
             </div>
           )}

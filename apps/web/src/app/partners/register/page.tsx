@@ -126,7 +126,7 @@ export default function PartnerRegisterPage() {
               {
                 icon: Wallet,
                 title: 'Retrait dès 10 000 FCFA',
-                desc: 'Orange Money, Wave, Moov Money, MTN MoMo ou virement après vérification d’identité (48–72h ouvrables).',
+                desc: 'Orange Money, Wave, Moov Money, MTN MoMo ou virement sans pièce d’identité obligatoire (48–72h ouvrables).',
               },
               {
                 icon: ShieldCheck,
@@ -171,7 +171,7 @@ export default function PartnerRegisterPage() {
               Devenir partenaire ShopControl
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Vous recevrez immédiatement votre code partenaire et votre lien personnel. La vérification d’identité ne sera demandée qu’avant votre premier retrait.
+              Vous recevrez immédiatement votre code partenaire et votre lien personnel. Aucune pièce d’identité n’est obligatoire pour prospecter ou retirer vos commissions.
             </p>
           </div>
 

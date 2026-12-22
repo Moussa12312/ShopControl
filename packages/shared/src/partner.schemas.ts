@@ -29,10 +29,10 @@ export const registerPartnerSchema = z.object({
 export type RegisterPartnerInput = z.infer<typeof registerPartnerSchema>;
 
 export const submitPartnerKycSchema = z.object({
-  idType: z.enum(PARTNER_KYC_ID_TYPES),
-  idNumber: z.string().trim().min(4, 'Numéro de pièce requis.').max(60),
-  idDocumentUrl: z.string().trim().min(10, 'Photo recto de la pièce requise.').max(500),
-  idBackUrl: z.string().trim().max(500).nullable().optional(),
+  idType: z.enum(PARTNER_KYC_ID_TYPES).nullable().optional(),
+  idNumber: z.string().trim().max(60).nullable().optional().or(z.literal('')),
+  idDocumentUrl: z.string().trim().max(500).nullable().optional().or(z.literal('')),
+  idBackUrl: z.string().trim().max(500).nullable().optional().or(z.literal('')),
   payoutMethodCode: z.enum(PARTNER_PAYOUT_METHODS),
   payoutAccountName: z
     .string()

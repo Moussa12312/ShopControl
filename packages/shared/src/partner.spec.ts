@@ -8,6 +8,7 @@ import {
   PARTNER_MIN_WITHDRAWAL_XOF,
   partnerEnrollMerchantSchema,
   registerPartnerSchema,
+  submitPartnerKycSchema,
 } from './index';
 
 test('calcul exact de 20 % sur toutes les offres officielles ShopControl', () => {
@@ -41,7 +42,7 @@ test('calcul exact de 20 % sur toutes les offres officielles ShopControl', () =>
   assert.equal(calculatePartnerCommissionXof(-5000), 0);
 });
 
-test('conditions d’éligibilité au retrait partenaire (>= 10 000 FCFA, KYC vérifié, compte actif)', () => {
+test('conditions d’éligibilité au retrait partenaire (>= 10 000 FCFA, compte actif, pièce d’identité facultative)', () => {
   assert.equal(
     checkPartnerWithdrawalEligibility({
       partnerStatus: 'SUSPENDED',
@@ -52,6 +53,17 @@ test('conditions d’éligibilité au retrait partenaire (>= 10 000 FCFA, KYC v�
     false,
   );
 
+  // Un partenaire actif sans pièce d'identité (NOT_SUBMITTED ou PENDING) peut retirer librement
+  assert.equal(
+    checkPartnerWithdrawalEligibility({
+      partnerStatus: 'ACTIVE',
+      kycStatus: 'NOT_SUBMITTED',
+      availableBalanceXof: 50_000,
+      requestedAmountXof: 20_000,
+    }).eligible,
+    true,
+  );
+
   assert.equal(
     checkPartnerWithdrawalEligibility({
       partnerStatus: 'ACTIVE',
@@ -59,7 +71,7 @@ test('conditions d’éligibilité au retrait partenaire (>= 10 000 FCFA, KYC v�
       availableBalanceXof: 50_000,
       requestedAmountXof: 20_000,
     }).eligible,
-    false,
+    true,
   );
 
   assert.equal(
@@ -117,6 +129,17 @@ test('schémas Zod inscription partenaire & fiche terrain (e-mail commerçant fa
     confirmedByPartner: true,
   });
   assert.equal(enrollNoEmail.success, true);
+
+  const payoutWithoutIdPhoto = submitPartnerKycSchema.safeParse({
+    idType: null,
+    idNumber: null,
+    idDocumentUrl: null,
+    idBackUrl: null,
+    payoutMethodCode: 'ORANGE_MONEY',
+    payoutAccountName: 'Ibrahima Keita',
+    payoutAccountNumber: '+22370112233',
+  });
+  assert.equal(payoutWithoutIdPhoto.success, true);
 
   const enrollNotConfirmed = partnerEnrollMerchantSchema.safeParse({
     ownerFullName: 'Fatoumata Diallo',
