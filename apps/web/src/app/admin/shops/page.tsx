@@ -18,6 +18,7 @@ import {
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { AppShell } from '@/components/layout/AppShell';
+import { ShopTypesMultiSelect } from '@/components/shops/ShopTypesMultiSelect';
 import {
   ConfirmModal,
   EmptyState,
@@ -80,13 +81,14 @@ export default function AdminShopsPage() {
     testResult: { ok: boolean; text: string } | null;
   } | null>(null);
 
-  // Modale Super Admin : Création directe d'une boutique avec son Type
+  // Modale Super Admin : Création directe d'une boutique avec son / ses Type(s)
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState({
     merchantId: '',
     name: '',
     slug: '',
     shopType: 'GROCERY' as ShopType,
+    enabledShopTypes: ['GROCERY'] as ShopType[],
   });
 
   const load = useCallback(async () => {
@@ -301,7 +303,7 @@ export default function AdminShopsPage() {
           name: createForm.name.trim(),
           ...(createForm.slug.trim() ? { slug: createForm.slug.trim() } : {}),
           shopType: createForm.shopType,
-          enabledShopTypes: [createForm.shopType],
+          enabledShopTypes: createForm.enabledShopTypes,
         },
       });
       setCreateOpen(false);
@@ -786,35 +788,21 @@ export default function AdminShopsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-800">
-                  Type de la boutique *
+                <label className="mb-1.5 block text-xs font-semibold text-slate-800">
+                  Type(s) de la boutique *
                 </label>
-                <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
-                  {SHOP_TYPES.map((st) => {
-                    const active = createForm.shopType === st;
-                    return (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => setCreateForm({ ...createForm, shopType: st })}
-                        className={`rounded-xl border p-2.5 text-left transition ${
-                          active
-                            ? 'border-forest-900 bg-forest-900 text-white shadow-xs'
-                            : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-brand-400'
-                        }`}
-                      >
-                        <p className="text-xs font-extrabold">{SHOP_TYPE_LABELS[st]}</p>
-                        <p
-                          className={`mt-0.5 line-clamp-2 text-[10px] leading-snug ${
-                            active ? 'text-emerald-100/85' : 'text-slate-500'
-                          }`}
-                        >
-                          {SHOP_TYPE_DESCRIPTIONS[st]}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
+                <ShopTypesMultiSelect
+                  compact
+                  selectedTypes={createForm.enabledShopTypes}
+                  primaryType={createForm.shopType}
+                  onChange={({ primaryType, enabledTypes }) =>
+                    setCreateForm({
+                      ...createForm,
+                      shopType: primaryType,
+                      enabledShopTypes: enabledTypes,
+                    })
+                  }
+                />
               </div>
 
               <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:justify-end">

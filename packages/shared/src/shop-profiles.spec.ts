@@ -58,3 +58,27 @@ test('les modes de vente et suggestions GENERAL couvrent Jouets, Papeterie, Mais
   assert.equal(pharmacyProfile.enableExpiryTracking, true);
   assert.equal(pharmacyProfile.allowDelivery, true);
 });
+
+test('la sélection multi-types fusionne capacités, gros, catégories et modes de vente', () => {
+  const mixed = normalizeBusinessProfile('FASHION', {
+    enabledShopTypes: ['FASHION', 'GROCERY'],
+  });
+  assert.deepEqual(mixed.enabledShopTypes, ['FASHION', 'GROCERY']);
+  assert.equal(mixed.enableSizes, true);
+  assert.equal(mixed.enableColors, true);
+  assert.equal(mixed.enableBulkUnits, true);
+  assert.equal(mixed.enableAmountSale, true);
+  assert.equal(mixed.enableExpiryTracking, true);
+  assert.equal(mixed.wholesaleRuleMode, 'PACK_AND_QTY');
+  assert.equal(mixed.allowDelivery, true);
+
+  const modes = getAllowedSellingModesForShopTypes(mixed.enabledShopTypes).map((m) => m.code);
+  assert.ok(modes.includes('APPAREL_SIZE_COLOR'));
+  assert.ok(modes.includes('WEIGHT_BULK'));
+  assert.ok(modes.includes('PIECE_CARTON_DLC'));
+
+  const categories = getSuggestedCategoriesForShopTypes(mixed.enabledShopTypes).map((c) => c.name);
+  assert.ok(categories.includes('Vêtements & Habits'));
+  assert.ok(categories.includes('Céréales, Sucre & Vrac au Poids'));
+  assert.ok(categories.includes('Huiles & Liquides au Litre'));
+});

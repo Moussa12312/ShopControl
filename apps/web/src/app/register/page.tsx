@@ -1050,7 +1050,10 @@ export default function RegisterMerchantPage() {
                     • Boutique : <strong>{form.shopName}</strong>
                   </p>
                   <p className="truncate">
-                    • Type : <strong>{SHOP_TYPE_SHORT_LABELS[form.shopType]}</strong>
+                    • Type(s) :{' '}
+                    <strong>
+                      {form.enabledShopTypes.map((t) => SHOP_TYPE_SHORT_LABELS[t]).join(' + ')}
+                    </strong>
                   </p>
                   <p className="truncate">
                     • Formule :{' '}

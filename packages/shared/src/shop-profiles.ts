@@ -1542,11 +1542,31 @@ export function normalizeBusinessProfile(
 
   const allowDelivery = canShopDeliver(safeType, enabledShopTypes);
 
+  // Fusionne le mode de gros sur l'ensemble des rayons sélectionnés
+  const hasPackSupport = enabledShopTypes.some(
+    (t) =>
+      SHOP_TYPE_PRESETS[t].wholesaleRuleMode === 'PACK_ONLY' ||
+      SHOP_TYPE_PRESETS[t].wholesaleRuleMode === 'PACK_AND_QTY',
+  );
+  const hasQtySupport = enabledShopTypes.some(
+    (t) =>
+      SHOP_TYPE_PRESETS[t].wholesaleRuleMode === 'QTY_ONLY' ||
+      SHOP_TYPE_PRESETS[t].wholesaleRuleMode === 'PACK_AND_QTY',
+  );
+  const mergedWholesaleRuleMode: WholesaleRuleMode =
+    hasPackSupport && hasQtySupport
+      ? 'PACK_AND_QTY'
+      : hasPackSupport
+        ? 'PACK_ONLY'
+        : hasQtySupport
+          ? 'QTY_ONLY'
+          : preset.wholesaleRuleMode;
+
   const wholesaleRuleMode: WholesaleRuleMode =
     typeof obj.wholesaleRuleMode === 'string' &&
       (WHOLESALE_RULE_MODES as readonly string[]).includes(obj.wholesaleRuleMode)
       ? (obj.wholesaleRuleMode as WholesaleRuleMode)
-      : preset.wholesaleRuleMode;
+      : mergedWholesaleRuleMode;
 
   const defaultWholesaleMinQty =
     typeof obj.defaultWholesaleMinQty === 'number' && Number.isFinite(obj.defaultWholesaleMinQty)
