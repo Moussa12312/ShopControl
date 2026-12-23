@@ -8,6 +8,11 @@ export const SHOP_TYPES = [
   'HARDWARE',
   'ELECTRONICS',
   'AUTOMOTIVE',
+  'TOYS',
+  'STATIONERY',
+  'HOME_DECOR',
+  'PHARMACY',
+  'AGRICULTURE',
   'GENERAL',
 ] as const;
 export type ShopType = (typeof SHOP_TYPES)[number];
@@ -23,6 +28,11 @@ export const SHOP_TYPE_LABELS: Record<ShopType, string> = {
   HARDWARE: 'Quincaillerie, Matériaux BTP & Outillage',
   ELECTRONICS: 'Électronique, Téléphonie, Info & Électroménager',
   AUTOMOTIVE: 'Véhicules, Motos, Pièces Auto & Lubrifiants',
+  TOYS: 'Jouets, Jeux, Puériculture & Cadeaux',
+  STATIONERY: 'Librairie, Papeterie & Fournitures scolaires',
+  HOME_DECOR: 'Maison, Ameublement, Vaisselle & Décoration',
+  PHARMACY: 'Parapharmacie, Santé & Dépôt médical',
+  AGRICULTURE: 'Agriculture, Élevage & Intrants',
   GENERAL: 'Commerce général / Multi-rayons',
 };
 
@@ -34,6 +44,11 @@ export const SHOP_TYPE_SHORT_LABELS: Record<ShopType, string> = {
   HARDWARE: 'Quincaillerie & BTP',
   ELECTRONICS: 'Électronique & Téléphonie',
   AUTOMOTIVE: 'Auto, Moto & Pièces',
+  TOYS: 'Jouets & Cadeaux',
+  STATIONERY: 'Librairie & Papeterie',
+  HOME_DECOR: 'Maison & Déco',
+  PHARMACY: 'Parapharmacie & Santé',
+  AGRICULTURE: 'Agriculture & Élevage',
   GENERAL: 'Multi-rayons',
 };
 
@@ -52,6 +67,16 @@ export const SHOP_TYPE_DESCRIPTIONS: Record<ShopType, string> = {
     'Téléphones, tablettes & ordinateurs (Marque, Modèle/Go, IMEI obligatoire & Garantie), TV/électroménager/solaire & accessoires tech.',
   AUTOMOTIVE:
     'Voitures, motos & tricycles (Marque, Modèle/Année, N° Châssis VIN & Garantie), pièces détachées, pneus, batteries & huiles moteur.',
+  TOYS:
+    'Jouets enfants, peluches, jeux éducatifs, puériculture/layettes, consoles & articles de fête (pièce, coffret, douzaine/carton, âge conseillé).',
+  STATIONERY:
+    'Cahiers, stylos, livres scolaires, rames de papier, cartables & fournitures de bureau (pièce, boîte, douzaine & carton).',
+  HOME_DECOR:
+    'Meubles, matelas, vaisselle/marmites, rideaux au mètre, tapis & décoration (multi-photos, dimensions, couleurs & garantie).',
+  PHARMACY:
+    'Parapharmacie, compléments, premiers secours, matériel médical & herboristerie avec suivi des lots et dates de péremption (DLC FEFO).',
+  AGRICULTURE:
+    'Engrais (sac 50 kg / kg), semences, aliments bétail/volaille, produits phytosanitaires (DLC), arrosage & outillage agricole.',
   GENERAL:
     'Débloque toutes les familles de catégories pour les boutiques multi-activités.',
 };
@@ -82,6 +107,11 @@ export const CATEGORY_SELLING_MODES = [
   'TECH_SERIAL_WARRANTY',
   'VEHICLE_VIN_WARRANTY',
   'AUTO_PART',
+  'TOYS_GIFT',
+  'STATIONERY_SUPPLY',
+  'HOME_FURNITURE',
+  'PHARMA_HEALTH_DLC',
+  'AGRI_INPUT_BULK',
   'STANDARD_PIECE',
 ] as const;
 
@@ -195,8 +225,8 @@ export const CATEGORY_SELLING_MODE_SPECS: Record<CategorySellingMode, CategorySe
     code: 'PIECE_CARTON',
     label: 'À la Pièce / Paquet + Douzaine / Carton (Gros)',
     shortLabel: 'Pièce / Paquet · Douzaine / Carton',
-    description: 'Brosses à dents, savons, lessive OMO, javel, piles, visserie, fournitures.',
-    shopTypes: ['STREET_SHOP', 'GROCERY', 'COSMETICS', 'HARDWARE', 'GENERAL'],
+    description: 'Brosses à dents, savons, lessive OMO, javel, piles, visserie, articles de fête, fournitures.',
+    shopTypes: ['STREET_SHOP', 'GROCERY', 'COSMETICS', 'HARDWARE', 'TOYS', 'STATIONERY', 'HOME_DECOR', 'GENERAL'],
     defaultUnit: 'pièce',
     suggestedUnits: ['pièce', 'paquet', 'sachet', 'boîte', 'kg'],
     defaultBulkUnitLabel: 'douzaine',
@@ -317,8 +347,8 @@ export const CATEGORY_SELLING_MODE_SPECS: Record<CategorySellingMode, CategorySe
     code: 'FABRIC_METER_COLOR',
     label: 'Tissus, Bazin & Pagnes (Au Mètre ou Complet + Couleurs)',
     shortLabel: 'Mètre / Complet · Couleurs',
-    description: 'Bazin riche, wax, pagnes, tissus au mètre ou en coupon complet.',
-    shopTypes: ['FASHION', 'GENERAL'],
+    description: 'Bazin riche, wax, pagnes, rideaux & tissus d’ameublement au mètre ou en coupon.',
+    shopTypes: ['FASHION', 'HOME_DECOR', 'GENERAL'],
     defaultUnit: 'mètre',
     suggestedUnits: ['mètre', 'complet', 'yard'],
     defaultBulkUnitLabel: 'rouleau',
@@ -343,8 +373,8 @@ export const CATEGORY_SELLING_MODE_SPECS: Record<CategorySellingMode, CategorySe
     code: 'FASHION_ACCESSORY',
     label: 'Accessoires Mode (Pièce, Marque & Couleurs — sans tailles)',
     shortLabel: 'Pièce · Marque · Couleurs',
-    description: 'Montres, lunettes, casquettes, chapeaux, sacs à main, ceintures, bijoux, portefeuilles.',
-    shopTypes: ['FASHION', 'GENERAL'],
+    description: 'Montres, lunettes, casquettes, chapeaux, sacs à main, cartables, ceintures, bijoux, portefeuilles.',
+    shopTypes: ['FASHION', 'ELECTRONICS', 'STATIONERY', 'TOYS', 'GENERAL'],
     defaultUnit: 'pièce',
     suggestedUnits: ['pièce', 'paire', 'coffret'],
     defaultBulkUnitLabel: null,
@@ -369,8 +399,8 @@ export const CATEGORY_SELLING_MODE_SPECS: Record<CategorySellingMode, CategorySe
     code: 'HARDWARE_MATERIAL',
     label: 'Matériaux BTP (Sac / Barre / Pot / m² + Tonne / Botte / Carton + Calibre)',
     shortLabel: 'Sac/Barre/m² · Tonne/Botte · Calibre',
-    description: 'Ciment, fer à béton, tôles, carreaux, peinture, plâtre, briques.',
-    shopTypes: ['HARDWARE', 'GENERAL'],
+    description: 'Ciment, fer à béton, tôles, carreaux, peinture, plâtre, briques, matériel d’irrigation.',
+    shopTypes: ['HARDWARE', 'AGRICULTURE', 'GENERAL'],
     defaultUnit: 'sac',
     suggestedUnits: ['sac', 'barre', 'pot', 'm²', 'feuille', 'pièce'],
     defaultBulkUnitLabel: 'tonne',
@@ -421,8 +451,8 @@ export const CATEGORY_SELLING_MODE_SPECS: Record<CategorySellingMode, CategorySe
     code: 'TECH_SERIAL_WARRANTY',
     label: 'Appareils Tech, Électroménager & Machines (Marque, Modèle, Garantie & IMEI/Série)',
     shortLabel: 'Pièce · Marque/Modèle · Garantie & IMEI',
-    description: 'Téléphones, ordinateurs, tablettes, TV, frigos, clims, panneaux solaires, perceuses.',
-    shopTypes: ['ELECTRONICS', 'HARDWARE', 'GENERAL'],
+    description: 'Téléphones, ordinateurs, tablettes, consoles, TV, frigos, clims, panneaux solaires, perceuses.',
+    shopTypes: ['ELECTRONICS', 'HARDWARE', 'TOYS', 'GENERAL'],
     defaultUnit: 'pièce',
     suggestedUnits: ['pièce', 'kit'],
     defaultBulkUnitLabel: null,
@@ -501,12 +531,160 @@ export const CATEGORY_SELLING_MODE_SPECS: Record<CategorySellingMode, CategorySe
     serialRequiredByDefault: false,
     showPosFavoriteToggle: false,
   },
+  TOYS_GIFT: {
+    code: 'TOYS_GIFT',
+    label: 'Jouets, Peluches, Puériculture & Cadeaux (Couleurs, Âge conseillé & Carton/Douzaine)',
+    shortLabel: 'Pièce / Coffret · Âge · Carton',
+    description: 'Jouets enfants, peluches, jeux éducatifs, layettes, biberons, articles de fête.',
+    shopTypes: ['TOYS', 'GENERAL'],
+    defaultUnit: 'pièce',
+    suggestedUnits: ['pièce', 'boîte', 'coffret', 'paquet'],
+    defaultBulkUnitLabel: 'carton',
+    multiPhotos: true,
+    sizeMode: 'NONE',
+    showColors: true,
+    showBrand: true,
+    showModel: false,
+    showVolumeDimension: true,
+    volumeLabelTitle: 'Âge conseillé / Dimensions',
+    volumePlaceholder: 'Ex. 3+ ans · 30 cm, 0-12 mois…',
+    showBulkPackaging: true,
+    showAmountFractionalSale: false,
+    defaultAllowFractionalSale: false,
+    showExpiryDlc: false,
+    showWarranty: false,
+    showSerialNumber: false,
+    serialRequiredByDefault: false,
+    showPosFavoriteToggle: true,
+  },
+  STATIONERY_SUPPLY: {
+    code: 'STATIONERY_SUPPLY',
+    label: 'Librairie, Papeterie & Fournitures (Unité / Paquet + Boîte / Carton + Niveau)',
+    shortLabel: 'Pièce / Paquet · Carton · Niveau',
+    description: 'Cahiers, livres scolaires, stylos, crayons, rames de papier, fournitures de bureau.',
+    shopTypes: ['STATIONERY', 'GENERAL'],
+    defaultUnit: 'pièce',
+    suggestedUnits: ['pièce', 'cahier', 'livre', 'boîte', 'paquet', 'rame'],
+    defaultBulkUnitLabel: 'carton',
+    multiPhotos: false,
+    sizeMode: 'NONE',
+    showColors: true,
+    showBrand: true,
+    showModel: true,
+    modelLabel: 'Niveau / Format / Référence',
+    modelPlaceholder: 'Ex. 200 pages A4, Terminale S, Bleu 0.7mm…',
+    showVolumeDimension: false,
+    showBulkPackaging: true,
+    showAmountFractionalSale: false,
+    defaultAllowFractionalSale: false,
+    showExpiryDlc: false,
+    showWarranty: false,
+    showSerialNumber: false,
+    serialRequiredByDefault: false,
+    showPosFavoriteToggle: true,
+  },
+  HOME_FURNITURE: {
+    code: 'HOME_FURNITURE',
+    label: 'Maison, Meubles, Matelas, Vaisselle & Déco (Dimensions, Couleurs, Garantie & Carton)',
+    shortLabel: 'Pièce / Ensemble · Dimensions · Garantie',
+    description: 'Meubles, salons, lits, matelas, marmites, assiettes, verres, luminaires & décoration.',
+    shopTypes: ['HOME_DECOR', 'GENERAL'],
+    defaultUnit: 'pièce',
+    suggestedUnits: ['pièce', 'ensemble', 'paire', 'boîte', 'rouleau'],
+    defaultBulkUnitLabel: 'carton',
+    multiPhotos: true,
+    sizeMode: 'NONE',
+    showColors: true,
+    showBrand: true,
+    showModel: true,
+    modelLabel: 'Matière / Gamme',
+    modelPlaceholder: 'Ex. Bois massif, Inox, Velours, 2 places…',
+    showVolumeDimension: true,
+    volumeLabelTitle: 'Dimensions / Capacité',
+    volumePlaceholder: 'Ex. 190×140 cm, 6 places, 5 Litres…',
+    showBulkPackaging: true,
+    showAmountFractionalSale: false,
+    defaultAllowFractionalSale: false,
+    showExpiryDlc: false,
+    showWarranty: true,
+    showSerialNumber: false,
+    serialRequiredByDefault: false,
+    showPosFavoriteToggle: false,
+  },
+  PHARMA_HEALTH_DLC: {
+    code: 'PHARMA_HEALTH_DLC',
+    label: 'Parapharmacie & Santé (Boîte / Plaquette / Flacon + Dosage + Péremption DLC FEFO)',
+    shortLabel: 'Boîte/Plaquette · Dosage · DLC FEFO',
+    description: 'Parapharmacie, vitamines, sirops, pansements, matériel médical & herboristerie.',
+    shopTypes: ['PHARMACY', 'GENERAL'],
+    defaultUnit: 'boîte',
+    suggestedUnits: ['boîte', 'plaquette', 'flacon', 'tube', 'sachet', 'pièce'],
+    defaultBulkUnitLabel: 'carton',
+    multiPhotos: false,
+    sizeMode: 'NONE',
+    showColors: false,
+    showBrand: true,
+    showModel: true,
+    modelLabel: 'Forme / Usage / Principe actif',
+    modelPlaceholder: 'Ex. Comprimés, Sirop, Crème dermique, Thermomètre…',
+    showVolumeDimension: true,
+    volumeLabelTitle: 'Dosage / Contenance',
+    volumePlaceholder: 'Ex. 500 mg, 100 ml, boîte de 20…',
+    showBulkPackaging: true,
+    showAmountFractionalSale: false,
+    defaultAllowFractionalSale: false,
+    showExpiryDlc: true,
+    showWarranty: false,
+    showSerialNumber: false,
+    serialRequiredByDefault: false,
+    showPosFavoriteToggle: true,
+  },
+  AGRI_INPUT_BULK: {
+    code: 'AGRI_INPUT_BULK',
+    label: 'Agriculture & Élevage (Sac / kg / Litre + Vente au montant + Péremption DLC)',
+    shortLabel: 'Sac / kg / L · Montant · DLC',
+    description: 'Engrais, semences, aliments bétail/volaille, produits phytosanitaires & vétérinaires.',
+    shopTypes: ['AGRICULTURE', 'GENERAL'],
+    defaultUnit: 'sac',
+    suggestedUnits: ['sac', 'kg', 'L', 'bidon', 'sachet', 'pièce'],
+    defaultBulkUnitLabel: 'tonne',
+    multiPhotos: false,
+    sizeMode: 'NONE',
+    showColors: false,
+    showBrand: true,
+    showModel: false,
+    showVolumeDimension: true,
+    volumeLabelTitle: 'Format / Poids / Composition',
+    volumePlaceholder: 'Ex. Sac 50 kg, NPK 15-15-15, Bidon 1L…',
+    showBulkPackaging: true,
+    showAmountFractionalSale: true,
+    defaultAllowFractionalSale: true,
+    showExpiryDlc: true,
+    showWarranty: false,
+    showSerialNumber: false,
+    serialRequiredByDefault: false,
+    showPosFavoriteToggle: true,
+  },
   STANDARD_PIECE: {
     code: 'STANDARD_PIECE',
     label: 'Article standard à la pièce (Photo, Nom, Description, Prix & Stock)',
     shortLabel: 'Standard à la pièce',
     description: 'Articles courants vendus simplement à l’unité ou par pièce.',
-    shopTypes: ['STREET_SHOP', 'FASHION', 'GROCERY', 'COSMETICS', 'HARDWARE', 'ELECTRONICS', 'AUTOMOTIVE', 'GENERAL'],
+    shopTypes: [
+      'STREET_SHOP',
+      'FASHION',
+      'GROCERY',
+      'COSMETICS',
+      'HARDWARE',
+      'ELECTRONICS',
+      'AUTOMOTIVE',
+      'TOYS',
+      'STATIONERY',
+      'HOME_DECOR',
+      'PHARMACY',
+      'AGRICULTURE',
+      'GENERAL',
+    ],
     defaultUnit: 'pièce',
     suggestedUnits: ['pièce', 'unité', 'paquet', 'boîte'],
     defaultBulkUnitLabel: null,
@@ -688,6 +866,121 @@ export const SHOP_TYPE_CATEGORY_TEMPLATES: Record<ShopType, SuggestedCategoryTem
       description: 'Huiles moteur 1L/4L/5L, liquide de frein, graisse (au bidon, litre ou carton)',
     },
   ],
+  TOYS: [
+    {
+      name: 'Jouets, Peluches & Jeux éducatifs',
+      sellingMode: 'TOYS_GIFT',
+      description: 'Jouets enfants, peluches, puzzles, poupées, voitures miniatures (Couleurs, Âge & Carton)',
+    },
+    {
+      name: 'Puériculture, Layettes & Bébé',
+      sellingMode: 'TOYS_GIFT',
+      description: 'Biberons, poussettes, berceaux, accessoires bébé & coffrets naissance',
+    },
+    {
+      name: 'Jeux vidéo, Consoles & Électronique enfants',
+      sellingMode: 'TECH_SERIAL_WARRANTY',
+      description: 'Consoles, tablettes enfants, drones, jeux vidéo (Marque, Modèle & Garantie)',
+    },
+    {
+      name: 'Articles de fête, Cartables & Cadeaux',
+      sellingMode: 'PIECE_CARTON',
+      description: 'Ballons, décorations anniversaire, coffrets cadeaux (pièce / douzaine / carton)',
+    },
+  ],
+  STATIONERY: [
+    {
+      name: 'Cahiers, Copies & Rames de papier',
+      sellingMode: 'STATIONERY_SUPPLY',
+      description: 'Cahiers 100/200 pages, feuilles doubles, rames A4 (à la pièce, paquet ou carton)',
+    },
+    {
+      name: 'Stylos, Crayons & Matériel de bureau',
+      sellingMode: 'STATIONERY_SUPPLY',
+      description: 'Stylos, marqueurs, règles, classeurs, agrafeuses (pièce, boîte ou douzaine)',
+    },
+    {
+      name: 'Livres, Manuels scolaires & Romans',
+      sellingMode: 'STATIONERY_SUPPLY',
+      description: 'Manuels scolaires primaire/lycée, dictionnaires, livres parascolaires',
+    },
+    {
+      name: 'Cartables, Sacs & Trousses',
+      sellingMode: 'FASHION_ACCESSORY',
+      description: 'Sacs à dos scolaires, trousses, cartables (Marque & Couleurs)',
+    },
+  ],
+  HOME_DECOR: [
+    {
+      name: 'Meubles, Salons, Lits & Matelas',
+      sellingMode: 'HOME_FURNITURE',
+      description: 'Canapés, lits, matelas orthopédiques, tables, armoires (Dimensions, Couleurs & Garantie)',
+    },
+    {
+      name: 'Vaisselle, Marmites & Cuisine',
+      sellingMode: 'HOME_FURNITURE',
+      description: 'Marmites, assiettes, verres, thermos, plats & ustensiles (pièce, ensemble ou carton)',
+    },
+    {
+      name: 'Rideaux, Tissus d’ameublement & Tapis',
+      sellingMode: 'FABRIC_METER_COLOR',
+      description: 'Rideaux au mètre ou en panneau complet, draps, tapis de salon (Couleurs & Longueur)',
+    },
+    {
+      name: 'Décoration, Éclairage & Rangement',
+      sellingMode: 'HOME_FURNITURE',
+      description: 'Lustres, lampes, horloges, miroirs, paniers & objets déco',
+    },
+  ],
+  PHARMACY: [
+    {
+      name: 'Parapharmacie & Soins quotidiens',
+      sellingMode: 'PHARMA_HEALTH_DLC',
+      description: 'Soins dermatologiques, antiseptiques, hygiène médicale (Boîte/Flacon, Dosage & DLC)',
+    },
+    {
+      name: 'Compléments, Vitamines & Nutrition',
+      sellingMode: 'PHARMA_HEALTH_DLC',
+      description: 'Vitamines, fortifiants, laits infantiles spéciaux, infusions (Lots FEFO & DLC)',
+    },
+    {
+      name: 'Premiers secours, Pansements & Matériel médical',
+      sellingMode: 'PHARMA_HEALTH_DLC',
+      description: 'Tensiomètres, thermomètres, bandes, seringues, gants, trousses de secours',
+    },
+    {
+      name: 'Herboristerie & Produits naturels',
+      sellingMode: 'PHARMA_HEALTH_DLC',
+      description: 'Tisanes, baumes, huiles essentielles & remèdes naturels datés',
+    },
+  ],
+  AGRICULTURE: [
+    {
+      name: 'Engrais & Amendements (Sac / kg)',
+      sellingMode: 'AGRI_INPUT_BULK',
+      description: 'Urée, NPK, engrais organiques (sac 50 kg, tonne, kg ou vente au montant)',
+    },
+    {
+      name: 'Semences, Graines & Plants',
+      sellingMode: 'AGRI_INPUT_BULK',
+      description: 'Semences maïs, riz, maraîchage (sachet, kg, sac & date limite)',
+    },
+    {
+      name: 'Aliments bétail, Volaille & Vétérinaire',
+      sellingMode: 'AGRI_INPUT_BULK',
+      description: 'Provende poulets/poissons, tourteaux, vitamines & produits vétérinaires (DLC)',
+    },
+    {
+      name: 'Produits phytosanitaires & Traitement',
+      sellingMode: 'AGRI_INPUT_BULK',
+      description: 'Herbicides, insecticides, fongicides (bidon, litre, carton & DLC)',
+    },
+    {
+      name: 'Matériel agricole & Irrigation',
+      sellingMode: 'HARDWARE_MATERIAL',
+      description: 'Pulvérisateurs, tuyaux goutte-à-goutte, motopompes, bâches & petit outillage',
+    },
+  ],
   GENERAL: [
     {
       name: 'Vêtements & Mode',
@@ -715,6 +1008,31 @@ export const SHOP_TYPE_CATEGORY_TEMPLATES: Record<ShopType, SuggestedCategoryTem
       description: 'Flacons/pots avec marque, ml/g et DLC',
     },
     {
+      name: 'Jouets, Jeux & Cadeaux',
+      sellingMode: 'TOYS_GIFT',
+      description: 'Jouets enfants, peluches, puériculture & articles de fête (pièce, carton & âge)',
+    },
+    {
+      name: 'Librairie & Fournitures scolaires',
+      sellingMode: 'STATIONERY_SUPPLY',
+      description: 'Cahiers, stylos, livres & papeterie (pièce, boîte & carton)',
+    },
+    {
+      name: 'Maison, Meubles & Vaisselle',
+      sellingMode: 'HOME_FURNITURE',
+      description: 'Meubles, matelas, vaisselle & déco (dimensions, couleurs & carton)',
+    },
+    {
+      name: 'Parapharmacie & Santé (DLC)',
+      sellingMode: 'PHARMA_HEALTH_DLC',
+      description: 'Boîtes, flacons & premiers secours avec dosage et suivi DLC',
+    },
+    {
+      name: 'Agriculture & Intrants (Sac / kg)',
+      sellingMode: 'AGRI_INPUT_BULK',
+      description: 'Engrais, semences & aliments bétail (sac, kg, montant & DLC)',
+    },
+    {
       name: 'Téléphones, Électronique & Machines',
       sellingMode: 'TECH_SERIAL_WARRANTY',
       description: 'Appareils avec marque, modèle, garantie et N° de série / IMEI',
@@ -735,6 +1053,11 @@ export const SHOP_TYPE_SUGGESTED_CATEGORIES: Record<ShopType, string[]> = {
   HARDWARE: SHOP_TYPE_CATEGORY_TEMPLATES.HARDWARE.map((c) => c.name),
   ELECTRONICS: SHOP_TYPE_CATEGORY_TEMPLATES.ELECTRONICS.map((c) => c.name),
   AUTOMOTIVE: SHOP_TYPE_CATEGORY_TEMPLATES.AUTOMOTIVE.map((c) => c.name),
+  TOYS: SHOP_TYPE_CATEGORY_TEMPLATES.TOYS.map((c) => c.name),
+  STATIONERY: SHOP_TYPE_CATEGORY_TEMPLATES.STATIONERY.map((c) => c.name),
+  HOME_DECOR: SHOP_TYPE_CATEGORY_TEMPLATES.HOME_DECOR.map((c) => c.name),
+  PHARMACY: SHOP_TYPE_CATEGORY_TEMPLATES.PHARMACY.map((c) => c.name),
+  AGRICULTURE: SHOP_TYPE_CATEGORY_TEMPLATES.AGRICULTURE.map((c) => c.name),
   GENERAL: SHOP_TYPE_CATEGORY_TEMPLATES.GENERAL.map((c) => c.name),
 };
 
@@ -881,6 +1204,91 @@ export const SHOP_TYPE_PRESETS: Record<ShopType, BusinessProfileConfig> = {
     defaultUnits: ['unité', 'pièce', 'paire', 'bidon', 'L'],
     enabledShopTypes: ['AUTOMOTIVE'],
   },
+  TOYS: {
+    enableSizes: false,
+    enableColors: true,
+    enableMultiPhotos: true,
+    enableBulkUnits: true,
+    enableAmountSale: false,
+    enableExpiryTracking: false,
+    enableSerialWarranty: true,
+    enableBrandModel: true,
+    enableFastPosFavorites: true,
+    allowDelivery: true,
+    wholesaleRuleMode: 'PACK_AND_QTY',
+    defaultWholesaleMinQty: 4,
+    storefrontLayout: 'GALLERY',
+    defaultUnits: ['pièce', 'boîte', 'coffret', 'paquet', 'carton'],
+    enabledShopTypes: ['TOYS'],
+  },
+  STATIONERY: {
+    enableSizes: false,
+    enableColors: true,
+    enableMultiPhotos: true,
+    enableBulkUnits: true,
+    enableAmountSale: false,
+    enableExpiryTracking: false,
+    enableSerialWarranty: false,
+    enableBrandModel: true,
+    enableFastPosFavorites: true,
+    allowDelivery: true,
+    wholesaleRuleMode: 'PACK_AND_QTY',
+    defaultWholesaleMinQty: 6,
+    storefrontLayout: 'QUICK_LIST',
+    defaultUnits: ['pièce', 'cahier', 'livre', 'boîte', 'paquet', 'rame'],
+    enabledShopTypes: ['STATIONERY'],
+  },
+  HOME_DECOR: {
+    enableSizes: false,
+    enableColors: true,
+    enableMultiPhotos: true,
+    enableBulkUnits: true,
+    enableAmountSale: false,
+    enableExpiryTracking: false,
+    enableSerialWarranty: true,
+    enableBrandModel: true,
+    enableFastPosFavorites: false,
+    allowDelivery: true,
+    wholesaleRuleMode: 'PACK_AND_QTY',
+    defaultWholesaleMinQty: 3,
+    storefrontLayout: 'GALLERY',
+    defaultUnits: ['pièce', 'ensemble', 'mètre', 'paire', 'carton'],
+    enabledShopTypes: ['HOME_DECOR'],
+  },
+  PHARMACY: {
+    enableSizes: false,
+    enableColors: false,
+    enableMultiPhotos: true,
+    enableBulkUnits: true,
+    enableAmountSale: false,
+    enableExpiryTracking: true,
+    enableSerialWarranty: false,
+    enableBrandModel: true,
+    enableFastPosFavorites: true,
+    allowDelivery: true,
+    wholesaleRuleMode: 'PACK_AND_QTY',
+    defaultWholesaleMinQty: 5,
+    storefrontLayout: 'QUICK_LIST',
+    defaultUnits: ['boîte', 'plaquette', 'flacon', 'tube', 'sachet', 'pièce'],
+    enabledShopTypes: ['PHARMACY'],
+  },
+  AGRICULTURE: {
+    enableSizes: false,
+    enableColors: false,
+    enableMultiPhotos: false,
+    enableBulkUnits: true,
+    enableAmountSale: true,
+    enableExpiryTracking: true,
+    enableSerialWarranty: true,
+    enableBrandModel: true,
+    enableFastPosFavorites: true,
+    allowDelivery: true,
+    wholesaleRuleMode: 'PACK_AND_QTY',
+    defaultWholesaleMinQty: 5,
+    storefrontLayout: 'QUICK_LIST',
+    defaultUnits: ['sac', 'kg', 'L', 'bidon', 'sachet', 'pièce'],
+    enabledShopTypes: ['AGRICULTURE'],
+  },
   GENERAL: {
     enableSizes: true,
     enableColors: true,
@@ -947,16 +1355,16 @@ export function normalizeCategorySellingMode(
     if (/(tissu|bazin|pagne|wax)/.test(lower)) {
       return 'FABRIC_METER_COLOR';
     }
-    if (/(montre|lunette|casquette|sac|ceinture|bijou|accessoire mode)/.test(lower)) {
+    if (/(montre|lunette|casquette|\bsacs?\b|ceinture|bijou|accessoire mode)/.test(lower)) {
       return 'FASHION_ACCESSORY';
     }
-    if (/(sucre|riz|céréale|farine|mil|maïs|sel|haricot|arachide|vrac|poids)/.test(lower)) {
+    if (/(sucre|\briz\b|céréale|farine|\bmil\b|maïs|\bsel\b|haricot|arachide|vrac|poids)/.test(lower)) {
       return 'WEIGHT_BULK';
     }
     if (/(huile|liquide)/.test(lower) && !/(moteur|auto)/.test(lower)) {
       return 'VOLUME_BULK';
     }
-    if (/(lait|conserve|sardine|pâte|tomate|boisson|eau|jus|soda|yaourt|biscuit|épicerie)/.test(lower)) {
+    if (/(lait|conserve|sardine|pâte|tomate|boisson|\beau\b|\bjus\b|soda|yaourt|biscuit|épicerie)/.test(lower)) {
       return 'PIECE_CARTON_DLC';
     }
     if (/(pommade|crème|shampoing|parfum|déodorant|soin|lotion)/.test(lower)) {
@@ -965,10 +1373,10 @@ export function normalizeCategorySellingMode(
     if (/(maquillage|mèche|perruque|rouge à lèvres|vernis)/.test(lower)) {
       return 'COSMETIC_SHADE';
     }
-    if (/(brosse|dentifrice|savon|hygiène|omo|javel|visserie|clou)/.test(lower)) {
+    if (/(brosse|dentifrice|savon|hygiène|\bomo\b|javel|visserie|clou)/.test(lower)) {
       return 'PIECE_CARTON';
     }
-    if (/(ciment|fer|tôle|carreau|peinture|matériau|brique)/.test(lower)) {
+    if (/(ciment|\bfer\b|tôle|carreau|peinture|matériau|brique)/.test(lower)) {
       return 'HARDWARE_MATERIAL';
     }
     if (/(câble|tuyau|grillage|découpe|mètre)/.test(lower)) {
@@ -980,8 +1388,23 @@ export function normalizeCategorySellingMode(
     if (/(pneu|pièce auto|batterie auto|lubrifiant|huile moteur)/.test(lower)) {
       return 'AUTO_PART';
     }
-    if (/(téléphone|smartphone|ordinateur|tablette|tv|électroménager|frigo|clim|solaire|machine|outillage)/.test(lower)) {
+    if (/(téléphone|smartphone|ordinateur|tablette|\btv\b|électroménager|frigo|clim|solaire|machine|outillage)/.test(lower)) {
       return 'TECH_SERIAL_WARRANTY';
+    }
+    if (/(jouet|peluche|poupée|puériculture|biberon|cadeau|fête)/.test(lower)) {
+      return 'TOYS_GIFT';
+    }
+    if (/(cahier|stylo|crayon|livre|manuel|papeterie|librairie|rame|bureau)/.test(lower)) {
+      return 'STATIONERY_SUPPLY';
+    }
+    if (/(meuble|salon|matelas|\blits?\b|armoire|vaisselle|marmite|assiette|déco|lustre)/.test(lower)) {
+      return 'HOME_FURNITURE';
+    }
+    if (/(pharma|santé|vitamine|sirop|comprimé|pansement|médic|herboristerie)/.test(lower)) {
+      return 'PHARMA_HEALTH_DLC';
+    }
+    if (/(engrais|semence|bétail|volaille|provende|phyto|agric|vétérinaire)/.test(lower)) {
+      return 'AGRI_INPUT_BULK';
     }
   }
 
@@ -1003,6 +1426,16 @@ export function normalizeCategorySellingMode(
       return 'TECH_SERIAL_WARRANTY';
     case 'AUTOMOTIVE':
       return 'VEHICLE_VIN_WARRANTY';
+    case 'TOYS':
+      return 'TOYS_GIFT';
+    case 'STATIONERY':
+      return 'STATIONERY_SUPPLY';
+    case 'HOME_DECOR':
+      return 'HOME_FURNITURE';
+    case 'PHARMACY':
+      return 'PHARMA_HEALTH_DLC';
+    case 'AGRICULTURE':
+      return 'AGRI_INPUT_BULK';
     default:
       return 'STANDARD_PIECE';
   }
@@ -1209,6 +1642,26 @@ const SHOP_WHOLESALE_HINTS: Record<
   AUTOMOTIVE: {
     recommendedPackLabel: 'carton',
     hintFr: 'Tarif gros par carton de bidons/pièces ou dès un minimum du même article (ex : 4 bougies).',
+  },
+  TOYS: {
+    recommendedPackLabel: 'carton',
+    hintFr: 'Idéal pour vendre des jouets et articles de fête à la pièce, en douzaine ou en carton complet.',
+  },
+  STATIONERY: {
+    recommendedPackLabel: 'carton',
+    hintFr: 'Gérez facilement la vente au cahier/stylo à l’unité ou par paquet/carton pour les écoles.',
+  },
+  HOME_DECOR: {
+    recommendedPackLabel: 'carton',
+    hintFr: 'Proposez la vaisselle en carton/douzaine ou un tarif gros dès X pièces pour les meubles.',
+  },
+  PHARMACY: {
+    recommendedPackLabel: 'carton',
+    hintFr: 'Vente par boîte/plaquette au détail ou en carton complet avec seuil gros pour dépôts.',
+  },
+  AGRICULTURE: {
+    recommendedPackLabel: 'tonne',
+    hintFr: 'Tarif gros par tonne/lot de sacs ou dès une quantité minimale d’engrais/semences.',
   },
   GENERAL: {
     recommendedPackLabel: 'carton',
