@@ -27,6 +27,7 @@ import {
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { AppShell } from '@/components/layout/AppShell';
+import { PartnerPageHeader } from '@/components/partner/PartnerPageHeader';
 
 const PLAN_PRICING_MATRIX: Record<
   SubscriptionPlan,
@@ -151,8 +152,12 @@ export default function PartnerEnrollShopPage() {
   };
 
   return (
-    <AppShell allowedRoles={['PARTNER']} title="Inscrire une boutique">
-      <div className="mx-auto max-w-3xl space-y-6">
+    <AppShell allowedRoles={['PARTNER']} hideHero title="Inscrire une boutique">
+      <div className="mx-auto max-w-3xl space-y-5">
+        <PartnerPageHeader
+          title="Inscrire une boutique"
+          subtitle="Inscription directe sur le terrain avec code provisoire 0–9."
+        />
         {result ? (
           <div className="rounded-3xl border border-emerald-200 bg-white p-6 shadow-sm space-y-6">
             <div className="flex items-start gap-3">

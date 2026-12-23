@@ -23,6 +23,7 @@ import {
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { AppShell } from '@/components/layout/AppShell';
+import { PartnerPageHeader } from '@/components/partner/PartnerPageHeader';
 import { EmptyState, ErrorState, LoadingSkeleton, StatusBadge } from '@/components/ui/StateViews';
 
 interface PartnerReferralRow {
@@ -137,40 +138,36 @@ export default function PartnerShopsPage() {
   });
 
   return (
-    <AppShell allowedRoles={['PARTNER']} title="Mes boutiques">
+    <AppShell allowedRoles={['PARTNER']} hideHero title="Mes boutiques">
       {loading ? (
         <LoadingSkeleton rows={5} />
       ) : error ? (
         <ErrorState message={error} onRetry={load} />
       ) : !data ? null : (
-        <div className="space-y-6">
-          {/* Header & Actions */}
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h1 className="text-xl font-bold text-slate-900">Mes boutiques apportées</h1>
-              <p className="text-sm text-slate-600">
-                Attribution définitive rattachée à votre code{' '}
-                <span className="font-mono font-semibold text-forest-800">{data.partnerCode}</span>.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setShowDisputeForm((v) => !v)}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-              >
-                <AlertCircle className="h-4 w-4 text-amber-600" aria-hidden="true" />
-                Signaler un doublon / litige
-              </button>
-              <Link
-                href="/partner/enroll"
-                className="inline-flex items-center gap-2 rounded-xl bg-forest-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-forest-800 transition"
-              >
-                <PlusCircle className="h-4 w-4 text-limeglow-400" aria-hidden="true" />
-                Inscrire une boutique
-              </Link>
-            </div>
-          </div>
+        <div className="space-y-5">
+          <PartnerPageHeader
+            title="Mes boutiques apportées"
+            subtitle={`Attribution définitive rattachée à votre code ${data.partnerCode}.`}
+            actions={
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowDisputeForm((v) => !v)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                >
+                  <AlertCircle className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                  Signaler un litige
+                </button>
+                <Link
+                  href="/partner/enroll"
+                  className="inline-flex items-center gap-2 rounded-xl bg-forest-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-forest-800 transition"
+                >
+                  <PlusCircle className="h-4 w-4 text-limeglow-400" aria-hidden="true" />
+                  Inscrire
+                </Link>
+              </>
+            }
+          />
 
           {disputeFeedback && (
             <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">

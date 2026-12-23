@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Copy, Download, Link2, MessageCircle, QrCode, ShieldCheck } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { AppShell } from '@/components/layout/AppShell';
+import { PartnerPageHeader } from '@/components/partner/PartnerPageHeader';
 import { ErrorState, LoadingSkeleton } from '@/components/ui/StateViews';
 
 interface PartnerQrPayload {
@@ -59,13 +60,17 @@ export default function PartnerLinkPage() {
     : '';
 
   return (
-    <AppShell allowedRoles={['PARTNER']} title="Mon lien commercial">
+    <AppShell allowedRoles={['PARTNER']} hideHero title="Mon lien commercial">
       {loading ? (
         <LoadingSkeleton rows={4} />
       ) : error ? (
         <ErrorState message={error} onRetry={load} />
       ) : !data ? null : (
-        <div className="mx-auto max-w-4xl space-y-6">
+        <div className="mx-auto max-w-4xl space-y-5">
+          <PartnerPageHeader
+            title="Mon lien & QR Code"
+            subtitle="Partagez votre lien personnel pour rattacher des boutiques en ligne."
+          />
           <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
             <div className="grid grid-cols-1 gap-8 md:grid-cols-[1fr_240px] md:items-center">
               <div className="space-y-5">

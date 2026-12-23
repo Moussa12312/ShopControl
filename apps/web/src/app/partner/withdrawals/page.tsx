@@ -27,6 +27,7 @@ import {
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { AppShell } from '@/components/layout/AppShell';
+import { PartnerPageHeader } from '@/components/partner/PartnerPageHeader';
 import { ImageUploader } from '@/components/ui/ImageUploader';
 import { EmptyState, ErrorState, LoadingSkeleton } from '@/components/ui/StateViews';
 
@@ -223,15 +224,19 @@ export default function PartnerWithdrawalsPage() {
     : { eligible: false, reason: '' };
 
   return (
-    <AppShell allowedRoles={['PARTNER']} title="Mes retraits & KYC">
+    <AppShell allowedRoles={['PARTNER']} hideHero title="Mes retraits">
       {loading ? (
         <LoadingSkeleton rows={5} />
       ) : error ? (
         <ErrorState message={error} onRetry={load} />
       ) : !data ? null : (
-        <div className="space-y-6">
+        <div className="space-y-5">
+          <PartnerPageHeader
+            title="Mes retraits & Compte"
+            subtitle="Demandez un versement dès 10 000 FCFA disponibles (48 à 72h ouvrables)."
+          />
           {/* Solde résumé */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs">
               <p className="flex items-center justify-between text-xs font-semibold text-emerald-700">
                 <span>Disponible au retrait</span>

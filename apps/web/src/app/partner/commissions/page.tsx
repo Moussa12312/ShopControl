@@ -13,6 +13,7 @@ import {
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { AppShell } from '@/components/layout/AppShell';
+import { PartnerPageHeader } from '@/components/partner/PartnerPageHeader';
 import { EmptyState, ErrorState, LoadingSkeleton } from '@/components/ui/StateViews';
 
 interface PartnerCommissionRow {
@@ -82,32 +83,30 @@ export default function PartnerCommissionsPage() {
     .reduce((acc, i) => acc + i.commissionXof, 0);
 
   return (
-    <AppShell allowedRoles={['PARTNER']} title="Mes commissions">
-      <div className="space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">Mes commissions (20 % à vie)</h1>
-            <p className="text-sm text-slate-600">
-              Suivez l’état de chaque commission créditée sur les paiements de vos clients.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
-            <Filter className="h-4 w-4 text-slate-400" aria-hidden="true" />
-            <select
-              aria-label="Filtrer par statut"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-transparent font-semibold text-slate-700 focus:outline-none"
-            >
-              <option value="">Tous les statuts</option>
-              {PARTNER_COMMISSION_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {PARTNER_COMMISSION_STATUS_LABELS[st]}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+    <AppShell allowedRoles={['PARTNER']} hideHero title="Mes commissions">
+      <div className="space-y-5">
+        <PartnerPageHeader
+          title="Mes commissions (20 % à vie)"
+          subtitle="Suivez l’état de chaque commission créditée et le barème officiel."
+          actions={
+            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
+              <Filter className="h-4 w-4 text-slate-400" aria-hidden="true" />
+              <select
+                aria-label="Filtrer par statut"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="bg-transparent font-semibold text-slate-700 focus:outline-none"
+              >
+                <option value="">Tous les statuts</option>
+                {PARTNER_COMMISSION_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {PARTNER_COMMISSION_STATUS_LABELS[st]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          }
+        />
 
         {/* Barre total filtre */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-5 py-3.5 text-sm">

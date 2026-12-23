@@ -155,11 +155,11 @@ const ADMIN_NAV: NavItem[] = [
 
 const PARTNER_NAV: NavItem[] = [
   { href: '/partner', label: 'Tableau de bord', shortLabel: 'Accueil', group: 'Espace partenaire', icon: LayoutDashboard, inMobileDock: true },
-  { href: '/partner/shops', label: 'Mes boutiques', shortLabel: 'Boutiques', group: 'Acquisition', icon: Store, inMobileDock: true },
   { href: '/partner/enroll', label: 'Inscrire une boutique', shortLabel: 'Inscrire', group: 'Acquisition', icon: UserPlus, inMobileDock: true },
-  { href: '/partner/link', label: 'Mon lien', shortLabel: 'Mon lien', group: 'Acquisition', icon: Share2, inMobileDock: true },
-  { href: '/partner/commissions', label: 'Mes commissions', shortLabel: 'Commissions', group: 'Finances', icon: Banknote },
-  { href: '/partner/withdrawals', label: 'Mes retraits', shortLabel: 'Retraits', group: 'Finances', icon: Wallet },
+  { href: '/partner/link', label: 'Mon lien', shortLabel: 'Mon lien', group: 'Acquisition', icon: Share2 },
+  { href: '/partner/shops', label: 'Mes boutiques', shortLabel: 'Boutiques', group: 'Acquisition', icon: Store },
+  { href: '/partner/commissions', label: 'Mes commissions', shortLabel: 'Commissions', group: 'Finances', icon: Banknote, inMobileDock: true },
+  { href: '/partner/withdrawals', label: 'Mes retraits', shortLabel: 'Retraits', group: 'Finances', icon: Wallet, inMobileDock: true },
 ];
 
 const AGENT_NAV: NavItem[] = [
