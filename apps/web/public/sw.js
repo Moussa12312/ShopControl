@@ -1,5 +1,5 @@
-const CACHE_NAME = 'shopcontrol-shell-v23';
-const STATIC_CACHE_NAME = 'shopcontrol-static-v23';
+const CACHE_NAME = 'shopcontrol-shell-v24';
+const STATIC_CACHE_NAME = 'shopcontrol-static-v24';
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
@@ -171,5 +171,81 @@ self.addEventListener('fetch', (event) => {
         return response;
       })
       .catch(() => caches.match(request, { ignoreSearch: true })),
+  );
+});
+
+// ============================================================================
+// Web Push (notifications système mobile & bureau même quand l'app est fermée)
+// ============================================================================
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'ShopControl',
+    body: 'Nouvelle notification reçue.',
+    url: '/messaging',
+    tag: 'shopcontrol-notif',
+    priority: 'INFO',
+    type: 'PLATFORM',
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === 'object') {
+        payload = { ...payload, ...parsed };
+      }
+    } catch {
+      const text = event.data.text();
+      if (text) payload.body = text;
+    }
+  }
+
+  const isHighPriority =
+    payload.priority === 'URGENT' ||
+    payload.type === 'ORDER' ||
+    payload.type === 'MESSAGING';
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title || 'ShopControl', {
+      body: payload.body || '',
+      icon: '/icon.svg',
+      badge: '/icon.svg',
+      tag: payload.tag || 'shopcontrol-notif',
+      renotify: true,
+      silent: false,
+      requireInteraction: isHighPriority,
+      vibrate: isHighPriority ? [250, 100, 250, 100, 250] : [200, 100, 200],
+      data: {
+        url: typeof payload.url === 'string' && payload.url.startsWith('/') ? payload.url : '/',
+      },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const rawUrl = (event.notification.data && event.notification.data.url) || '/';
+  const targetUrl = new URL(rawUrl, self.location.origin).href;
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((windowClients) => {
+        for (const client of windowClients) {
+          if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+            return client
+              .focus()
+              .then((focused) => {
+                if (focused && 'navigate' in focused) {
+                  return focused.navigate(targetUrl).catch(() => focused);
+                }
+                return focused;
+              });
+          }
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl);
+        }
+        return undefined;
+      }),
   );
 });

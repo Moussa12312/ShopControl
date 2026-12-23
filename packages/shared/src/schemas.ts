@@ -493,3 +493,24 @@ export const registerTerminalSchema = z.object({
   deviceUid: z.string().trim().min(8).max(120),
   label: z.string().trim().min(2).max(80),
 });
+
+export const pushSubscribeSchema = z.object({
+  endpoint: z
+    .string()
+    .trim()
+    .url('Endpoint de notification push invalide.')
+    .max(2000)
+    .refine(
+      (url) => url.startsWith('https://'),
+      'L’endpoint de notification push doit utiliser HTTPS.',
+    ),
+  keys: z.object({
+    p256dh: z.string().trim().min(10, 'Clé p256dh invalide.').max(512),
+    auth: z.string().trim().min(8, 'Clé auth invalide.').max(512),
+  }),
+  deviceLabel: z.string().trim().max(120).optional(),
+});
+
+export const pushUnsubscribeSchema = z.object({
+  endpoint: z.string().trim().url().max(2000),
+});

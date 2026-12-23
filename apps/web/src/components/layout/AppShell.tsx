@@ -9,6 +9,7 @@ import {
   Banknote,
   BarChart3,
   Bell,
+  BellRing,
   Boxes,
   Building2,
   CheckCheck,
@@ -47,6 +48,14 @@ import {
 } from 'lucide-react';
 import { PermissionKey, USER_ROLE_LABELS, UserRole } from '@shopcontrol/shared';
 import { apiFetch } from '@/lib/api-client';
+import {
+  disableWebPushNotifications,
+  enableWebPushNotifications,
+  getCurrentPushUiState,
+  PushUiStatus,
+  sendTestWebPush,
+  syncExistingPushSubscriptionSilently,
+} from '@/lib/push-notifications';
 import { OwnerWorkspaceMode, useAuth } from '@/components/providers/AuthProvider';
 import { AccessDeniedState, LoadingSkeleton } from '@/components/ui/StateViews';
 
@@ -248,6 +257,10 @@ export function AppShell({
   const [unreadCount, setUnreadCount] = useState(0);
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [dismissedAnn, setDismissedAnn] = useState<string[]>([]);
+  const [pushStatus, setPushStatus] = useState<PushUiStatus>('unsupported');
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState<string | null>(null);
+  const [pushPromptDismissed, setPushPromptDismissed] = useState(true);
 
   // Alertes centrales prioritaires (Pop-up au centre de l'écran, impossible à rater)
   const [activeAlert, setActiveAlert] = useState<NotificationItem | null>(null);
@@ -345,6 +358,94 @@ export function AppShell({
     previousNotifIdsRef.current = new Set();
     setActiveAlert(null);
   }, [effectiveNotifShopId]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    const initPush = async () => {
+      const state = await getCurrentPushUiState();
+      if (!active) return;
+      setPushStatus(state);
+      if (state === 'enabled') {
+        void syncExistingPushSubscriptionSilently();
+      }
+      if (typeof window !== 'undefined') {
+        const dismissedAt = Number(localStorage.getItem('shopcontrol_push_prompt_dismissed_at') || 0);
+        const withinWeek = dismissedAt > 0 && Date.now() - dismissedAt < 7 * 86_400_000;
+        setPushPromptDismissed(withinWeek);
+      }
+    };
+    void initPush();
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const handleEnablePush = async () => {
+    if (pushBusy) return;
+    setPushBusy(true);
+    setPushFeedback(null);
+    try {
+      const res = await enableWebPushNotifications();
+      setPushStatus(res.status);
+      if (res.status === 'enabled') {
+        playNotificationChime();
+        setPushFeedback('Alertes téléphone activées !');
+        setPushPromptDismissed(true);
+      } else if (res.status === 'denied') {
+        setPushFeedback('Permission refusée dans votre navigateur.');
+      } else if (res.status === 'ios_install_required') {
+        setPushFeedback('Sur iPhone : ajoutez l’app sur l’écran d’accueil pour recevoir les alertes.');
+      } else if (res.status === 'unsupported') {
+        setPushFeedback('Ce navigateur ne supporte pas encore les alertes Web Push (utilisez HTTPS).');
+      }
+    } catch (err) {
+      setPushFeedback(
+        err instanceof Error ? err.message : 'Impossible d’activer les notifications Push.',
+      );
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleDisablePush = async () => {
+    if (pushBusy) return;
+    setPushBusy(true);
+    setPushFeedback(null);
+    try {
+      await disableWebPushNotifications();
+      const next = await getCurrentPushUiState();
+      setPushStatus(next);
+      setPushFeedback('Alertes téléphone désactivées sur cet appareil.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    if (pushBusy) return;
+    setPushBusy(true);
+    setPushFeedback(null);
+    try {
+      const res = await sendTestWebPush();
+      if (res.sent > 0) {
+        setPushFeedback(`Notification envoyée sur ${res.sent} appareil(s) !`);
+      } else {
+        setPushFeedback('Aucun appareil actif trouvé — réactivez sur ce téléphone.');
+      }
+    } catch (err) {
+      setPushFeedback(err instanceof Error ? err.message : 'Échec du test.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const dismissPushPrompt = () => {
+    setPushPromptDismissed(true);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('shopcontrol_push_prompt_dismissed_at', String(Date.now()));
+    }
+  };
 
   const loadNotifications = useCallback(async () => {
     if (!user) return;
@@ -1047,6 +1148,70 @@ export function AppShell({
                     </button>
                   ) : null}
                 </div>
+
+                {/* Contrôle Web Push multi-espaces (téléphone / app fermée) */}
+                <div className="border-b border-slate-100 bg-porcelain-50 px-3.5 py-2.5 text-[11px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
+                      <BellRing
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                          pushStatus === 'enabled' ? 'text-emerald-600' : 'text-amber-600'
+                        }`}
+                      />
+                      {pushStatus === 'enabled'
+                        ? 'Alertes téléphone actives'
+                        : pushStatus === 'denied'
+                          ? 'Notifications bloquées'
+                          : pushStatus === 'ios_install_required'
+                            ? 'iPhone : installer l’app d’abord'
+                            : pushStatus === 'unsupported'
+                              ? 'Push indisponible ici'
+                              : 'Recevoir hors de l’app'}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {pushStatus === 'enabled' ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={pushBusy}
+                            onClick={handleTestPush}
+                            className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                          >
+                            Tester
+                          </button>
+                          <button
+                            type="button"
+                            disabled={pushBusy}
+                            onClick={handleDisablePush}
+                            className="rounded-lg px-2 py-1 text-[10px] font-semibold text-slate-500 hover:bg-slate-200/70 disabled:opacity-50"
+                          >
+                            Couper
+                          </button>
+                        </>
+                      ) : pushStatus === 'prompt' || pushStatus === 'ios_install_required' ? (
+                        <button
+                          type="button"
+                          disabled={pushBusy}
+                          onClick={handleEnablePush}
+                          className="rounded-lg bg-forest-900 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-forest-800 disabled:opacity-50"
+                        >
+                          {pushBusy ? '…' : 'Activer'}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                  {pushFeedback ? (
+                    <p className="mt-1 text-[10px] font-medium text-brand-700">{pushFeedback}</p>
+                  ) : pushStatus === 'denied' ? (
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      Autorisez les notifications dans les réglages du navigateur pour ShopControl.
+                    </p>
+                  ) : pushStatus === 'ios_install_required' ? (
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      Touchez Partager → Sur l’écran d’accueil pour recevoir les alertes avec sonnerie.
+                    </p>
+                  ) : null}
+                </div>
                 <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
                   {notifications.length === 0 ? (
                     <p className="p-6 text-center text-xs text-slate-500">
@@ -1251,6 +1416,40 @@ export function AppShell({
               </button>
             </div>
           ))}
+
+          {(pushStatus === 'prompt' || pushStatus === 'ios_install_required') &&
+          !pushPromptDismissed ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-emerald-950 px-4 py-2 text-xs text-emerald-50 lg:px-6">
+              <div className="flex min-w-0 items-center gap-2">
+                <BellRing className="h-4 w-4 shrink-0 text-limeglow-400" />
+                <span className="truncate">
+                  {pushStatus === 'ios_install_required'
+                    ? 'iPhone : ajoutez ShopControl sur l’écran d’accueil pour recevoir les messages & commandes même app fermée.'
+                    : 'Activez les alertes téléphone pour recevoir vos messages et commandes même hors de l’application.'}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {pushStatus === 'prompt' ? (
+                  <button
+                    type="button"
+                    disabled={pushBusy}
+                    onClick={handleEnablePush}
+                    className="rounded-full bg-limeglow-400 px-3 py-1 text-[11px] font-extrabold text-forest-950 hover:bg-limeglow-300 disabled:opacity-60"
+                  >
+                    {pushBusy ? 'Activation…' : 'Activer'}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={dismissPushPrompt}
+                  aria-label="Plus tard"
+                  className="rounded-lg p-1 text-emerald-200/70 hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           {user.mustSetupTwoFactor ? (
             <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-500 px-4 py-2 text-xs font-semibold text-forest-950 lg:px-6">

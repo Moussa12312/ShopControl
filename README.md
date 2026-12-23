@@ -234,6 +234,12 @@ Avant d'ouvrir la plateforme aux marchands et utilisateurs finaux :
   - Connectez-vous avec l'email et le mot de passe fort généré dans `.env.production`.
   - Activez immédiatement l'authentification à deux facteurs (2FA TOTP) avec Google Authenticator ou Aegis.
 
+## Notifications Web Push (Mobile & Navigateur hors de l'application)
+
+ShopControl prend en charge les notifications système **Web Push (VAPID)** sur tous les espaces (Propriétaire, Agent, Partenaire, Super Admin) via `/notifications/push/*` et le Service Worker (`apps/web/public/sw.js`).
+- En production (HTTPS), si `VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY` ne sont pas définis dans `.env.production`, l’API génère automatiquement une paire VAPID et la persiste chiffrée (AES-256-GCM) dans la table `push_vapid_config` de Control DB.
+- Chaque utilisateur active ses alertes téléphone en 1 clic depuis l’icône cloche (Notifications) ou le bandeau dédié ; sur iPhone (iOS 16.4+), l’application doit être ajoutée à l’écran d’accueil (*Partager → Sur l’écran d’accueil*).
+
 ## Vérification & Tests
 
 ```powershell

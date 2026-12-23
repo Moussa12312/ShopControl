@@ -167,6 +167,7 @@ model User {
   supportGrantsIssued SupportAccessGrant[] @relation("SuperAdminGrants")
   auditLogs           AuditLog[]
   partnerProfile      Partner?
+  pushSubscriptions   PushSubscription[]
 
   @@index([merchantId])
   @@index([role])
@@ -770,4 +771,39 @@ model PartnerAuditLog {
   @@index([partnerId, createdAt])
   @@index([action, createdAt])
   @@map("partner_audit_logs")
+}
+
+// ============================================================================
+// WEB PUSH NOTIFICATIONS (VAPID — APP FERMÉE / CENTRE DE NOTIFICATIONS MOBILE)
+// ============================================================================
+
+model PushVapidConfig {
+  id                  String   @id @default("DEFAULT") @db.VarChar(16)
+  publicKey           String   @map("public_key") @db.VarChar(256)
+  privateKeyEncrypted String   @map("private_key_encrypted") @db.VarChar(512)
+  subject             String   @default("mailto:support@shopcontrol.local") @db.VarChar(160)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("push_vapid_config")
+}
+
+model PushSubscription {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  endpoint    String    @unique @db.VarChar(2000)
+  p256dh      String    @db.VarChar(512)
+  auth        String    @db.VarChar(512)
+  userAgent   String?   @map("user_agent") @db.VarChar(500)
+  deviceLabel String?   @map("device_label") @db.VarChar(120)
+  isActive    Boolean   @default(true) @map("is_active")
+  lastUsedAt  DateTime? @map("last_used_at") @db.Timestamptz(6)
+  lastError   String?   @map("last_error") @db.VarChar(300)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@map("push_subscriptions")
 }

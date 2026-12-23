@@ -1,20 +1,34 @@
 import {
   BadRequestException,
+  Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Global,
   Injectable,
+  Logger,
   Module,
+  Optional,
   Param,
   Patch,
+  Post,
   Query,
+  Req,
 } from '@nestjs/common';
+import { Request } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { NotificationPriority, NotificationType } from '@shopcontrol/shared';
+import {
+  NotificationPriority,
+  NotificationType,
+  pushSubscribeSchema,
+  pushUnsubscribeSchema,
+} from '@shopcontrol/shared';
 import { ControlPrismaService } from '../../common/database/control-prisma.service';
 import { AllowSuspendedWrite, CurrentUser } from '../../common/auth/auth.decorators';
 import { AuthenticatedUser } from '../../common/auth/request-context.types';
+import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
+import { WebPushService } from './web-push.service';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -31,10 +45,15 @@ export interface CreateNotificationInput {
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly controlPrisma: ControlPrismaService) {}
+  private readonly logger = new Logger(NotificationsService.name);
+
+  constructor(
+    private readonly controlPrisma: ControlPrismaService,
+    @Optional() private readonly webPushService?: WebPushService,
+  ) {}
 
   async create(input: CreateNotificationInput): Promise<void> {
-    await this.controlPrisma.notification.create({
+    const created = await this.controlPrisma.notification.create({
       data: {
         merchantId: input.merchantId ?? null,
         shopId: input.shopId ?? null,
@@ -46,6 +65,27 @@ export class NotificationsService {
         targetPath: input.targetPath ?? null,
       },
     });
+
+    if (this.webPushService) {
+      void this.webPushService
+        .sendToUser(input.recipientUserId, {
+          title: created.title,
+          body: created.message,
+          type: created.type,
+          priority: created.priority,
+          url: created.targetPath ?? '/messaging',
+          shopId: created.shopId,
+          tag:
+            created.type === 'MESSAGING' && created.targetPath
+              ? `sc-msg-${created.targetPath}`
+              : `sc-${created.id}`,
+        })
+        .catch((err) => {
+          this.logger.warn(
+            `Échec non bloquant Web Push utilisateur ${input.recipientUserId}: ${err instanceof Error ? err.message : 'unknown'}`,
+          );
+        });
+    }
   }
 
   async notifyMerchantOwners(
@@ -172,7 +212,62 @@ export class NotificationsService {
 @ApiBearerAuth()
 @Controller('notifications')
 export class NotificationsController {
-  constructor(private readonly notificationsService: NotificationsService) {}
+  constructor(
+    private readonly notificationsService: NotificationsService,
+    private readonly webPushService: WebPushService,
+  ) {}
+
+  @Get('push/vapid-public-key')
+  @AllowSuspendedWrite()
+  @ApiOperation({ summary: 'Obtenir la clé publique VAPID pour activer les notifications Push téléphone/navigateur' })
+  async getVapidPublicKey() {
+    const publicKey = await this.webPushService.getPublicKey();
+    return { publicKey };
+  }
+
+  @Get('push/status')
+  @ApiOperation({ summary: 'Vérifier le nombre d’appareils abonnés aux notifications Push pour cet utilisateur' })
+  getPushStatus(@CurrentUser() user: AuthenticatedUser, @Query('endpoint') endpoint?: string) {
+    return this.webPushService.getStatusForUser(user.userId, endpoint);
+  }
+
+  @Post('push/subscribe')
+  @AllowSuspendedWrite()
+  @ApiOperation({ summary: 'Enregistrer un appareil (Web Push) pour recevoir les alertes app fermée' })
+  subscribePush(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(pushSubscribeSchema))
+    body: { endpoint: string; keys: { p256dh: string; auth: string }; deviceLabel?: string },
+    @Req() req: Request,
+  ) {
+    return this.webPushService.subscribe(user.userId, body, req.header('user-agent') || null);
+  }
+
+  @Delete('push/subscribe')
+  @AllowSuspendedWrite()
+  @ApiOperation({ summary: 'Désactiver les notifications Push sur un appareil' })
+  unsubscribePush(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(pushUnsubscribeSchema)) body: { endpoint: string },
+  ) {
+    return this.webPushService.unsubscribe(user.userId, body.endpoint);
+  }
+
+  @Post('push/test')
+  @AllowSuspendedWrite()
+  @ApiOperation({ summary: 'Envoyer une notification Push de test vers les appareils abonnés de l’utilisateur' })
+  async testPush(@CurrentUser() user: AuthenticatedUser) {
+    const res = await this.webPushService.sendToUser(user.userId, {
+      title: 'Test ShopControl 🔔',
+      body: 'Les alertes téléphone sont actives : vous recevrez messages, commandes et notifications même hors de l’app.',
+      type: 'MESSAGING',
+      priority: 'URGENT',
+      url: '/messaging',
+      tag: 'sc-push-test',
+    });
+    const status = await this.webPushService.getStatusForUser(user.userId);
+    return { ...res, activeCount: status.activeCount };
+  }
 
   @Get()
   @ApiOperation({ summary: 'Lister les notifications de l’utilisateur connecté (filtrable par boutique)' })
@@ -208,7 +303,7 @@ export class NotificationsController {
 @Global()
 @Module({
   controllers: [NotificationsController],
-  providers: [NotificationsService],
-  exports: [NotificationsService],
+  providers: [NotificationsService, WebPushService],
+  exports: [NotificationsService, WebPushService],
 })
 export class NotificationsModule {}

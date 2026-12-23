@@ -79,6 +79,10 @@ const envSchema = z
     BOOTSTRAP_SUPER_ADMIN_EMAIL: z.string().email().optional(),
     BOOTSTRAP_SUPER_ADMIN_PASSWORD: z.string().optional(),
     BOOTSTRAP_SUPER_ADMIN_NAME: z.string().optional(),
+    // Notifications Web Push (VAPID) — facultatives (auto-générées et persistées en BDD Control si omises)
+    VAPID_PUBLIC_KEY: z.string().optional().transform((v) => v?.trim() || undefined),
+    VAPID_PRIVATE_KEY: z.string().optional().transform((v) => v?.trim() || undefined),
+    VAPID_SUBJECT: z.string().optional().transform((v) => v?.trim() || 'mailto:support@shopcontrol.local'),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {
