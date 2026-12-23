@@ -82,7 +82,7 @@ const envSchema = z
     // Notifications Web Push (VAPID) — facultatives (auto-générées et persistées en BDD Control si omises)
     VAPID_PUBLIC_KEY: z.string().optional().transform((v) => v?.trim() || undefined),
     VAPID_PRIVATE_KEY: z.string().optional().transform((v) => v?.trim() || undefined),
-    VAPID_SUBJECT: z.string().optional().transform((v) => v?.trim() || 'mailto:support@shopcontrol.local'),
+    VAPID_SUBJECT: z.string().optional().transform((v) => v?.trim() || 'mailto:support@unisphere-ai.com'),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {

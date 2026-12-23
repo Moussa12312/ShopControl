@@ -54,7 +54,7 @@ import {
   getCurrentPushUiState,
   PushUiStatus,
   sendTestWebPush,
-  syncExistingPushSubscriptionSilently,
+  syncOrEnsurePushSubscription,
 } from '@/lib/push-notifications';
 import { OwnerWorkspaceMode, useAuth } from '@/components/providers/AuthProvider';
 import { AccessDeniedState, LoadingSkeleton } from '@/components/ui/StateViews';
@@ -363,12 +363,13 @@ export function AppShell({
     if (!user) return;
     let active = true;
     const initPush = async () => {
-      const state = await getCurrentPushUiState();
+      let state = await getCurrentPushUiState();
       if (!active) return;
-      setPushStatus(state);
-      if (state === 'enabled') {
-        void syncExistingPushSubscriptionSilently();
+      if (state === 'enabled' || (typeof Notification !== 'undefined' && Notification.permission === 'granted')) {
+        state = await syncOrEnsurePushSubscription();
+        if (!active) return;
       }
+      setPushStatus(state);
       if (typeof window !== 'undefined') {
         const dismissedAt = Number(localStorage.getItem('shopcontrol_push_prompt_dismissed_at') || 0);
         const withinWeek = dismissedAt > 0 && Date.now() - dismissedAt < 7 * 86_400_000;
@@ -429,9 +430,13 @@ export function AppShell({
     try {
       const res = await sendTestWebPush();
       if (res.sent > 0) {
-        setPushFeedback(`Notification envoyée sur ${res.sent} appareil(s) !`);
+        setPushFeedback(
+          `Notification envoyée sur ${res.sent} appareil(s) ! Réduisez l’app puis testez un message.`,
+        );
+      } else if (res.errors && res.errors.length > 0) {
+        setPushFeedback(`Échec d’envoi : ${res.errors[0]}`);
       } else {
-        setPushFeedback('Aucun appareil actif trouvé — réactivez sur ce téléphone.');
+        setPushFeedback('Aucun appareil actif trouvé — cliquez Activer sur ce téléphone.');
       }
     } catch (err) {
       setPushFeedback(err instanceof Error ? err.message : 'Échec du test.');

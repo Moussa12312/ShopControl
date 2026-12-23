@@ -67,24 +67,21 @@ export class NotificationsService {
     });
 
     if (this.webPushService) {
-      void this.webPushService
-        .sendToUser(input.recipientUserId, {
+      try {
+        await this.webPushService.sendToUser(input.recipientUserId, {
           title: created.title,
           body: created.message,
           type: created.type,
           priority: created.priority,
           url: created.targetPath ?? '/messaging',
           shopId: created.shopId,
-          tag:
-            created.type === 'MESSAGING' && created.targetPath
-              ? `sc-msg-${created.targetPath}`
-              : `sc-${created.id}`,
-        })
-        .catch((err) => {
-          this.logger.warn(
-            `Échec non bloquant Web Push utilisateur ${input.recipientUserId}: ${err instanceof Error ? err.message : 'unknown'}`,
-          );
+          tag: `sc-${created.id}`,
         });
+      } catch (err) {
+        this.logger.warn(
+          `Échec non bloquant Web Push utilisateur ${input.recipientUserId}: ${err instanceof Error ? err.message : 'unknown'}`,
+        );
+      }
     }
   }
 

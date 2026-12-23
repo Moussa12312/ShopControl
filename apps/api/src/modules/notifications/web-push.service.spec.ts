@@ -73,6 +73,6 @@ describe('WebPushService', () => {
       url: '/messaging',
     });
 
-    expect(res).toEqual({ sent: 0, removed: 0, failed: 0 });
+    expect(res).toEqual({ sent: 0, removed: 0, failed: 0, errors: [] });
   });
 });

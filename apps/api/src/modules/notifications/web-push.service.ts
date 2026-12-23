@@ -21,6 +21,18 @@ interface VapidDetails {
   subject: string;
 }
 
+function resolveValidVapidSubject(rawSubject?: string | null): string {
+  const clean = (rawSubject || '').trim();
+  if (clean && !clean.endsWith('.local') && !clean.includes('.local')) {
+    return clean;
+  }
+  const corsFirst = getEnv().CORS_ORIGINS.split(',')[0]?.trim();
+  if (corsFirst && corsFirst.startsWith('https://')) {
+    return corsFirst;
+  }
+  return 'mailto:support@unisphere-ai.com';
+}
+
 @Injectable()
 export class WebPushService {
   private readonly logger = new Logger(WebPushService.name);
@@ -35,11 +47,12 @@ export class WebPushService {
     }
 
     const env = getEnv();
+    const validSubject = resolveValidVapidSubject(env.VAPID_SUBJECT);
     if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) {
       this.cachedVapid = {
         publicKey: env.VAPID_PUBLIC_KEY,
         privateKey: env.VAPID_PRIVATE_KEY,
-        subject: env.VAPID_SUBJECT || 'mailto:support@shopcontrol.local',
+        subject: validSubject,
       };
       return this.cachedVapid;
     }
@@ -56,10 +69,19 @@ export class WebPushService {
         if (existing) {
           try {
             const privateKey = decryptAes256Gcm(existing.privateKeyEncrypted, env.TOTP_ENCRYPTION_KEY);
+            let resolvedSubject = resolveValidVapidSubject(existing.subject || validSubject);
+            if (existing.subject !== resolvedSubject) {
+              await this.controlPrisma.pushVapidConfig
+                .update({
+                  where: { id: 'DEFAULT' },
+                  data: { subject: resolvedSubject },
+                })
+                .catch(() => undefined);
+            }
             const resolved: VapidDetails = {
               publicKey: existing.publicKey,
               privateKey,
-              subject: existing.subject || env.VAPID_SUBJECT || 'mailto:support@shopcontrol.local',
+              subject: resolvedSubject,
             };
             this.cachedVapid = resolved;
             return resolved;
@@ -71,7 +93,7 @@ export class WebPushService {
         }
 
         const generated = webPush.generateVAPIDKeys();
-        const subject = env.VAPID_SUBJECT || 'mailto:support@shopcontrol.local';
+        const subject = validSubject;
         const privateKeyEncrypted = encryptAes256Gcm(generated.privateKey, env.TOTP_ENCRYPTION_KEY);
 
         await this.controlPrisma.pushVapidConfig.upsert({
@@ -95,7 +117,7 @@ export class WebPushService {
           subject,
         };
         this.cachedVapid = resolved;
-        this.logger.log('Paire de clés Web Push VAPID générée et persistée dans Control DB.');
+        this.logger.log(`Paire de clés Web Push VAPID générée et persistée (${subject}).`);
         return resolved;
       } finally {
         this.vapidInitPromise = null;
@@ -111,22 +133,25 @@ export class WebPushService {
   }
 
   async getStatusForUser(userId: string, endpoint?: string) {
-    const [activeCount, matched] = await Promise.all([
-      this.controlPrisma.pushSubscription.count({
+    const [activeSubs, matched] = await Promise.all([
+      this.controlPrisma.pushSubscription.findMany({
         where: { userId, isActive: true },
+        orderBy: { updatedAt: 'desc' },
+        select: { id: true, lastError: true, deviceLabel: true, updatedAt: true },
       }),
       endpoint
         ? this.controlPrisma.pushSubscription.findFirst({
             where: { userId, endpoint: endpoint.trim(), isActive: true },
-            select: { id: true, deviceLabel: true, updatedAt: true },
+            select: { id: true, deviceLabel: true, lastError: true, updatedAt: true },
           })
         : Promise.resolve(null),
     ]);
 
     return {
-      activeCount,
+      activeCount: activeSubs.length,
       currentDeviceRegistered: Boolean(matched),
       deviceLabel: matched?.deviceLabel ?? null,
+      lastError: matched?.lastError ?? activeSubs.find((s) => s.lastError)?.lastError ?? null,
     };
   }
 
@@ -184,12 +209,12 @@ export class WebPushService {
   async sendToUser(
     userId: string,
     payload: WebPushPayload,
-  ): Promise<{ sent: number; removed: number; failed: number }> {
+  ): Promise<{ sent: number; removed: number; failed: number; errors: string[] }> {
     const subscriptions = await this.controlPrisma.pushSubscription.findMany({
       where: { userId, isActive: true },
     });
     if (subscriptions.length === 0) {
-      return { sent: 0, removed: 0, failed: 0 };
+      return { sent: 0, removed: 0, failed: 0, errors: [] };
     }
 
     const vapid = await this.ensureVapidDetails();
@@ -217,6 +242,7 @@ export class WebPushService {
     let sent = 0;
     let removed = 0;
     let failed = 0;
+    const errors: string[] = [];
 
     await Promise.all(
       subscriptions.map(async (sub) => {
@@ -252,18 +278,32 @@ export class WebPushService {
             typeof err === 'object' && err !== null && 'statusCode' in err
               ? Number((err as { statusCode?: number }).statusCode)
               : 0;
+          const bodyMsg =
+            typeof err === 'object' && err !== null && 'body' in err
+              ? String((err as { body?: unknown }).body || '')
+              : '';
+          const errMsg = [statusCode ? `HTTP ${statusCode}` : '', err instanceof Error ? err.message : String(err), bodyMsg]
+            .filter(Boolean)
+            .join(' · ')
+            .slice(0, 300);
+
+          this.logger.warn(
+            `Échec Web Push (${sub.deviceLabel || 'Appareil'} · user=${userId}): ${errMsg}`,
+          );
+
           if (statusCode === 404 || statusCode === 410) {
             removed += 1;
+            errors.push(`Abonnement expiré supprimé (${statusCode})`);
             await this.controlPrisma.pushSubscription
               .delete({ where: { id: sub.id } })
               .catch(() => undefined);
           } else {
             failed += 1;
-            const errMsg = err instanceof Error ? err.message : String(err);
+            errors.push(errMsg);
             await this.controlPrisma.pushSubscription
               .update({
                 where: { id: sub.id },
-                data: { lastError: errMsg.slice(0, 300) },
+                data: { lastError: errMsg },
               })
               .catch(() => undefined);
           }
@@ -271,6 +311,6 @@ export class WebPushService {
       }),
     );
 
-    return { sent, removed, failed };
+    return { sent, removed, failed, errors };
   }
 }

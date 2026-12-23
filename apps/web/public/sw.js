@@ -1,5 +1,5 @@
-const CACHE_NAME = 'shopcontrol-shell-v24';
-const STATIC_CACHE_NAME = 'shopcontrol-static-v24';
+const CACHE_NAME = 'shopcontrol-shell-v25';
+const STATIC_CACHE_NAME = 'shopcontrol-static-v25';
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
@@ -41,6 +41,8 @@ const PRECACHE_URLS = [
   '/login',
   '/manifest.json',
   '/icon.svg',
+  '/icon-192.png',
+  '/badge-96.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -207,9 +209,9 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title || 'ShopControl', {
       body: payload.body || '',
-      icon: '/icon.svg',
-      badge: '/icon.svg',
-      tag: payload.tag || 'shopcontrol-notif',
+      icon: '/icon-192.png',
+      badge: '/badge-96.png',
+      tag: payload.tag || `shopcontrol-${Date.now()}`,
       renotify: true,
       silent: false,
       requireInteraction: isHighPriority,
