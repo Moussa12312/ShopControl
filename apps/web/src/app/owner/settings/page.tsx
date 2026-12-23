@@ -57,6 +57,7 @@ import { apiFetch, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { AppShell } from '@/components/layout/AppShell';
 import { ImageUploader } from '@/components/ui/ImageUploader';
+import { ThemeColorPicker } from '@/components/ui/ThemeColorPicker';
 import { ShopQrModal } from '@/components/commerce/ShopQrModal';
 import { ErrorState, LoadingSkeleton, StatusBadge } from '@/components/ui/StateViews';
 
@@ -87,6 +88,7 @@ interface ShopDetail {
   shopType?: ShopType;
   businessProfile?: BusinessProfileConfig | null;
   logoUrl: string | null;
+  themeColor?: string | null;
   phone: string | null;
   email: string | null;
   address: string | null;
@@ -189,6 +191,8 @@ export default function OwnerSettingsPage() {
     name: '',
     slug: '',
     logoUrl: null as string | null,
+    themeColor: null as string | null,
+    applyThemeToAllMerchantShops: true,
     phone: '',
     email: '',
     address: '',
@@ -292,6 +296,8 @@ export default function OwnerSettingsPage() {
       name: s.name || '',
       slug: s.slug || '',
       logoUrl: s.logoUrl || null,
+      themeColor: s.themeColor ?? null,
+      applyThemeToAllMerchantShops: true,
       phone: s.phone || '',
       email: s.email || '',
       address: s.address || '',
@@ -388,6 +394,8 @@ export default function OwnerSettingsPage() {
           name: shopForm.name.trim(),
           slug: shopForm.slug.trim(),
           logoUrl: shopForm.logoUrl,
+          themeColor: shopForm.themeColor,
+          applyThemeToAllMerchantShops: shopForm.applyThemeToAllMerchantShops,
           phone: shopForm.phone.trim() || undefined,
           email: shopForm.email.trim() || '',
           address: shopForm.address.trim() || undefined,
@@ -633,6 +641,33 @@ export default function OwnerSettingsPage() {
                       value={shopForm.logoUrl}
                       onChange={(url) => setShopForm((f) => ({ ...f, logoUrl: url }))}
                     />
+
+                    {/* Personnalisation de la couleur (espace propriétaire, agents & vitrine QR) */}
+                    <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+                      <ThemeColorPicker
+                        value={shopForm.themeColor}
+                        onChange={(nextColor) =>
+                          setShopForm((f) => ({ ...f, themeColor: nextColor }))
+                        }
+                        helperText="Remplace les couleurs vertes sur votre espace, celui de vos agents et votre vitrine QR. Les fiches et tickets restent inchangés."
+                      />
+                      {shopList.length > 1 ? (
+                        <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={shopForm.applyThemeToAllMerchantShops}
+                            onChange={(e) =>
+                              setShopForm((f) => ({
+                                ...f,
+                                applyThemeToAllMerchantShops: e.target.checked,
+                              }))
+                            }
+                            className="h-4 w-4 rounded accent-brand-700"
+                          />
+                          Appliquer cette couleur à toutes mes boutiques et à mon espace
+                        </label>
+                      ) : null}
+                    </div>
 
                     {/* Aperçu temps réel vitrine & ticket */}
                     <div className="rounded-2xl border border-slate-200 bg-forest-950 p-4 text-white">

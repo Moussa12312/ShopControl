@@ -16,6 +16,7 @@ import {
   normalizeBusinessProfile,
   normalizePermissionMap,
   normalizeShopType,
+  normalizeThemeColor,
   PaymentMethodConfig,
   PLATFORM_MODULES,
   RegisterMerchantInput,
@@ -793,11 +794,31 @@ export class AuthService {
         totpEnabled: user.totpEnabled,
         mustSetupTwoFactor: user.role === 'SUPER_ADMIN' && !user.totpEnabled,
         mustChangePassword: Boolean(dbUser?.mustChangePassword),
+        themeColor: dbUser?.themeColor ?? null,
       },
       merchant: merchantSummary,
       shops: user.shopAccesses,
       supportGrant: user.supportGrant ?? null,
     };
+  }
+
+  async updatePreferences(
+    user: AuthenticatedUser,
+    input: { themeColor?: string | null },
+  ) {
+    if (user.role === 'AGENT') {
+      throw new ForbiddenException({
+        code: 'AGENT_THEME_MANAGED_BY_OWNER',
+        message: 'Le thème couleur de l’agent suit celui configuré par le propriétaire sur la boutique.',
+      });
+    }
+    const cleanColor = input.themeColor === null ? null : normalizeThemeColor(input.themeColor);
+    const updated = await this.controlPrisma.user.update({
+      where: { id: user.userId },
+      data: { themeColor: cleanColor },
+      select: { id: true, themeColor: true },
+    });
+    return { ok: true, themeColor: updated.themeColor ?? null };
   }
 
   async listSessions(userId: string, currentSessionId: string) {
@@ -968,6 +989,7 @@ export class AuthService {
             shopName: s.name,
             slug: s.slug,
             logoUrl: s.logoUrl ?? null,
+            themeColor: s.themeColor ?? null,
             shopType: normalizeShopType(s.shopType),
             businessProfile: normalizeBusinessProfile(s.shopType, s.businessProfile),
             status: s.status as TenantStatus,
@@ -982,6 +1004,7 @@ export class AuthService {
               shopName: a.shop.name,
               slug: a.shop.slug,
               logoUrl: a.shop.logoUrl ?? null,
+              themeColor: a.shop.themeColor ?? null,
               shopType: normalizeShopType(a.shop.shopType),
               businessProfile: normalizeBusinessProfile(a.shop.shopType, a.shop.businessProfile),
               status: a.shop.status as TenantStatus,
@@ -1005,6 +1028,7 @@ export class AuthService {
         totpEnabled: user.totpEnabled,
         mustSetupTwoFactor: role === 'SUPER_ADMIN' && !user.totpEnabled,
         mustChangePassword: Boolean(user.mustChangePassword),
+        themeColor: user.themeColor ?? null,
       },
       merchant: user.merchant
         ? {

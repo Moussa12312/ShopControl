@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Req,
   Res,
@@ -22,6 +23,7 @@ import {
   registerMerchantSchema,
   RegisterPartnerInput,
   registerPartnerSchema,
+  updateUserPreferencesSchema,
   verifyTwoFactorLoginSchema,
 } from '@shopcontrol/shared';
 import { getEnv } from '../../common/config/env.config';
@@ -220,6 +222,17 @@ export class AuthController {
   @ApiOperation({ summary: 'Obtenir le profil complet, les boutiques accessibles et les permissions effectives' })
   me(@CurrentUser() user: AuthenticatedUser) {
     return this.authService.getMe(user);
+  }
+
+  @Patch('preferences')
+  @ApiBearerAuth()
+  @AllowSuspendedWrite()
+  @ApiOperation({ summary: 'Enregistrer les préférences visuelles (couleur thème) de l’utilisateur connecté' })
+  updatePreferences(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(updateUserPreferencesSchema)) body: { themeColor?: string | null },
+  ) {
+    return this.authService.updatePreferences(user, body);
   }
 
   @Get('sessions')

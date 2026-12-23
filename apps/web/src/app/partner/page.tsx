@@ -134,7 +134,7 @@ export default function PartnerDashboardPage() {
       title: 'Inscrire',
       subtitle: 'Nouvelle boutique terrain',
       icon: PlusCircle,
-      gradient: 'from-[#16a34a] to-[#0d7c36]',
+      gradient: 'from-brand-600 to-forest-800',
       badge: undefined as string | undefined,
     },
     {
@@ -175,7 +175,7 @@ export default function PartnerDashboardPage() {
       ) : !data ? null : (
         <div className="space-y-5">
           {/* Bannière d'accueil claire inspirée d'UniTransfer */}
-          <section className="rounded-3xl bg-gradient-to-r from-[#e2f7ec] via-[#eefbf4] to-[#d6f2e3] border border-emerald-200/80 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+          <section className="rounded-3xl bg-gradient-to-r from-brand-100 via-porcelain-50 to-brand-100/80 border border-emerald-200/80 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl bg-gradient-to-br from-forest-950 to-emerald-700 text-white font-extrabold text-lg sm:text-xl flex items-center justify-center shadow-sm shrink-0">
                 {initials}
@@ -488,7 +488,7 @@ export default function PartnerDashboardPage() {
           </section>
 
           {/* Bandeau de réassurance bas de page (façon UniTransfer) */}
-          <div className="rounded-2xl bg-gradient-to-r from-[#e2f7ec] via-[#eefbf4] to-[#d6f2e3] border border-emerald-200/70 px-4 py-3 flex items-center gap-3">
+          <div className="rounded-2xl bg-gradient-to-r from-brand-100 via-porcelain-50 to-brand-100/80 border border-emerald-200/70 px-4 py-3 flex items-center gap-3">
             <span className="h-9 w-9 rounded-xl bg-forest-900 text-limeglow-400 flex items-center justify-center shrink-0">
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </span>

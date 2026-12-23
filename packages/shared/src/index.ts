@@ -11,3 +11,4 @@ export * from './shop-profiles';
 export * from './product-codes';
 export * from './partner.enums';
 export * from './partner.schemas';
+export * from './theme';

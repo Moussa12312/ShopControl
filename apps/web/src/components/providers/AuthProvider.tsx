@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import {
   BusinessProfileConfig,
   PermissionMap,
@@ -10,6 +11,7 @@ import {
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { getLocalTerminalMeta, saveLocalTerminalMeta } from '@/lib/local-db';
+import { applyThemeColorToDocument } from '@/lib/theme-client';
 
 export type OwnerWorkspaceMode = 'supervision' | 'management';
 
@@ -21,6 +23,7 @@ export interface AuthUserSummary {
   totpEnabled: boolean;
   mustSetupTwoFactor: boolean;
   mustChangePassword?: boolean;
+  themeColor?: string | null;
 }
 
 export interface AuthMerchantSummary {
@@ -38,6 +41,7 @@ export interface AuthShopAccess {
   shopName: string;
   slug: string;
   logoUrl?: string | null;
+  themeColor?: string | null;
   shopType?: ShopType;
   businessProfile?: BusinessProfileConfig;
   status: TenantStatus;
@@ -84,6 +88,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUserSummary | null>(null);
   const [merchant, setMerchant] = useState<AuthMerchantSummary | null>(null);
@@ -211,6 +216,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void refreshMe();
   }, [refreshMe]);
+
+  useEffect(() => {
+    // Les vitrines QR publiques (/s/[slug]) gèrent leur propre couleur boutique
+    if (pathname?.startsWith('/s/')) return;
+    if (!user) {
+      applyThemeColorToDocument(null);
+      return;
+    }
+
+    if (user.role === 'AGENT') {
+      const agentShop = shops.find((s) => s.shopId === selectedShopId) || shops[0];
+      applyThemeColorToDocument(agentShop?.themeColor ?? user.themeColor ?? null);
+      return;
+    }
+
+    if (user.role === 'OWNER') {
+      const selectedShop =
+        selectedShopId && selectedShopId !== 'ALL'
+          ? shops.find((s) => s.shopId === selectedShopId)
+          : undefined;
+      const inShopScope =
+        Boolean(selectedShop) &&
+        (ownerMode === 'management' ||
+          pathname === '/pos' ||
+          Boolean(pathname?.startsWith('/commerce/')));
+      const resolvedOwnerColor = inShopScope
+        ? selectedShop?.themeColor ?? user.themeColor ?? null
+        : selectedShop?.themeColor ?? user.themeColor ?? shops[0]?.themeColor ?? null;
+      applyThemeColorToDocument(resolvedOwnerColor);
+      return;
+    }
+
+    // SUPER_ADMIN & PARTNER
+    applyThemeColorToDocument(user.themeColor ?? null);
+  }, [pathname, user, shops, selectedShopId, ownerMode]);
 
   const logout = useCallback(async () => {
     try {
