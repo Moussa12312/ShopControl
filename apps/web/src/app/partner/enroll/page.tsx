@@ -510,7 +510,7 @@ export default function PartnerEnrollShopPage() {
                 <button
                   type="submit"
                   disabled={submitting || !form.confirmedByPartner}
-                  className="inline-flex items-center gap-2 rounded-xl bg-forest-900 px-6 py-3 text-sm font-bold text-white shadow-sm hover:bg-forest-800 disabled:opacity-50 transition"
+                  className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-forest-900 px-6 py-3 text-sm font-bold text-white shadow-sm hover:bg-forest-800 disabled:opacity-50 transition"
                 >
                   <PlusCircle className="h-4 w-4 text-limeglow-400" aria-hidden="true" />
                   {submitting ? 'Enregistrement...' : 'Enregistrer la boutique'}

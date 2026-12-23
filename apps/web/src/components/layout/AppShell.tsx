@@ -788,19 +788,22 @@ export function AppShell({
     router.replace('/login');
   };
 
+  const isMessagingRoute =
+    pathname === '/messaging' || Boolean(pathname?.startsWith('/messaging/'));
+  const hideShellNav = user.role === 'PARTNER';
   const showLabels = mobileOpen ? !mobileCollapsed : expanded;
   const sidebarWidthClass = expanded ? 'lg:w-[216px]' : 'lg:w-[64px]';
-  const contentOffsetClass = expanded ? 'lg:pl-[216px]' : 'lg:pl-[64px]';
-  const headerLeftClass = expanded ? 'lg:left-[216px]' : 'lg:left-[64px]';
+  const contentOffsetClass = hideShellNav ? '' : expanded ? 'lg:pl-[216px]' : 'lg:pl-[64px]';
+  const headerLeftClass = hideShellNav ? '' : expanded ? 'lg:left-[216px]' : 'lg:left-[64px]';
 
   return (
     <div
       className={`${
-        hideHero ? 'h-dvh overflow-hidden' : 'min-h-screen'
+        isMessagingRoute ? 'h-dvh overflow-hidden' : 'min-h-screen'
       } w-full overflow-x-clip overscroll-none bg-porcelain-100`}
     >
       {/* Overlay mobile drawer */}
-      {mobileOpen ? (
+      {!hideShellNav && mobileOpen ? (
         <div
           className="fixed inset-0 z-40 bg-forest-950/65 backdrop-blur-xs lg:hidden"
           onClick={() => setMobileOpen(false)}
@@ -808,6 +811,7 @@ export function AppShell({
       ) : null}
 
       {/* Sidebar FIXE, rétractable sur desktop ET sur mobile — sans profil ni déconnexion */}
+      {!hideShellNav ? (
       <aside
         aria-label="Navigation principale"
         onTouchStart={(e) => {
@@ -995,29 +999,42 @@ export function AppShell({
           )}
         </div>
       </aside>
+      ) : null}
 
       {/* Header FIXE Obsidian Emerald — profil cliquable & sélecteur Supervision/Gestion */}
       <header
         className={`no-print fixed left-0 right-0 top-0 z-30 flex min-h-14 items-center justify-between gap-2 border-b border-white/[0.08] bg-forest-950 px-3 pt-[env(safe-area-inset-top,0px)] text-white transition-all duration-200 sm:px-5 ${headerLeftClass}`}
         style={{ height: 'calc(3.5rem + env(safe-area-inset-top, 0px))' }}
       >
-        {/* Gauche : Hamburger mobile + Titre page active */}
+        {/* Gauche : Hamburger mobile (ou lien logo si menu masqué) + Titre page active */}
         <div className="flex min-w-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setMobileCollapsed(false);
-              setMobileOpen(true);
-            }}
-            aria-label="Ouvrir la navigation"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white hover:bg-white/15 lg:hidden"
-          >
-            <Menu className="h-4 w-4" />
-          </button>
+          {!hideShellNav ? (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileCollapsed(false);
+                setMobileOpen(true);
+              }}
+              aria-label="Ouvrir la navigation"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white hover:bg-white/15 lg:hidden"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+          ) : (
+            <Link
+              href="/partner"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-forest-700 text-[11px] font-extrabold tracking-tight text-white ring-1 ring-white/15"
+              title="Accueil Partenaire"
+            >
+              SC
+            </Link>
+          )}
 
-          <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.08] text-limeglow-400 sm:flex">
-            <CurrentIcon className="h-4 w-4" />
-          </span>
+          {!hideShellNav ? (
+            <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.08] text-limeglow-400 sm:flex">
+              <CurrentIcon className="h-4 w-4" />
+            </span>
+          ) : null}
 
           <div className="min-w-0">
             <p className="truncate text-[13px] font-bold tracking-tight text-white sm:text-sm">
@@ -1381,11 +1398,11 @@ export function AppShell({
       {/* Contenu principal décalé sous le header fixe (pt-14 + safe-area) et à droite du sidebar fixe */}
       <div
         className={`flex min-w-0 flex-col transition-all duration-200 ${
-          hideHero ? 'h-dvh overflow-hidden' : 'min-h-screen'
+          isMessagingRoute ? 'h-dvh overflow-hidden' : 'min-h-screen'
         } ${contentOffsetClass}`}
         style={{
           paddingTop: 'calc(3.5rem + env(safe-area-inset-top, 0px))',
-          ...(hideHero && viewportHeightPx !== null ? { height: `${viewportHeightPx}px` } : {}),
+          ...(isMessagingRoute && viewportHeightPx !== null ? { height: `${viewportHeightPx}px` } : {}),
         }}
       >
         {/* Bandeaux d'alertes + Entête Obsidian Emerald présente sur TOUTES les pages */}
@@ -1528,47 +1545,49 @@ export function AppShell({
         {/* Zone principale scrollable */}
         <main
           className={`w-full min-w-0 flex-1 overscroll-none ${
-            hideHero || pathname === '/messaging' || pathname?.startsWith('/messaging')
+            isMessagingRoute
               ? `min-h-0 overflow-hidden p-1.5 sm:p-4 ${keyboardVisible ? 'pb-1.5' : 'pb-[calc(4rem+env(safe-area-inset-bottom))]'} lg:pb-4`
-              : 'overflow-x-clip p-2 sm:p-5 pb-20 sm:pb-24 lg:p-6 lg:pb-8'
+              : `overflow-x-clip p-2.5 sm:p-5 ${hideShellNav ? 'pb-8 sm:pb-12' : 'pb-20 sm:pb-24'} lg:p-6 lg:pb-8`
           }`}
         >
           {children}
         </main>
 
-        {/* Dock mobile natif fixé en bas (< lg) — Obsidian Emerald (se rétracte à l'ouverture du clavier virtuel) */}
-        <nav
-          aria-label="Navigation rapide mobile"
-          className={`no-print fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-white/10 bg-forest-950 px-1 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5 text-[10px] font-semibold text-[#8aa8a2] transition-all duration-200 ease-out lg:hidden ${keyboardVisible ? 'translate-y-full pointer-events-none opacity-0 invisible' : 'translate-y-0 opacity-100 visible'
-            }`}
-        >
-          {mobileDockItems.map((item) => {
-            const Icon = item.icon;
-            const active = isNavActive(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1 transition ${active ? 'bg-white text-forest-950 font-bold' : 'hover:text-white'
-                  }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="max-w-full truncate">{item.shortLabel || item.label}</span>
-              </Link>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => {
-              setMobileCollapsed(false);
-              setMobileOpen(true);
-            }}
-            className="flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1 hover:text-white"
+        {/* Dock mobile natif fixé en bas (< lg) — masqué lorsque le rôle dispose déjà d'une navigation accueil autonome */}
+        {!hideShellNav ? (
+          <nav
+            aria-label="Navigation rapide mobile"
+            className={`no-print fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-white/10 bg-forest-950 px-1 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5 text-[10px] font-semibold text-[#8aa8a2] transition-all duration-200 ease-out lg:hidden ${keyboardVisible ? 'translate-y-full pointer-events-none opacity-0 invisible' : 'translate-y-0 opacity-100 visible'
+              }`}
           >
-            <Menu className="h-4 w-4 shrink-0" />
-            <span>Menu</span>
-          </button>
-        </nav>
+            {mobileDockItems.map((item) => {
+              const Icon = item.icon;
+              const active = isNavActive(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1 transition ${active ? 'bg-white text-forest-950 font-bold' : 'hover:text-white'
+                    }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="max-w-full truncate">{item.shortLabel || item.label}</span>
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileCollapsed(false);
+                setMobileOpen(true);
+              }}
+              className="flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1 hover:text-white"
+            >
+              <Menu className="h-4 w-4 shrink-0" />
+              <span>Menu</span>
+            </button>
+          </nav>
+        ) : null}
       </div>
 
       {/* MODAL D'ALERTE CENTRALE INTERACTIVE (Impossible à rater pour Propriétaire et Agents) */}

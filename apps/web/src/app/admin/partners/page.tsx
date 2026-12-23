@@ -613,68 +613,68 @@ export default function AdminPartnersPage() {
         {loadingOverview ? (
           <LoadingSkeleton rows={2} />
         ) : overview ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
-                <span>Partenaires inscrits</span>
-                <Users className="h-4 w-4 text-forest-700" aria-hidden="true" />
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
+            <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-5 shadow-xs">
+              <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-semibold text-slate-600">
+                <span className="truncate">Partenaires inscrits</span>
+                <Users className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-forest-700" aria-hidden="true" />
               </div>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">
+              <p className="mt-1.5 sm:mt-2 truncate text-lg sm:text-2xl font-extrabold text-slate-900">
                 {overview.kpis.partnersTotal}
               </p>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 truncate text-[10px] sm:text-xs text-slate-500">
                 {overview.kpis.partnersActive} actifs · {overview.kpis.pendingKycCount} KYC en
                 attente
               </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
-                <span>Clients apportés</span>
-                <Store className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+            <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-5 shadow-xs">
+              <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-semibold text-slate-600">
+                <span className="truncate">Clients apportés</span>
+                <Store className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-emerald-600" aria-hidden="true" />
               </div>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">
+              <p className="mt-1.5 sm:mt-2 truncate text-lg sm:text-2xl font-extrabold text-slate-900">
                 {overview.kpis.referralsTotal}
               </p>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 truncate text-[10px] sm:text-xs text-slate-500">
                 {overview.kpis.openDisputesCount} litige(s) ouvert(s)
               </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between text-xs font-semibold text-emerald-700">
-                <span>Commissions dues</span>
-                <Wallet className="h-4 w-4" aria-hidden="true" />
+            <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-5 shadow-xs">
+              <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-semibold text-emerald-700">
+                <span className="truncate">Commissions dues</span>
+                <Wallet className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" aria-hidden="true" />
               </div>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">
+              <p className="mt-1.5 sm:mt-2 truncate text-lg sm:text-2xl font-extrabold text-slate-900">
                 {formatXof(overview.kpis.commissionsDueXof)}
               </p>
-              <p className="mt-1 text-xs text-slate-500">
-                En attente : {formatXof(overview.kpis.commissionsPendingXof)} · Payé :{' '}
+              <p className="mt-1 truncate text-[10px] sm:text-xs text-slate-500">
+                Attente : {formatXof(overview.kpis.commissionsPendingXof)} · Payé :{' '}
                 {formatXof(overview.kpis.totalPaidXof)}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-amber-200 bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between text-xs font-semibold text-amber-700">
-                <span>Retraits en attente</span>
-                <CreditCard className="h-4 w-4" aria-hidden="true" />
+            <div className="min-w-0 rounded-2xl border border-amber-200 bg-white p-3.5 sm:p-5 shadow-xs">
+              <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-semibold text-amber-700">
+                <span className="truncate">Retraits en attente</span>
+                <CreditCard className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" aria-hidden="true" />
               </div>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">
+              <p className="mt-1.5 sm:mt-2 truncate text-lg sm:text-2xl font-extrabold text-slate-900">
                 {formatXof(overview.kpis.pendingWithdrawalsAmountXof)}
               </p>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 truncate text-[10px] sm:text-xs text-slate-500">
                 {overview.kpis.pendingWithdrawalsCount} demande(s) à traiter
               </p>
             </div>
           </div>
         ) : null}
 
-        {/* Navigation par onglets */}
+        {/* Navigation par onglets (scroll horizontal fluide sur mobile) */}
         <div
           role="tablist"
           aria-label="Menus gestion des partenaires"
-          className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs"
+          className="flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs sm:flex-wrap sm:gap-2 sm:p-2"
         >
           {tabs.map((t) => {
             const active = tab === t.id;
@@ -685,7 +685,7 @@ export default function AdminPartnersPage() {
                 type="button"
                 aria-selected={active}
                 onClick={() => setTab(t.id)}
-                className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-bold transition sm:gap-2 sm:px-3.5 ${
                   active
                     ? 'bg-forest-900 text-white shadow-xs'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -710,8 +710,8 @@ export default function AdminPartnersPage() {
         {/* Contenu des onglets */}
         {tab === 'partners' && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="relative flex-1 min-w-[220px]">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+              <div className="relative w-full sm:flex-1 sm:min-w-[220px]">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
                   type="search"
@@ -721,32 +721,34 @@ export default function AdminPartnersPage() {
                   className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-emerald-600 focus:outline-none"
                 />
               </div>
-              <select
-                aria-label="Filtrer par statut compte"
-                value={partnerStatusFilter}
-                onChange={(e) => setPartnerStatusFilter(e.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
-              >
-                <option value="">Tous statuts compte</option>
-                {PARTNER_ACCOUNT_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {PARTNER_ACCOUNT_STATUS_LABELS[s]}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Filtrer par statut KYC"
-                value={partnerKycFilter}
-                onChange={(e) => setPartnerKycFilter(e.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
-              >
-                <option value="">Tous statuts KYC</option>
-                {PARTNER_KYC_STATUSES.map((k) => (
-                  <option key={k} value={k}>
-                    KYC : {PARTNER_KYC_STATUS_LABELS[k]}
-                  </option>
-                ))}
-              </select>
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                <select
+                  aria-label="Filtrer par statut compte"
+                  value={partnerStatusFilter}
+                  onChange={(e) => setPartnerStatusFilter(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 sm:w-auto sm:px-3"
+                >
+                  <option value="">Tous statuts</option>
+                  {PARTNER_ACCOUNT_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {PARTNER_ACCOUNT_STATUS_LABELS[s]}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Filtrer par statut KYC"
+                  value={partnerKycFilter}
+                  onChange={(e) => setPartnerKycFilter(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 sm:w-auto sm:px-3"
+                >
+                  <option value="">Tous KYC</option>
+                  {PARTNER_KYC_STATUSES.map((k) => (
+                    <option key={k} value={k}>
+                      KYC : {PARTNER_KYC_STATUS_LABELS[k]}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             {tabLoading ? (
@@ -757,92 +759,164 @@ export default function AdminPartnersPage() {
                 description="Les jeunes commerciaux peuvent s’inscrire gratuitement depuis /partners/register."
               />
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-slate-200 text-sm">
-                    <thead className="bg-slate-50">
-                      <tr className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
-                        <th className="px-4 py-3">Partenaire</th>
-                        <th className="px-4 py-3">Code & Ville</th>
-                        <th className="px-4 py-3">Clients</th>
-                        <th className="px-4 py-3">Disponible / Payé</th>
-                        <th className="px-4 py-3">KYC / Statut</th>
-                        <th className="px-4 py-3 text-right">Fiche</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {partners.map((p) => (
-                        <tr key={p.id} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-3">
-                            <p className="font-semibold text-slate-900">{p.fullName}</p>
-                            <p className="text-xs text-slate-500">
-                              {p.phone} · {p.email}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3">
-                            <p className="font-mono text-xs font-bold text-forest-800">
-                              {p.partnerCode}
-                            </p>
-                            <p className="text-xs text-slate-500">{p.city}</p>
-                          </td>
-                          <td className="px-4 py-3 text-xs font-semibold text-slate-700">
-                            {p._count.referrals} boutique(s)
-                            {p.fraudFlagsCount > 0 && (
-                              <span className="ml-1.5 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+              <>
+                {/* Cartes mobiles Partenaires (< md) */}
+                <div className="space-y-3 md:hidden">
+                  {partners.map((p) => (
+                    <div
+                      key={p.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate font-bold text-slate-900">{p.fullName}</p>
+                          <p className="truncate text-xs text-slate-500">
+                            {p.phone} · {p.city}
+                          </p>
+                          <p className="mt-0.5 font-mono text-[11px] font-bold text-forest-800">
+                            {p.partnerCode}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                          <span
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              p.status === 'ACTIVE'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-rose-50 text-rose-700'
+                            }`}
+                          >
+                            {PARTNER_ACCOUNT_STATUS_LABELS[p.status]}
+                          </span>
+                          <span
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              p.kycStatus === 'VERIFIED'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : p.kycStatus === 'PENDING'
+                                  ? 'bg-amber-50 text-amber-800'
+                                  : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            KYC : {PARTNER_KYC_STATUS_LABELS[p.kycStatus]}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs">
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-slate-600">
+                            <strong className="text-slate-900">{p._count.referrals}</strong> boutique(s)
+                            {p.fraudFlagsCount > 0 ? (
+                              <span className="ml-1.5 rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">
                                 {p.fraudFlagsCount} alerte(s)
                               </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-xs">
-                            <p className="font-bold text-emerald-700">
-                              Dispo : {formatXof(p.wallet?.availableBalanceXof ?? 0)}
-                            </p>
-                            <p className="text-slate-500">
-                              Payé : {formatXof(p.wallet?.paidTotalXof ?? 0)}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3 space-y-1">
-                            <div>
-                              <span
-                                className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                  p.kycStatus === 'VERIFIED'
-                                    ? 'bg-emerald-50 text-emerald-700'
-                                    : p.kycStatus === 'PENDING'
-                                      ? 'bg-amber-50 text-amber-800'
-                                      : 'bg-slate-100 text-slate-600'
-                                }`}
-                              >
-                                KYC : {PARTNER_KYC_STATUS_LABELS[p.kycStatus]}
-                              </span>
-                            </div>
-                            <div>
-                              <span
-                                className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                  p.status === 'ACTIVE'
-                                    ? 'bg-emerald-50 text-emerald-700'
-                                    : 'bg-rose-50 text-rose-700'
-                                }`}
-                              >
-                                {PARTNER_ACCOUNT_STATUS_LABELS[p.status]}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => void openPartnerDetail(p.id)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-forest-900 hover:text-white transition"
-                            >
-                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                              Inspecter
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                            ) : null}
+                          </p>
+                          <p className="font-bold text-emerald-700">
+                            Dispo : {formatXof(p.wallet?.availableBalanceXof ?? 0)} · Payé :{' '}
+                            {formatXof(p.wallet?.paidTotalXof ?? 0)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void openPartnerDetail(p.id)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-forest-900 px-3 py-1.5 text-xs font-bold text-white"
+                        >
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                          Inspecter
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              </div>
+
+                {/* Tableau desktop Partenaires (md+) */}
+                <div className="hidden md:block overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-slate-200 text-sm">
+                      <thead className="bg-slate-50">
+                        <tr className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          <th className="px-4 py-3">Partenaire</th>
+                          <th className="px-4 py-3">Code & Ville</th>
+                          <th className="px-4 py-3">Clients</th>
+                          <th className="px-4 py-3">Disponible / Payé</th>
+                          <th className="px-4 py-3">KYC / Statut</th>
+                          <th className="px-4 py-3 text-right">Fiche</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {partners.map((p) => (
+                          <tr key={p.id} className="hover:bg-slate-50/70">
+                            <td className="px-4 py-3">
+                              <p className="font-semibold text-slate-900">{p.fullName}</p>
+                              <p className="text-xs text-slate-500">
+                                {p.phone} · {p.email}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3">
+                              <p className="font-mono text-xs font-bold text-forest-800">
+                                {p.partnerCode}
+                              </p>
+                              <p className="text-xs text-slate-500">{p.city}</p>
+                            </td>
+                            <td className="px-4 py-3 text-xs font-semibold text-slate-700">
+                              {p._count.referrals} boutique(s)
+                              {p.fraudFlagsCount > 0 && (
+                                <span className="ml-1.5 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                                  {p.fraudFlagsCount} alerte(s)
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-xs">
+                              <p className="font-bold text-emerald-700">
+                                Dispo : {formatXof(p.wallet?.availableBalanceXof ?? 0)}
+                              </p>
+                              <p className="text-slate-500">
+                                Payé : {formatXof(p.wallet?.paidTotalXof ?? 0)}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3 space-y-1">
+                              <div>
+                                <span
+                                  className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                    p.kycStatus === 'VERIFIED'
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : p.kycStatus === 'PENDING'
+                                        ? 'bg-amber-50 text-amber-800'
+                                        : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  KYC : {PARTNER_KYC_STATUS_LABELS[p.kycStatus]}
+                                </span>
+                              </div>
+                              <div>
+                                <span
+                                  className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                    p.status === 'ACTIVE'
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-rose-50 text-rose-700'
+                                  }`}
+                                >
+                                  {PARTNER_ACCOUNT_STATUS_LABELS[p.status]}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => void openPartnerDetail(p.id)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-forest-900 hover:text-white transition"
+                              >
+                                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                Inspecter
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </>
             )}
           </div>
         )}
@@ -929,68 +1003,99 @@ export default function AdminPartnersPage() {
                 description="Les inscriptions via lien ou formulaire terrain apparaîtront ici avec leur preuve horodatée."
               />
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-slate-200 text-sm">
-                    <thead className="bg-slate-50">
-                      <tr className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
-                        <th className="px-4 py-3">Client / Boutique</th>
-                        <th className="px-4 py-3">Partenaire apporteur</th>
-                        <th className="px-4 py-3">Méthode & Date</th>
-                        <th className="px-4 py-3">Encaissé / Comm. 20 %</th>
-                        <th className="px-4 py-3">Statut client</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {referrals.map((r) => (
-                        <tr key={r.id}>
-                          <td className="px-4 py-3">
-                            <p className="font-semibold text-slate-900">{r.merchant.name}</p>
-                            <p className="text-xs text-slate-500">{r.merchant.phone}</p>
-                          </td>
-                          <td className="px-4 py-3">
-                            <p className="font-semibold text-slate-800">{r.partner.fullName}</p>
-                            <p className="font-mono text-xs text-forest-800">
-                              {r.partner.partnerCode}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3 text-xs text-slate-600">
-                            <p className="font-medium">
-                              {PARTNER_ACQUISITION_METHOD_LABELS[r.acquisitionMethod] ||
-                                r.acquisitionMethod}
-                            </p>
-                            <p>{formatDateTimeInTimezone(r.attributedAt)}</p>
-                          </td>
-                          <td className="px-4 py-3 text-xs">
-                            <p className="text-slate-700">Client : {formatXof(r.totalPaidXof)}</p>
-                            <p className="font-bold text-emerald-700">
-                              Comm. : {formatXof(r.totalCommissionXof)}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3">
-                            <StatusBadge status={r.merchant.status} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              <>
+                <div className="space-y-3 md:hidden">
+                  {referrals.map((r) => (
+                    <div
+                      key={r.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate font-bold text-slate-900">{r.merchant.name}</p>
+                          <p className="text-xs text-slate-500">{r.merchant.phone}</p>
+                        </div>
+                        <StatusBadge status={r.merchant.status} />
+                      </div>
+                      <div className="border-t border-slate-100 pt-2 text-xs space-y-1">
+                        <p className="text-slate-700">
+                          Apporteur : <strong>{r.partner.fullName}</strong>{' '}
+                          <span className="font-mono text-forest-800">({r.partner.partnerCode})</span>
+                        </p>
+                        <p className="text-slate-500">
+                          {PARTNER_ACQUISITION_METHOD_LABELS[r.acquisitionMethod] || r.acquisitionMethod}{' '}
+                          · {formatDateTimeInTimezone(r.attributedAt)}
+                        </p>
+                        <p className="font-semibold text-emerald-700">
+                          Client : {formatXof(r.totalPaidXof)} · Comm. : {formatXof(r.totalCommissionXof)}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              </div>
+                <div className="hidden md:block overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-slate-200 text-sm">
+                      <thead className="bg-slate-50">
+                        <tr className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          <th className="px-4 py-3">Client / Boutique</th>
+                          <th className="px-4 py-3">Partenaire apporteur</th>
+                          <th className="px-4 py-3">Méthode & Date</th>
+                          <th className="px-4 py-3">Encaissé / Comm. 20 %</th>
+                          <th className="px-4 py-3">Statut client</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {referrals.map((r) => (
+                          <tr key={r.id}>
+                            <td className="px-4 py-3">
+                              <p className="font-semibold text-slate-900">{r.merchant.name}</p>
+                              <p className="text-xs text-slate-500">{r.merchant.phone}</p>
+                            </td>
+                            <td className="px-4 py-3">
+                              <p className="font-semibold text-slate-800">{r.partner.fullName}</p>
+                              <p className="font-mono text-xs text-forest-800">
+                                {r.partner.partnerCode}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3 text-xs text-slate-600">
+                              <p className="font-medium">
+                                {PARTNER_ACQUISITION_METHOD_LABELS[r.acquisitionMethod] ||
+                                  r.acquisitionMethod}
+                              </p>
+                              <p>{formatDateTimeInTimezone(r.attributedAt)}</p>
+                            </td>
+                            <td className="px-4 py-3 text-xs">
+                              <p className="text-slate-700">Client : {formatXof(r.totalPaidXof)}</p>
+                              <p className="font-bold text-emerald-700">
+                                Comm. : {formatXof(r.totalCommissionXof)}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3">
+                              <StatusBadge status={r.merchant.status} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </>
             )}
           </div>
         )}
 
         {tab === 'commissions' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-sm text-slate-600">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+              <p className="text-xs sm:text-sm text-slate-600">
                 Contrôle des commissions générées côté serveur (20 %).
               </p>
               <select
                 aria-label="Filtrer commissions"
                 value={commissionFilter}
                 onChange={(e) => setCommissionFilter(e.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+                className="w-full sm:w-auto rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
               >
                 <option value="">Tous les statuts</option>
                 {PARTNER_COMMISSION_STATUSES.map((s) => (
@@ -1009,98 +1114,160 @@ export default function AdminPartnersPage() {
                 description="Aucune commission ne correspond au filtre sélectionné."
               />
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-slate-200 text-sm">
-                    <thead className="bg-slate-50">
-                      <tr className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
-                        <th className="px-4 py-3">Réf. & Date</th>
-                        <th className="px-4 py-3">Partenaire</th>
-                        <th className="px-4 py-3">Client</th>
-                        <th className="px-4 py-3">Brut / 20 %</th>
-                        <th className="px-4 py-3">Statut</th>
-                        <th className="px-4 py-3 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {commissions.map((c) => (
-                        <tr key={c.id}>
-                          <td className="px-4 py-3 text-xs">
-                            <p className="font-mono font-bold text-slate-800">{c.reference}</p>
-                            <p className="text-slate-500">{formatDateTimeInTimezone(c.createdAt)}</p>
-                          </td>
-                          <td className="px-4 py-3 text-xs">
-                            <p className="font-semibold text-slate-900">{c.partner.fullName}</p>
-                            <p className="font-mono text-forest-800">{c.partner.partnerCode}</p>
-                          </td>
-                          <td className="px-4 py-3 text-xs">
-                            <p className="font-semibold text-slate-900">{c.merchant.name}</p>
-                            <p className="text-slate-500">
-                              {(SUBSCRIPTION_PLAN_LABELS as Record<string, string>)[c.planCode] ||
-                                c.planCode}{' '}
-                              ·{' '}
-                              {(SUBSCRIPTION_BILLING_CYCLE_LABELS as Record<string, string>)[
-                                c.billingCycle
-                              ] || c.billingCycle}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3 text-xs">
-                            <p className="text-slate-600">{formatXof(c.grossAmountXof)}</p>
-                            <p className="font-bold text-emerald-700">
-                              +{formatXof(c.commissionXof)}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3 text-xs">
-                            <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-800">
-                              {PARTNER_COMMISSION_STATUS_LABELS[c.status] || c.status}
-                            </span>
-                            {c.cancelledReason && (
-                              <p className="mt-1 text-[11px] text-rose-700">{c.cancelledReason}</p>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-right space-x-1.5">
-                            {c.status !== 'PAID' && c.status !== 'AVAILABLE' && (
-                              <button
-                                type="button"
-                                disabled={actionBusy}
-                                onClick={() => void handleCommissionStatus(c.id, 'AVAILABLE')}
-                                className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
-                              >
-                                Valider
-                              </button>
-                            )}
-                            {c.status !== 'PAID' && c.status !== 'CANCELLED' && (
-                              <button
-                                type="button"
-                                disabled={actionBusy}
-                                onClick={() => void handleCommissionStatus(c.id, 'CANCELLED')}
-                                className="rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
-                              >
-                                Annuler
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              <>
+                <div className="space-y-3 md:hidden">
+                  {commissions.map((c) => (
+                    <div
+                      key={c.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate font-bold text-slate-900">{c.merchant.name}</p>
+                          <p className="truncate font-mono text-[11px] text-slate-500">
+                            {c.reference} · {formatDateTimeInTimezone(c.createdAt)}
+                          </p>
+                        </div>
+                        <span className="inline-flex shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-800">
+                          {PARTNER_COMMISSION_STATUS_LABELS[c.status] || c.status}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs">
+                        <div className="min-w-0 text-slate-600">
+                          <p className="truncate font-semibold text-slate-800">
+                            {c.partner.fullName} ({c.partner.partnerCode})
+                          </p>
+                          <p className="truncate text-[11px]">
+                            Brut : {formatXof(c.grossAmountXof)}
+                          </p>
+                        </div>
+                        <p className="shrink-0 text-sm font-extrabold text-emerald-700">
+                          +{formatXof(c.commissionXof)}
+                        </p>
+                      </div>
+                      {c.cancelledReason ? (
+                        <p className="text-[11px] text-rose-700">{c.cancelledReason}</p>
+                      ) : null}
+                      {c.status !== 'PAID' ? (
+                        <div className="flex flex-wrap justify-end gap-1.5 pt-1">
+                          {c.status !== 'AVAILABLE' ? (
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => void handleCommissionStatus(c.id, 'AVAILABLE')}
+                              className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700"
+                            >
+                              Valider
+                            </button>
+                          ) : null}
+                          {c.status !== 'CANCELLED' ? (
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => void handleCommissionStatus(c.id, 'CANCELLED')}
+                              className="rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700"
+                            >
+                              Annuler
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
                 </div>
-              </div>
+                <div className="hidden md:block overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-slate-200 text-sm">
+                      <thead className="bg-slate-50">
+                        <tr className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          <th className="px-4 py-3">Réf. & Date</th>
+                          <th className="px-4 py-3">Partenaire</th>
+                          <th className="px-4 py-3">Client</th>
+                          <th className="px-4 py-3">Brut / 20 %</th>
+                          <th className="px-4 py-3">Statut</th>
+                          <th className="px-4 py-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {commissions.map((c) => (
+                          <tr key={c.id}>
+                            <td className="px-4 py-3 text-xs">
+                              <p className="font-mono font-bold text-slate-800">{c.reference}</p>
+                              <p className="text-slate-500">{formatDateTimeInTimezone(c.createdAt)}</p>
+                            </td>
+                            <td className="px-4 py-3 text-xs">
+                              <p className="font-semibold text-slate-900">{c.partner.fullName}</p>
+                              <p className="font-mono text-forest-800">{c.partner.partnerCode}</p>
+                            </td>
+                            <td className="px-4 py-3 text-xs">
+                              <p className="font-semibold text-slate-900">{c.merchant.name}</p>
+                              <p className="text-slate-500">
+                                {(SUBSCRIPTION_PLAN_LABELS as Record<string, string>)[c.planCode] ||
+                                  c.planCode}{' '}
+                                ·{' '}
+                                {(SUBSCRIPTION_BILLING_CYCLE_LABELS as Record<string, string>)[
+                                  c.billingCycle
+                                ] || c.billingCycle}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3 text-xs">
+                              <p className="text-slate-600">{formatXof(c.grossAmountXof)}</p>
+                              <p className="font-bold text-emerald-700">
+                                +{formatXof(c.commissionXof)}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3 text-xs">
+                              <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-800">
+                                {PARTNER_COMMISSION_STATUS_LABELS[c.status] || c.status}
+                              </span>
+                              {c.cancelledReason && (
+                                <p className="mt-1 text-[11px] text-rose-700">{c.cancelledReason}</p>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-right space-x-1.5">
+                              {c.status !== 'PAID' && c.status !== 'AVAILABLE' && (
+                                <button
+                                  type="button"
+                                  disabled={actionBusy}
+                                  onClick={() => void handleCommissionStatus(c.id, 'AVAILABLE')}
+                                  className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+                                >
+                                  Valider
+                                </button>
+                              )}
+                              {c.status !== 'PAID' && c.status !== 'CANCELLED' && (
+                                <button
+                                  type="button"
+                                  disabled={actionBusy}
+                                  onClick={() => void handleCommissionStatus(c.id, 'CANCELLED')}
+                                  className="rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                                >
+                                  Annuler
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </>
             )}
           </div>
         )}
 
         {tab === 'withdrawals' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-sm text-slate-600">
-                Validation et versement des retraits partenaires (KYC vérifié requis).
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+              <p className="text-xs sm:text-sm text-slate-600">
+                Validation et versement des retraits partenaires.
               </p>
               <select
                 aria-label="Filtrer retraits"
                 value={withdrawalFilter}
                 onChange={(e) => setWithdrawalFilter(e.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+                className="w-full sm:w-auto rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
               >
                 <option value="">Tous les statuts</option>
                 {PARTNER_WITHDRAWAL_STATUSES.map((s) => (
@@ -1119,93 +1286,163 @@ export default function AdminPartnersPage() {
                 description="Les demandes soumises par les partenaires apparaîtront ici."
               />
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-slate-200 text-sm">
-                    <thead className="bg-slate-50">
-                      <tr className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
-                        <th className="px-4 py-3">Réf. & Date</th>
-                        <th className="px-4 py-3">Partenaire</th>
-                        <th className="px-4 py-3">Bénéficiaire</th>
-                        <th className="px-4 py-3">Montant</th>
-                        <th className="px-4 py-3">Statut</th>
-                        <th className="px-4 py-3 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {withdrawals.map((w) => (
-                        <tr key={w.id}>
-                          <td className="px-4 py-3 text-xs">
-                            <p className="font-mono font-bold text-slate-800">{w.reference}</p>
-                            <p className="text-slate-500">{formatDateTimeInTimezone(w.createdAt)}</p>
-                          </td>
-                          <td className="px-4 py-3 text-xs">
-                            <p className="font-semibold text-slate-900">{w.partner.fullName}</p>
-                            <p className="text-slate-500">
-                              {w.partner.partnerCode} · KYC :{' '}
-                              {PARTNER_KYC_STATUS_LABELS[w.partner.kycStatus]}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3 text-xs">
-                            <p className="font-semibold text-slate-800">
-                              {PARTNER_PAYOUT_METHOD_LABELS[w.paymentMethodCode] ||
-                                w.paymentMethodCode}
-                            </p>
-                            <p className="text-slate-600">
-                              {w.accountName} · {w.accountNumber}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3 font-bold text-slate-900">
-                            {formatXof(w.amountXof)}
-                          </td>
-                          <td className="px-4 py-3 text-xs">
-                            <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-800">
-                              {PARTNER_WITHDRAWAL_STATUS_LABELS[w.status] || w.status}
-                            </span>
-                            {w.payment?.externalTxRef && (
-                              <p className="mt-1 font-mono text-[11px] text-emerald-700">
-                                Tx: {w.payment.externalTxRef}
-                              </p>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
-                            {w.status === 'PENDING' && (
-                              <button
-                                type="button"
-                                disabled={actionBusy}
-                                onClick={() => void handleReviewWithdrawal(w.id, 'APPROVE')}
-                                className="rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700 hover:bg-sky-100"
-                              >
-                                Valider
-                              </button>
-                            )}
-                            {(w.status === 'PENDING' || w.status === 'APPROVED') && (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={actionBusy}
-                                  onClick={() => void handleReviewWithdrawal(w.id, 'MARK_PAID')}
-                                  className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700"
-                                >
-                                  Marquer payé
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={actionBusy}
-                                  onClick={() => void handleReviewWithdrawal(w.id, 'REJECT')}
-                                  className="rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
-                                >
-                                  Refuser
-                                </button>
-                              </>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              <>
+                <div className="space-y-3 md:hidden">
+                  {withdrawals.map((w) => (
+                    <div
+                      key={w.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate font-bold text-slate-900">{w.partner.fullName}</p>
+                          <p className="truncate font-mono text-[11px] text-slate-500">
+                            {w.reference} · {formatDateTimeInTimezone(w.createdAt)}
+                          </p>
+                        </div>
+                        <span className="inline-flex shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-800">
+                          {PARTNER_WITHDRAWAL_STATUS_LABELS[w.status] || w.status}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs">
+                        <div className="min-w-0 text-slate-600">
+                          <p className="font-semibold text-slate-800">
+                            {PARTNER_PAYOUT_METHOD_LABELS[w.paymentMethodCode] || w.paymentMethodCode}
+                          </p>
+                          <p className="truncate text-[11px]">
+                            {w.accountName} · {w.accountNumber}
+                          </p>
+                        </div>
+                        <p className="shrink-0 text-sm font-extrabold text-slate-900">
+                          {formatXof(w.amountXof)}
+                        </p>
+                      </div>
+                      {w.payment?.externalTxRef ? (
+                        <p className="font-mono text-[11px] text-emerald-700">
+                          Tx: {w.payment.externalTxRef}
+                        </p>
+                      ) : null}
+                      {(w.status === 'PENDING' || w.status === 'APPROVED') ? (
+                        <div className="flex flex-wrap justify-end gap-1.5 pt-1">
+                          {w.status === 'PENDING' ? (
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => void handleReviewWithdrawal(w.id, 'APPROVE')}
+                              className="rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-700"
+                            >
+                              Valider
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={() => void handleReviewWithdrawal(w.id, 'MARK_PAID')}
+                            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white"
+                          >
+                            Marquer payé
+                          </button>
+                          <button
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={() => void handleReviewWithdrawal(w.id, 'REJECT')}
+                            className="rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700"
+                          >
+                            Refuser
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
                 </div>
-              </div>
+                <div className="hidden md:block overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-slate-200 text-sm">
+                      <thead className="bg-slate-50">
+                        <tr className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          <th className="px-4 py-3">Réf. & Date</th>
+                          <th className="px-4 py-3">Partenaire</th>
+                          <th className="px-4 py-3">Bénéficiaire</th>
+                          <th className="px-4 py-3">Montant</th>
+                          <th className="px-4 py-3">Statut</th>
+                          <th className="px-4 py-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {withdrawals.map((w) => (
+                          <tr key={w.id}>
+                            <td className="px-4 py-3 text-xs">
+                              <p className="font-mono font-bold text-slate-800">{w.reference}</p>
+                              <p className="text-slate-500">{formatDateTimeInTimezone(w.createdAt)}</p>
+                            </td>
+                            <td className="px-4 py-3 text-xs">
+                              <p className="font-semibold text-slate-900">{w.partner.fullName}</p>
+                              <p className="text-slate-500">
+                                {w.partner.partnerCode} · KYC :{' '}
+                                {PARTNER_KYC_STATUS_LABELS[w.partner.kycStatus]}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3 text-xs">
+                              <p className="font-semibold text-slate-800">
+                                {PARTNER_PAYOUT_METHOD_LABELS[w.paymentMethodCode] ||
+                                  w.paymentMethodCode}
+                              </p>
+                              <p className="text-slate-600">
+                                {w.accountName} · {w.accountNumber}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3 font-bold text-slate-900">
+                              {formatXof(w.amountXof)}
+                            </td>
+                            <td className="px-4 py-3 text-xs">
+                              <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-800">
+                                {PARTNER_WITHDRAWAL_STATUS_LABELS[w.status] || w.status}
+                              </span>
+                              {w.payment?.externalTxRef && (
+                                <p className="mt-1 font-mono text-[11px] text-emerald-700">
+                                  Tx: {w.payment.externalTxRef}
+                                </p>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                              {w.status === 'PENDING' && (
+                                <button
+                                  type="button"
+                                  disabled={actionBusy}
+                                  onClick={() => void handleReviewWithdrawal(w.id, 'APPROVE')}
+                                  className="rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700 hover:bg-sky-100"
+                                >
+                                  Valider
+                                </button>
+                              )}
+                              {(w.status === 'PENDING' || w.status === 'APPROVED') && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={actionBusy}
+                                    onClick={() => void handleReviewWithdrawal(w.id, 'MARK_PAID')}
+                                    className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700"
+                                  >
+                                    Marquer payé
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={actionBusy}
+                                    onClick={() => void handleReviewWithdrawal(w.id, 'REJECT')}
+                                    className="rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                                  >
+                                    Refuser
+                                  </button>
+                                </>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </>
             )}
           </div>
         )}
@@ -1408,9 +1645,9 @@ export default function AdminPartnersPage() {
             role="dialog"
             aria-modal="true"
             aria-label="Fiche individuelle partenaire"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-2.5 sm:p-4 overflow-y-auto"
           >
-            <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl space-y-5">
+            <div className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl sm:rounded-3xl bg-white p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5">
               {detailLoading || !selectedPartner ? (
                 <LoadingSkeleton rows={5} />
               ) : (

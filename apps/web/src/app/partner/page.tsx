@@ -259,63 +259,63 @@ export default function PartnerDashboardPage() {
           )}
 
           {/* Résumé KPI synthétique (2 par ligne mobile, 4 par ligne PC) */}
-          <section aria-label="Résumé financier partenaire" className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+          <section aria-label="Résumé financier partenaire" className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
             <Link
               href="/partner/withdrawals"
-              className="rounded-2xl border border-emerald-200 bg-white p-3.5 sm:p-4 shadow-xs hover:border-emerald-400 transition"
+              className="min-w-0 rounded-2xl border border-emerald-200 bg-white p-3 sm:p-4 shadow-xs hover:border-emerald-400 transition"
             >
-              <div className="text-[11px] sm:text-xs font-semibold text-emerald-700">
+              <div className="truncate text-[11px] sm:text-xs font-semibold text-emerald-700">
                 Disponible
               </div>
-              <div className="mt-1 text-lg sm:text-2xl font-extrabold text-forest-950">
+              <div className="mt-1 truncate text-base sm:text-2xl font-extrabold text-forest-950">
                 {formatXof(data.wallet.availableBalanceXof)}
               </div>
-              <div className="mt-0.5 text-[10px] sm:text-xs text-slate-500">
+              <div className="mt-0.5 truncate text-[10px] sm:text-xs text-slate-500">
                 Min. retrait {formatXof(data.program.minWithdrawalXof)}
               </div>
             </Link>
 
             <Link
               href="/partner/commissions"
-              className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-xs hover:border-slate-300 transition"
+              className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-xs hover:border-slate-300 transition"
             >
-              <div className="text-[11px] sm:text-xs font-semibold text-amber-700">
+              <div className="truncate text-[11px] sm:text-xs font-semibold text-amber-700">
                 En attente / Retrait
               </div>
-              <div className="mt-1 text-lg sm:text-2xl font-extrabold text-slate-900">
+              <div className="mt-1 truncate text-base sm:text-2xl font-extrabold text-slate-900">
                 {formatXof(data.wallet.pendingBalanceXof + data.wallet.withdrawingBalanceXof)}
               </div>
-              <div className="mt-0.5 text-[10px] sm:text-xs text-slate-500">
+              <div className="mt-0.5 truncate text-[10px] sm:text-xs text-slate-500">
                 En cours de traitement
               </div>
             </Link>
 
             <Link
               href="/partner/withdrawals"
-              className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-xs hover:border-slate-300 transition"
+              className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-xs hover:border-slate-300 transition"
             >
-              <div className="text-[11px] sm:text-xs font-semibold text-slate-600">
+              <div className="truncate text-[11px] sm:text-xs font-semibold text-slate-600">
                 Déjà versé
               </div>
-              <div className="mt-1 text-lg sm:text-2xl font-extrabold text-emerald-700">
+              <div className="mt-1 truncate text-base sm:text-2xl font-extrabold text-emerald-700">
                 {formatXof(data.wallet.paidTotalXof)}
               </div>
-              <div className="mt-0.5 text-[10px] sm:text-xs text-slate-500">
+              <div className="mt-0.5 truncate text-[10px] sm:text-xs text-slate-500">
                 Total gagné : {formatXof(data.wallet.lifetimeEarnedXof)}
               </div>
             </Link>
 
             <Link
               href="/partner/shops"
-              className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-xs hover:border-slate-300 transition"
+              className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-xs hover:border-slate-300 transition"
             >
-              <div className="text-[11px] sm:text-xs font-semibold text-slate-600">
+              <div className="truncate text-[11px] sm:text-xs font-semibold text-slate-600">
                 Mes boutiques
               </div>
-              <div className="mt-1 text-lg sm:text-2xl font-extrabold text-forest-950">
+              <div className="mt-1 truncate text-base sm:text-2xl font-extrabold text-forest-950">
                 {data.stats.referralsCount}
               </div>
-              <div className="mt-0.5 text-[10px] sm:text-xs text-slate-500">
+              <div className="mt-0.5 truncate text-[10px] sm:text-xs text-slate-500">
                 {data.stats.activeClientsCount} cliente(s) active(s)
               </div>
             </Link>
@@ -323,29 +323,29 @@ export default function PartnerDashboardPage() {
 
           {/* 4 Petites cartes d'actions colorées — 4 PAR LIGNE sur téléphone et sur PC */}
           <section aria-label="Actions rapides partenaire">
-            <div className="grid grid-cols-4 gap-2 sm:gap-4">
+            <div className="grid grid-cols-4 gap-1.5 sm:gap-4">
               {quickActions.map((card) => {
                 const Icon = card.icon;
                 return (
                   <Link
                     key={card.href}
                     href={card.href}
-                    className={`group relative rounded-2xl bg-gradient-to-br ${card.gradient} text-white p-2.5 sm:p-4 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col items-center text-center sm:items-stretch sm:text-left justify-between min-h-[88px] sm:min-h-[132px] min-w-0`}
+                    className={`group relative rounded-2xl bg-gradient-to-br ${card.gradient} text-white px-1.5 py-2.5 sm:p-4 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col items-center text-center sm:items-stretch sm:text-left justify-between min-h-[78px] sm:min-h-[132px] min-w-0`}
                   >
                     <div className="flex items-center justify-center sm:justify-between w-full">
-                      <span className="h-9 w-9 sm:h-11 sm:w-11 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                        <Icon className="h-5 w-5 sm:h-6 sm:w-6 text-white" aria-hidden="true" />
+                      <span className="h-8 w-8 sm:h-11 sm:w-11 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                        <Icon className="h-4 w-4 sm:h-6 sm:w-6 text-white" aria-hidden="true" />
                       </span>
                       {card.badge ? (
-                        <span className="absolute top-1.5 right-1.5 sm:static px-1.5 py-0.5 sm:px-2.5 rounded-full bg-white/25 text-[10px] sm:text-xs font-extrabold leading-none">
+                        <span className="absolute top-1 right-1 sm:static px-1.5 py-0.5 sm:px-2.5 rounded-full bg-white/25 text-[9px] sm:text-xs font-extrabold leading-none">
                           {card.badge}
                         </span>
                       ) : null}
                     </div>
 
-                    <div className="mt-2 sm:mt-3 flex items-end justify-center sm:justify-between gap-1.5 w-full min-w-0">
-                      <div className="min-w-0">
-                        <div className="text-[11px] sm:text-base font-bold leading-tight truncate">
+                    <div className="mt-1.5 sm:mt-3 flex items-end justify-center sm:justify-between gap-1.5 w-full min-w-0">
+                      <div className="min-w-0 w-full">
+                        <div className="text-[10.5px] sm:text-base font-bold leading-tight truncate">
                           {card.title}
                         </div>
                         <div className="hidden sm:block text-xs text-white/85 mt-0.5 truncate">

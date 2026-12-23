@@ -236,48 +236,50 @@ export default function PartnerWithdrawalsPage() {
             subtitle="Demandez un versement dès 10 000 FCFA disponibles (48 à 72h ouvrables)."
           />
           {/* Solde résumé */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs">
-              <p className="flex items-center justify-between text-xs font-semibold text-emerald-700">
-                <span>Disponible au retrait</span>
-                <Wallet className="h-4 w-4" aria-hidden="true" />
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+            <div className="min-w-0 rounded-2xl border border-emerald-200 bg-white p-3.5 sm:p-5 shadow-xs">
+              <p className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-semibold text-emerald-700">
+                <span className="truncate">Disponible au retrait</span>
+                <Wallet className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" aria-hidden="true" />
               </p>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">
+              <p className="mt-1.5 sm:mt-2 truncate text-base sm:text-2xl font-extrabold text-slate-900">
                 {formatXof(data.wallet.availableBalanceXof)}
               </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Seuil minimum : {formatXof(data.program.minWithdrawalXof)}
+              <p className="mt-0.5 sm:mt-1 truncate text-[10px] sm:text-xs text-slate-500">
+                Min. : {formatXof(data.program.minWithdrawalXof)}
               </p>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-              <p className="flex items-center justify-between text-xs font-semibold text-sky-700">
-                <span>En cours de retrait</span>
-                <Clock className="h-4 w-4" aria-hidden="true" />
+            <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-5 shadow-xs">
+              <p className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-semibold text-sky-700">
+                <span className="truncate">En cours de retrait</span>
+                <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" aria-hidden="true" />
               </p>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">
+              <p className="mt-1.5 sm:mt-2 truncate text-base sm:text-2xl font-extrabold text-slate-900">
                 {formatXof(data.wallet.withdrawingBalanceXof)}
               </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Délai annoncé : {data.program.processingDelayLabel}
+              <p className="mt-0.5 sm:mt-1 truncate text-[10px] sm:text-xs text-slate-500">
+                {data.program.processingDelayLabel}
               </p>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-              <p className="flex items-center justify-between text-xs font-semibold text-slate-600">
-                <span>Déjà versé</span>
-                <Banknote className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+            <div className="col-span-2 sm:col-span-1 min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-5 shadow-xs">
+              <p className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-semibold text-slate-600">
+                <span className="truncate">Déjà versé</span>
+                <Banknote className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-emerald-600" aria-hidden="true" />
               </p>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900">
+              <p className="mt-1.5 sm:mt-2 truncate text-base sm:text-2xl font-extrabold text-slate-900">
                 {formatXof(data.wallet.paidTotalXof)}
               </p>
-              <p className="mt-1 text-xs text-slate-500">{data.payments.length} versement(s)</p>
+              <p className="mt-0.5 sm:mt-1 truncate text-[10px] sm:text-xs text-slate-500">
+                {data.payments.length} versement(s)
+              </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
             {/* Formulaire Demande de retrait */}
             <form
               onSubmit={handleRequestWithdrawal}
-              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4"
+              className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-xs space-y-4"
             >
               <div>
                 <h2 className="text-base font-bold text-slate-900">Demander un retrait</h2>
@@ -399,9 +401,9 @@ export default function PartnerWithdrawalsPage() {
             {/* Coordonnées de paiement & pièce facultative */}
             <form
               onSubmit={handleSubmitKyc}
-              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4"
+              className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-xs space-y-4"
             >
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold text-slate-900">
                     Compte de versement & Pièce d’identité (facultative)
@@ -555,7 +557,7 @@ export default function PartnerWithdrawalsPage() {
           </div>
 
           {/* Historique des demandes de retrait */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-4">
             <h2 className="text-base font-bold text-slate-900">Historique des retraits & paiements</h2>
             {data.withdrawals.length === 0 ? (
               <EmptyState
@@ -565,61 +567,113 @@ export default function PartnerWithdrawalsPage() {
                 )} (aucune pièce d’identité requise).`}
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-slate-200 text-sm">
-                  <thead className="bg-slate-50">
-                    <tr className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
-                      <th className="px-4 py-3">Référence & Date</th>
-                      <th className="px-4 py-3">Compte bénéficiaire</th>
-                      <th className="px-4 py-3">Montant</th>
-                      <th className="px-4 py-3">Statut</th>
-                      <th className="px-4 py-3">Preuve / Note admin</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {data.withdrawals.map((w) => (
-                      <tr key={w.id}>
-                        <td className="px-4 py-3">
-                          <p className="font-mono text-xs font-semibold text-slate-800">{w.reference}</p>
+              <>
+                {/* Cartes mobiles (< md) */}
+                <div className="space-y-2.5 md:hidden">
+                  {data.withdrawals.map((w) => (
+                    <div
+                      key={w.id}
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-mono text-xs font-bold text-slate-800 truncate">
+                            {w.reference}
+                          </p>
                           <p className="text-[11px] text-slate-500">
                             {formatDateTimeInTimezone(w.createdAt)}
                           </p>
-                        </td>
-                        <td className="px-4 py-3 text-xs text-slate-700">
+                        </div>
+                        <span
+                          className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${
+                            WITHDRAWAL_BADGE[w.status]
+                          }`}
+                        >
+                          {PARTNER_WITHDRAWAL_STATUS_LABELS[w.status] || w.status}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2 text-xs">
+                        <div className="min-w-0 text-slate-700">
                           <p className="font-semibold">
                             {PARTNER_PAYOUT_METHOD_LABELS[w.paymentMethodCode] || w.paymentMethodCode}
                           </p>
-                          <p>
+                          <p className="truncate text-[11px] text-slate-500">
                             {w.accountName} · {w.accountNumber}
                           </p>
-                        </td>
-                        <td className="px-4 py-3 font-bold text-slate-900">
+                        </div>
+                        <p className="shrink-0 text-sm font-extrabold text-slate-900">
                           {formatXof(w.amountXof)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${
-                              WITHDRAWAL_BADGE[w.status]
-                            }`}
-                          >
-                            {PARTNER_WITHDRAWAL_STATUS_LABELS[w.status] || w.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-xs text-slate-600">
-                          {w.payment ? (
-                            <span className="font-medium text-emerald-700">
-                              Payé ({w.payment.reference})
-                              {w.payment.externalTxRef ? ` · Tx: ${w.payment.externalTxRef}` : ''}
-                            </span>
-                          ) : (
-                            w.adminNote || '—'
-                          )}
-                        </td>
+                        </p>
+                      </div>
+                      {w.payment ? (
+                        <p className="text-[11px] font-medium text-emerald-700">
+                          Payé ({w.payment.reference})
+                          {w.payment.externalTxRef ? ` · Tx: ${w.payment.externalTxRef}` : ''}
+                        </p>
+                      ) : w.adminNote ? (
+                        <p className="text-[11px] text-slate-600">Note : {w.adminNote}</p>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Tableau desktop (md+) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead className="bg-slate-50">
+                      <tr className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        <th className="px-4 py-3">Référence & Date</th>
+                        <th className="px-4 py-3">Compte bénéficiaire</th>
+                        <th className="px-4 py-3">Montant</th>
+                        <th className="px-4 py-3">Statut</th>
+                        <th className="px-4 py-3">Preuve / Note admin</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {data.withdrawals.map((w) => (
+                        <tr key={w.id}>
+                          <td className="px-4 py-3">
+                            <p className="font-mono text-xs font-semibold text-slate-800">{w.reference}</p>
+                            <p className="text-[11px] text-slate-500">
+                              {formatDateTimeInTimezone(w.createdAt)}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 text-xs text-slate-700">
+                            <p className="font-semibold">
+                              {PARTNER_PAYOUT_METHOD_LABELS[w.paymentMethodCode] || w.paymentMethodCode}
+                            </p>
+                            <p>
+                              {w.accountName} · {w.accountNumber}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 font-bold text-slate-900">
+                            {formatXof(w.amountXof)}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${
+                                WITHDRAWAL_BADGE[w.status]
+                              }`}
+                            >
+                              {PARTNER_WITHDRAWAL_STATUS_LABELS[w.status] || w.status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-xs text-slate-600">
+                            {w.payment ? (
+                              <span className="font-medium text-emerald-700">
+                                Payé ({w.payment.reference})
+                                {w.payment.externalTxRef ? ` · Tx: ${w.payment.externalTxRef}` : ''}
+                              </span>
+                            ) : (
+                              w.adminNote || '—'
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
         </div>

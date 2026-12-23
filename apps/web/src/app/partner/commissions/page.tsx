@@ -127,65 +127,113 @@ export default function PartnerCommissionsPage() {
             description="Les commissions sont générées côté serveur dès qu’un paiement client ShopControl est encaissé."
           />
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-slate-200 text-sm">
-                <thead className="bg-slate-50">
-                  <tr className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    <th className="px-4 py-3">Date & Réf.</th>
-                    <th className="px-4 py-3">Client / Boutique</th>
-                    <th className="px-4 py-3">Formule</th>
-                    <th className="px-4 py-3">Paiement client</th>
-                    <th className="px-4 py-3">Taux</th>
-                    <th className="px-4 py-3">Commission</th>
-                    <th className="px-4 py-3">Statut</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {items.map((c) => (
-                    <tr key={c.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3.5">
-                        <p className="font-mono text-xs font-semibold text-slate-800">{c.reference}</p>
-                        <p className="text-[11px] text-slate-500">
-                          {formatDateTimeInTimezone(c.createdAt)}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3.5 font-medium text-slate-900">{c.merchantName}</td>
-                      <td className="px-4 py-3.5 text-xs text-slate-600">
-                        <p>
-                          {(SUBSCRIPTION_PLAN_LABELS as Record<string, string>)[c.planCode] ||
-                            c.planCode}
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          {(SUBSCRIPTION_BILLING_CYCLE_LABELS as Record<string, string>)[
-                            c.billingCycle
-                          ] || c.billingCycle}
-                          {c.isDirectSaleOneTime ? ' · Unique (définitif)' : ''}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3.5 text-slate-700">{formatXof(c.grossAmountXof)}</td>
-                      <td className="px-4 py-3.5 text-xs font-semibold text-slate-600">
-                        {(c.rateBps / 100).toFixed(0)} %
-                      </td>
-                      <td className="px-4 py-3.5 font-bold text-emerald-700">
-                        +{formatXof(c.commissionXof)}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${
-                            BADGE_CLASSES[c.status]
-                          }`}
-                        >
-                          {PARTNER_COMMISSION_STATUS_LABELS[c.status] || c.status}
-                        </span>
-                        {c.cancelledReason && (
-                          <p className="mt-1 text-[11px] text-rose-700">{c.cancelledReason}</p>
-                        )}
-                      </td>
+          <div className="space-y-3">
+            {/* Cartes mobiles (< md) */}
+            <div className="space-y-2.5 md:hidden">
+              {items.map((c) => (
+                <div
+                  key={c.id}
+                  className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-slate-900">{c.merchantName}</p>
+                      <p className="truncate font-mono text-[11px] text-slate-500">
+                        {c.reference} · {formatDateTimeInTimezone(c.createdAt)}
+                      </p>
+                    </div>
+                    <span
+                      className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${
+                        BADGE_CLASSES[c.status]
+                      }`}
+                    >
+                      {PARTNER_COMMISSION_STATUS_LABELS[c.status] || c.status}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs">
+                    <div className="min-w-0 text-slate-600">
+                      <p className="truncate font-medium">
+                        {(SUBSCRIPTION_PLAN_LABELS as Record<string, string>)[c.planCode] || c.planCode}{' '}
+                        ·{' '}
+                        {(SUBSCRIPTION_BILLING_CYCLE_LABELS as Record<string, string>)[c.billingCycle] ||
+                          c.billingCycle}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Payé : {formatXof(c.grossAmountXof)} ({(c.rateBps / 100).toFixed(0)} %)
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-sm font-extrabold text-emerald-700">
+                      +{formatXof(c.commissionXof)}
+                    </p>
+                  </div>
+                  {c.cancelledReason ? (
+                    <p className="text-[11px] text-rose-700">{c.cancelledReason}</p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+
+            {/* Tableau desktop (md+) */}
+            <div className="hidden md:block overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200 text-sm">
+                  <thead className="bg-slate-50">
+                    <tr className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      <th className="px-4 py-3">Date & Réf.</th>
+                      <th className="px-4 py-3">Client / Boutique</th>
+                      <th className="px-4 py-3">Formule</th>
+                      <th className="px-4 py-3">Paiement client</th>
+                      <th className="px-4 py-3">Taux</th>
+                      <th className="px-4 py-3">Commission</th>
+                      <th className="px-4 py-3">Statut</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {items.map((c) => (
+                      <tr key={c.id} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-3.5">
+                          <p className="font-mono text-xs font-semibold text-slate-800">{c.reference}</p>
+                          <p className="text-[11px] text-slate-500">
+                            {formatDateTimeInTimezone(c.createdAt)}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3.5 font-medium text-slate-900">{c.merchantName}</td>
+                        <td className="px-4 py-3.5 text-xs text-slate-600">
+                          <p>
+                            {(SUBSCRIPTION_PLAN_LABELS as Record<string, string>)[c.planCode] ||
+                              c.planCode}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {(SUBSCRIPTION_BILLING_CYCLE_LABELS as Record<string, string>)[
+                              c.billingCycle
+                            ] || c.billingCycle}
+                            {c.isDirectSaleOneTime ? ' · Unique (définitif)' : ''}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3.5 text-slate-700">{formatXof(c.grossAmountXof)}</td>
+                        <td className="px-4 py-3.5 text-xs font-semibold text-slate-600">
+                          {(c.rateBps / 100).toFixed(0)} %
+                        </td>
+                        <td className="px-4 py-3.5 font-bold text-emerald-700">
+                          +{formatXof(c.commissionXof)}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${
+                              BADGE_CLASSES[c.status]
+                            }`}
+                          >
+                            {PARTNER_COMMISSION_STATUS_LABELS[c.status] || c.status}
+                          </span>
+                          {c.cancelledReason && (
+                            <p className="mt-1 text-[11px] text-rose-700">{c.cancelledReason}</p>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}

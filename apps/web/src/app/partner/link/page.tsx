@@ -71,8 +71,8 @@ export default function PartnerLinkPage() {
             title="Mon lien & QR Code"
             subtitle="Partagez votre lien personnel pour rattacher des boutiques en ligne."
           />
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
-            <div className="grid grid-cols-1 gap-8 md:grid-cols-[1fr_240px] md:items-center">
+          <div className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-xs">
+            <div className="grid grid-cols-1 gap-6 sm:gap-8 md:grid-cols-[1fr_240px] md:items-center">
               <div className="space-y-5">
                 <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
                   <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
