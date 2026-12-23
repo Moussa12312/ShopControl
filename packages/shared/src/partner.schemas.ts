@@ -57,6 +57,7 @@ export const partnerEnrollMerchantSchema = z.object({
   // Informations boutique
   shopName: z.string().trim().min(2, 'Nom de la boutique requis.').max(120),
   shopType: z.enum(SHOP_TYPES).default('GROCERY'),
+  enabledShopTypes: z.array(z.enum(SHOP_TYPES)).min(1).optional(),
   city: z.string().trim().min(2, 'Ville requise.').max(80),
   district: z.string().trim().min(2, 'Quartier / secteur requis.').max(120),
   plannedShopsCount: z.coerce.number().int().min(1).max(50).default(1),

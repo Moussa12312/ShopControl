@@ -701,12 +701,16 @@ export class PartnersService implements OnModuleInit, OnModuleDestroy {
     });
 
     const shopType: ShopType = normalizeShopType(input.shopType);
+    const enabledShopTypes: ShopType[] =
+      input.enabledShopTypes && input.enabledShopTypes.length > 0
+        ? Array.from(new Set<ShopType>([shopType, ...input.enabledShopTypes]))
+        : [shopType];
     const createdShop = await this.shopsService.createShopForMerchant(
       merchant.id,
       {
         name: input.shopName.trim(),
         shopType,
-        businessProfile: normalizeBusinessProfile(shopType, { enabledShopTypes: [shopType] }),
+        businessProfile: normalizeBusinessProfile(shopType, { enabledShopTypes }),
         phone: ownerPhone,
         email: loginEmail,
         address: `${input.district.trim()}, ${input.city.trim()}`,

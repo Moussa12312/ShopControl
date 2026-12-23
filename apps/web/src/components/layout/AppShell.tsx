@@ -150,7 +150,8 @@ const ADMIN_NAV: NavItem[] = [
   { href: '/admin/partners', label: 'Partenaires', shortLabel: 'Partenaires', group: 'Plateforme', icon: Share2 },
   { href: '/admin/platform', label: 'Abonnements & Support', shortLabel: 'SaaS', group: 'Plateforme', icon: Crown, inMobileDock: true },
   { href: '/messaging', label: 'Messagerie', group: 'Communication', icon: MessageSquare },
-  { href: '/admin/security', label: 'Sécurité & Audit', shortLabel: 'Sécurité', group: 'Sécurité', icon: ShieldCheck },
+  { href: '/admin/security', label: 'Sécurité & Audit', shortLabel: 'Audit', group: 'Administration', icon: ShieldCheck },
+  { href: '/admin/profile', label: 'Mon profil & 2FA', shortLabel: 'Profil', group: 'Compte', icon: User },
 ];
 
 const PARTNER_NAV: NavItem[] = [
@@ -623,7 +624,7 @@ export function AppShell({
       : user.role === 'PARTNER'
         ? '/partner/withdrawals'
         : user.role === 'SUPER_ADMIN' && !supportGrantId
-          ? '/admin/security'
+          ? '/admin/profile'
           : '/owner/settings';
 
   const settingsHref =
@@ -632,7 +633,7 @@ export function AppShell({
       : user.role === 'PARTNER'
         ? '/partner/withdrawals'
         : user.role === 'SUPER_ADMIN' && !supportGrantId
-          ? '/admin/platform'
+          ? '/admin/profile'
           : '/owner/settings';
 
   const handleSwitchOwnerMode = (nextMode: OwnerWorkspaceMode) => {

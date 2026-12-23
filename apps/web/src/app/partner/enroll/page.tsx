@@ -15,8 +15,6 @@ import {
 import {
   calculatePartnerCommissionXof,
   formatXof,
-  SHOP_TYPE_LABELS,
-  SHOP_TYPES,
   ShopType,
   SUBSCRIPTION_BILLING_CYCLE_LABELS,
   SUBSCRIPTION_BILLING_CYCLES,
@@ -28,6 +26,7 @@ import {
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { AppShell } from '@/components/layout/AppShell';
 import { PartnerPageHeader } from '@/components/partner/PartnerPageHeader';
+import { ShopTypesMultiSelect } from '@/components/shops/ShopTypesMultiSelect';
 
 const PLAN_PRICING_MATRIX: Record<
   SubscriptionPlan,
@@ -64,6 +63,7 @@ export default function PartnerEnrollShopPage() {
     ownerEmail: '',
     shopName: '',
     shopType: 'GROCERY' as ShopType,
+    enabledShopTypes: ['GROCERY'] as ShopType[],
     city: '',
     district: '',
     plannedShopsCount: 1,
@@ -120,6 +120,7 @@ export default function PartnerEnrollShopPage() {
       ownerEmail: '',
       shopName: '',
       shopType: 'GROCERY',
+      enabledShopTypes: ['GROCERY'],
       city: '',
       district: '',
       plannedShopsCount: 1,
@@ -336,7 +337,7 @@ export default function PartnerEnrollShopPage() {
                   2. Informations de la boutique
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
+                  <div className="sm:col-span-2">
                     <label htmlFor="shopName" className="block text-xs font-semibold text-slate-700">
                       Nom de la boutique *
                     </label>
@@ -349,22 +350,18 @@ export default function PartnerEnrollShopPage() {
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
                     />
                   </div>
-                  <div>
-                    <label htmlFor="shopType" className="block text-xs font-semibold text-slate-700">
-                      Secteur d’activité *
-                    </label>
-                    <select
-                      id="shopType"
-                      value={form.shopType}
-                      onChange={(e) => setForm({ ...form, shopType: e.target.value as ShopType })}
-                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
-                    >
-                      {SHOP_TYPES.map((st) => (
-                        <option key={st} value={st}>
-                          {SHOP_TYPE_LABELS[st]}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="sm:col-span-2">
+                    <span className="block text-xs font-semibold text-slate-700 mb-1">
+                      Secteur(s) d’activité *
+                    </span>
+                    <ShopTypesMultiSelect
+                      compact
+                      selectedTypes={form.enabledShopTypes}
+                      primaryType={form.shopType}
+                      onChange={({ primaryType, enabledTypes }) =>
+                        setForm({ ...form, shopType: primaryType, enabledShopTypes: enabledTypes })
+                      }
+                    />
                   </div>
                   <div>
                     <label htmlFor="city" className="block text-xs font-semibold text-slate-700">

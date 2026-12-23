@@ -24,9 +24,7 @@ import {
   formatXof,
   getSuggestedCategoriesForShopTypes,
   SHOP_TYPE_DESCRIPTIONS,
-  SHOP_TYPE_LABELS,
   SHOP_TYPE_SHORT_LABELS,
-  SHOP_TYPES,
   ShopType,
   SUBSCRIPTION_BILLING_CYCLE_LABELS,
   SUBSCRIPTION_BILLING_CYCLE_SUFFIX,
@@ -40,6 +38,7 @@ import {
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { ImageUploader } from '@/components/ui/ImageUploader';
+import { ShopTypesMultiSelect } from '@/components/shops/ShopTypesMultiSelect';
 
 type ShopPaymentCode = 'CASH' | 'ORANGE_MONEY' | 'WAVE' | 'MOOV_MONEY' | 'CARD';
 
@@ -102,6 +101,7 @@ export default function RegisterMerchantPage() {
     shopName: '',
     slogan: '',
     shopType: 'GROCERY' as ShopType,
+    enabledShopTypes: ['GROCERY'] as ShopType[],
     logoUrl: null as string | null,
     shopPhone: '',
     shopAddress: '',
@@ -176,7 +176,7 @@ export default function RegisterMerchantPage() {
     }
   }, [loadPlans]);
 
-  const suggestedCategories = getSuggestedCategoriesForShopTypes(form.shopType);
+  const suggestedCategories = getSuggestedCategoriesForShopTypes(form.enabledShopTypes);
   const selectedPlan =
     plans.find((p) => p.code === form.planCode) ||
     plans[0] ||
@@ -284,7 +284,8 @@ export default function RegisterMerchantPage() {
           merchantName: form.shopName.trim(),
           shopName: form.shopName.trim(),
           shopType: form.shopType,
-          enabledShopTypes: [form.shopType],
+          enabledShopTypes:
+            form.enabledShopTypes.length > 0 ? form.enabledShopTypes : [form.shopType],
           logoUrl: form.logoUrl,
           slogan: form.slogan.trim() || undefined,
           shopAddress: form.shopAddress.trim() || undefined,
@@ -464,7 +465,10 @@ export default function RegisterMerchantPage() {
             <div className="mt-3.5 border-t border-white/10 pt-3">
               <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-limeglow-400">
                 <Sparkles className="h-3 w-3 shrink-0" />
-                <span>Catégories pré-configurées ({SHOP_TYPE_SHORT_LABELS[form.shopType]}) :</span>
+                <span>
+                  Catégories pré-configurées (
+                  {form.enabledShopTypes.map((t) => SHOP_TYPE_SHORT_LABELS[t]).join(' + ')}) :
+                </span>
               </p>
               <div className="mt-2 space-y-1.5">
                 {suggestedCategories.map((cat) => (
@@ -633,64 +637,16 @@ export default function RegisterMerchantPage() {
               <div>
                 <label className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
                   <Layers className="h-4 w-4 shrink-0 text-brand-700" />
-                  <span>Choisissez le type de votre boutique *</span>
+                  <span>Choisissez un ou plusieurs types pour votre boutique *</span>
                 </label>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  Adapte automatiquement vos catégories et la manière de vendre vos produits.
-                </p>
-                <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {SHOP_TYPES.map((t) => {
-                    const active = form.shopType === t;
-                    return (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => setForm({ ...form, shopType: t })}
-                        className={`rounded-2xl border p-3 text-left transition ${
-                          active
-                            ? 'border-forest-900 bg-forest-900 text-white shadow-sm'
-                            : 'border-slate-200 bg-porcelain-50 text-slate-800 hover:border-brand-400 hover:bg-white'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-extrabold">{SHOP_TYPE_LABELS[t]}</p>
-                          {active ? (
-                            <CheckCircle2 className="h-4 w-4 shrink-0 text-limeglow-400" />
-                          ) : null}
-                        </div>
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {t === 'STREET_SHOP' ? (
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                active
-                                  ? 'bg-limeglow-400/20 text-limeglow-300'
-                                  : 'bg-amber-100 text-amber-900'
-                              }`}
-                            >
-                              Retrait boutique uniquement (Sans livraison)
-                            </span>
-                          ) : (
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                active
-                                  ? 'bg-white/15 text-emerald-100'
-                                  : 'bg-emerald-50 text-emerald-800'
-                              }`}
-                            >
-                              Retrait + Livraison à domicile
-                            </span>
-                          )}
-                        </div>
-                        <p
-                          className={`mt-1 line-clamp-2 text-[11px] leading-snug ${
-                            active ? 'text-emerald-100/85' : 'text-slate-500'
-                          }`}
-                        >
-                          {SHOP_TYPE_DESCRIPTIONS[t]}
-                        </p>
-                      </button>
-                    );
-                  })}
+                <div className="mt-2">
+                  <ShopTypesMultiSelect
+                    selectedTypes={form.enabledShopTypes}
+                    primaryType={form.shopType}
+                    onChange={({ primaryType, enabledTypes }) =>
+                      setForm({ ...form, shopType: primaryType, enabledShopTypes: enabledTypes })
+                    }
+                  />
                 </div>
               </div>
 
@@ -699,7 +655,7 @@ export default function RegisterMerchantPage() {
                 <p className="flex items-center gap-1.5 text-[11px] font-extrabold text-forest-900">
                   <Sparkles className="h-3.5 w-3.5 shrink-0 text-brand-700" />
                   <span>
-                    Catégories pré-créées pour {SHOP_TYPE_SHORT_LABELS[form.shopType]} :
+                    Catégories pré-créées ({form.enabledShopTypes.map((t) => SHOP_TYPE_SHORT_LABELS[t]).join(' + ')}) :
                   </span>
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">

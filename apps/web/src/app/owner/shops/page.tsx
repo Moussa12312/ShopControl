@@ -35,6 +35,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { AppShell } from '@/components/layout/AppShell';
 import { ShopQrModal } from '@/components/commerce/ShopQrModal';
 import { ImageUploader } from '@/components/ui/ImageUploader';
+import { ShopTypesMultiSelect } from '@/components/shops/ShopTypesMultiSelect';
 import {
   EmptyState,
   ErrorState,
@@ -84,6 +85,8 @@ export default function OwnerShopsPage() {
   const [form, setForm] = useState({
     name: '',
     slug: '',
+    shopType: 'GROCERY' as ShopType,
+    enabledShopTypes: ['GROCERY'] as ShopType[],
     logoUrl: null as string | null,
     phone: '',
     address: '',
@@ -129,6 +132,8 @@ export default function OwnerShopsPage() {
     setForm({
       name: '',
       slug: '',
+      shopType: 'GROCERY',
+      enabledShopTypes: ['GROCERY'],
       logoUrl: null,
       phone: '',
       address: '',
@@ -150,6 +155,11 @@ export default function OwnerShopsPage() {
     setForm({
       name: shop.name,
       slug: shop.slug,
+      shopType: normalizeShopType(shop.shopType),
+      enabledShopTypes:
+        normalizeBusinessProfile(shop.shopType, shop.businessProfile).enabledShopTypes || [
+          normalizeShopType(shop.shopType),
+        ],
       logoUrl: shop.logoUrl || null,
       phone: shop.phone || '',
       address: shop.address || '',
@@ -218,7 +228,11 @@ export default function OwnerShopsPage() {
         defaultTaxRateBps: Number(form.defaultTaxRateBps) || 0,
         requireOperatorPin: form.requireOperatorPin,
         ...(!editingShop
-          ? { paymentMethods: (COUNTRY_PRESETS[form.countryCode] || COUNTRY_PRESETS.ML).methods }
+          ? {
+              shopType: form.shopType,
+              businessProfile: { enabledShopTypes: form.enabledShopTypes },
+              paymentMethods: (COUNTRY_PRESETS[form.countryCode] || COUNTRY_PRESETS.ML).methods,
+            }
           : {}),
       };
 
@@ -481,6 +495,23 @@ export default function OwnerShopsPage() {
                     />
                   </div>
                 </div>
+
+                {!editingShop ? (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Rayon(s) d’activité de la boutique *
+                    </label>
+                    <ShopTypesMultiSelect
+                      compact
+                      darkActive={false}
+                      selectedTypes={form.enabledShopTypes}
+                      primaryType={form.shopType}
+                      onChange={({ primaryType, enabledTypes }) =>
+                        setForm({ ...form, shopType: primaryType, enabledShopTypes: enabledTypes })
+                      }
+                    />
+                  </div>
+                ) : null}
 
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-2">
                   <label className="block text-xs font-bold text-slate-900">

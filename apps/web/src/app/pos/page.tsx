@@ -1397,7 +1397,7 @@ export default function PosPage() {
                     description="Ajoutez vos produits dans l’onglet Produits ou via Import CSV."
                   />
                 ) : (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
                     {filteredProducts.map((p) => {
                       const inCartQty = cart
                         .filter((c) => c.product.id === p.id)
@@ -1407,7 +1407,7 @@ export default function PosPage() {
                       return (
                         <div
                           key={p.id}
-                          className={`flex flex-col justify-between gap-2 rounded-2xl border bg-white p-3 text-left transition hover:border-forest-800 hover:shadow-card sm:p-3.5 ${inCartQty > 0 ? 'border-forest-900 ring-1 ring-forest-900/15' : 'border-slate-200'
+                          className={`flex min-w-0 flex-col justify-between gap-2 rounded-2xl border bg-white p-2.5 text-left transition hover:border-forest-800 hover:shadow-card sm:p-3.5 ${inCartQty > 0 ? 'border-forest-900 ring-1 ring-forest-900/15' : 'border-slate-200'
                             }`}
                         >
                           <button
@@ -1424,22 +1424,22 @@ export default function PosPage() {
                                 addToCart(p, false);
                               }
                             }}
-                            className="flex w-full flex-col gap-2.5 text-left"
+                            className="flex w-full min-w-0 flex-col gap-2 text-left"
                           >
-                            <div className="flex w-full items-start justify-between gap-2">
+                            <div className="flex w-full items-start justify-between gap-1.5">
                               {thumb ? (
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img
                                   src={thumb}
                                   alt={p.name}
-                                  className="h-12 w-12 shrink-0 rounded-xl border border-slate-200 object-cover bg-porcelain-50"
+                                  className="h-10 w-10 sm:h-12 sm:w-12 shrink-0 rounded-xl border border-slate-200 object-cover bg-porcelain-50"
                                 />
                               ) : (
-                                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                                  <Package className="h-5 w-5" />
+                                <span className="flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                                  <Package className="h-4 w-4 sm:h-5 sm:w-5" />
                                 </span>
                               )}
-                              <div className="flex flex-col items-end gap-1">
+                              <div className="flex min-w-0 flex-col items-end gap-1">
                                 {(() => {
                                   const promoPct = p.discountPercent ?? activePromos.reduce(
                                     (best, ap) =>
@@ -1451,7 +1451,7 @@ export default function PosPage() {
                                   if (promoPrice && promoPrice < p.salePriceXof) {
                                     return (
                                       <div className="flex flex-col items-end">
-                                        <span className="shrink-0 rounded-xl bg-emerald-100 px-2.5 py-1 text-xs font-black text-emerald-800 tabular sm:text-sm">
+                                        <span className="shrink-0 rounded-xl bg-emerald-100 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[11px] font-black text-emerald-800 tabular sm:text-sm">
                                           {formatXof(promoPrice)}
                                         </span>
                                         <div className="mt-0.5 flex items-center gap-1">
@@ -1467,24 +1467,24 @@ export default function PosPage() {
                                   }
 
                                   return (
-                                    <span className="shrink-0 rounded-xl bg-brand-50 px-2.5 py-1 text-xs font-black text-brand-800 tabular sm:text-sm">
+                                    <span className="shrink-0 rounded-xl bg-brand-50 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[11px] font-black text-brand-800 tabular sm:text-sm">
                                       {formatXof(p.salePriceXof)}
                                     </span>
                                   );
                                 })()}
                                 {inCartQty > 0 ? (
-                                  <span className="shrink-0 rounded-full bg-forest-900 px-2 py-0.5 text-[10px] font-bold text-limeglow-400">
-                                    ×{inCartQty} au panier
+                                  <span className="shrink-0 rounded-full bg-forest-900 px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold text-limeglow-400">
+                                    ×{inCartQty} panier
                                   </span>
                                 ) : null}
                               </div>
                             </div>
 
                             <div className="w-full min-w-0">
-                              <p className="line-clamp-2 text-sm font-bold text-slate-900" title={p.name}>
+                              <p className="line-clamp-2 text-xs font-bold text-slate-900 sm:text-sm" title={p.name}>
                                 {p.name}
                               </p>
-                              <p className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-500">
+                              <p className="mt-1 flex items-center justify-between gap-1 text-[11px] text-slate-500 sm:text-xs">
                                 <span className="truncate">{p.sku}</span>
                                 <span
                                   className={
