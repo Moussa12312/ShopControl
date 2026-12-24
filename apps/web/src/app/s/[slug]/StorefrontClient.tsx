@@ -662,10 +662,16 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
   }, [products, search, catId, sizeFilter, colorFilter]);
 
   const openProductDetail = (p: StorefrontProduct) => {
+    const activeVars = (p.variants || []).filter((v) => v.isActive !== false);
+    const defaultVar =
+      activeVars.find((v) => v.stockAvailable == null || v.stockAvailable > 0) ||
+      activeVars[0] ||
+      null;
     setDetailProduct(p);
     setDetailPhotoIndex(0);
     setDetailSize(p.availableSizes?.[0] || '');
     setDetailColor(p.availableColors?.[0] || '');
+    setDetailVariant(defaultVar);
     setDetailSoldInBulk(false);
     setDetailQty(1);
   };
@@ -686,11 +692,19 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
     return unitPrice;
   };
 
-  const getMaxOrderableQty = (p: StorefrontProduct, soldInBulk: boolean): number => {
+  const getMaxOrderableQty = (
+    p: StorefrontProduct,
+    soldInBulk: boolean,
+    variant?: StorefrontProductVariant | null,
+  ): number => {
+    const baseMax =
+      variant?.stockAvailable != null && variant.stockAvailable > 0
+        ? variant.stockAvailable
+        : p.stockAvailable;
     if (soldInBulk && p.unitsPerBulk && p.unitsPerBulk >= 2) {
-      return Math.max(0, Math.floor(p.stockAvailable / p.unitsPerBulk));
+      return Math.max(0, Math.floor(baseMax / p.unitsPerBulk));
     }
-    return p.stockAvailable;
+    return baseMax;
   };
 
   const addItemToCart = (
@@ -702,16 +716,22 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
     variant?: StorefrontProductVariant,
   ) => {
     if (!product.inStock) return;
-    const maxQty = getMaxOrderableQty(product, soldInBulk);
+    const activeVars = (product.variants || []).filter((v) => v.isActive !== false);
+    const resolvedVariant =
+      variant ||
+      (activeVars.length > 0
+        ? activeVars.find((v) => v.stockAvailable == null || v.stockAvailable > 0) || activeVars[0]
+        : undefined);
+    const maxQty = getMaxOrderableQty(product, soldInBulk, resolvedVariant);
     if (maxQty <= 0) return;
     const chosenSize = size || product.availableSizes?.[0] || '';
     const chosenColor = color || product.availableColors?.[0] || '';
-    const variantSuffix = variant ? `__v_${variant.id}` : '';
+    const variantSuffix = resolvedVariant ? `__v_${resolvedVariant.id}` : '';
     const key = `${product.id}__${chosenSize}__${chosenColor}__${soldInBulk ? 'BULK' : 'UNIT'}${variantSuffix}`;
-    const baseEffectivePrice = variant?.salePriceXof ?? product.salePriceXof;
-    const promoEffectivePrice = variant ? (variant.promoPriceXof ?? null) : (product.promoPriceXof ?? null);
-    const discountPercent = variant ? (variant.discountPercent ?? product.discountPercent) : product.discountPercent;
-    const savingsXof = variant ? (variant.savingsXof ?? product.savingsXof) : product.savingsXof;
+    const baseEffectivePrice = resolvedVariant?.salePriceXof ?? product.salePriceXof;
+    const promoEffectivePrice = resolvedVariant ? (resolvedVariant.promoPriceXof ?? null) : (product.promoPriceXof ?? null);
+    const discountPercent = resolvedVariant ? (resolvedVariant.discountPercent ?? product.discountPercent) : product.discountPercent;
+    const savingsXof = resolvedVariant ? (resolvedVariant.savingsXof ?? product.savingsXof) : product.savingsXof;
     setCart((prev) => {
       const existing = prev.find((i) => i.key === key);
       if (existing) {
@@ -736,8 +756,8 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
           selectedColor: chosenColor,
           soldInBulk,
           qty: Math.min(maxQty, qtyToAdd),
-          variantId: variant?.id ?? null,
-          variantName: variant?.name ?? null,
+          variantId: resolvedVariant?.id ?? null,
+          variantName: resolvedVariant?.name ?? null,
         },
       ];
     });
@@ -1310,7 +1330,17 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                       <button
                         type="button"
                         disabled={!p.inStock}
-                        onClick={() => addItemToCart(p, '', '', 1, false)}
+                        onClick={() => {
+                          if (
+                            (p.availableSizes?.length ?? 0) > 0 ||
+                            (p.availableColors?.length ?? 0) > 0 ||
+                            (p.variants?.filter((v) => v.isActive !== false).length ?? 0) > 0
+                          ) {
+                            openProductDetail(p);
+                          } else {
+                            addItemToCart(p, '', '', 1, false);
+                          }
+                        }}
                         className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-forest-900 px-3 py-2 text-xs font-bold text-white transition hover:bg-forest-800 disabled:bg-slate-200 disabled:text-slate-400 sm:flex-none"
                       >
                         <Plus className="h-3.5 w-3.5" />
@@ -1463,7 +1493,17 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                       <button
                         type="button"
                         disabled={!p.inStock}
-                        onClick={() => addItemToCart(p)}
+                        onClick={() => {
+                          if (
+                            (p.availableSizes?.length ?? 0) > 0 ||
+                            (p.availableColors?.length ?? 0) > 0 ||
+                            (p.variants?.filter((v) => v.isActive !== false).length ?? 0) > 0
+                          ) {
+                            openProductDetail(p);
+                          } else {
+                            addItemToCart(p);
+                          }
+                        }}
                         className="inline-flex items-center justify-center whitespace-nowrap rounded-xl bg-forest-900 px-1.5 py-2 text-[11px] font-bold text-white hover:bg-forest-800 disabled:bg-slate-200 disabled:text-slate-400"
                       >
                         + Panier
@@ -1480,7 +1520,8 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
               const photo = p.imageUrls?.[0];
               const sizes = p.availableSizes || [];
               const colors = p.availableColors || [];
-              const hasVariants = sizes.length > 0 || colors.length > 0;
+              const activeVars = (p.variants || []).filter((v) => v.isActive !== false);
+              const hasVariants = sizes.length > 0 || colors.length > 0 || activeVars.length > 0;
               return (
                 <article
                   key={p.id}
@@ -1936,7 +1977,7 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                     onClick={() =>
                       setDetailQty((q) =>
                         Math.min(
-                          Math.max(1, getMaxOrderableQty(detailProduct, detailSoldInBulk)),
+                          Math.max(1, getMaxOrderableQty(detailProduct, detailSoldInBulk, detailVariant)),
                           q + 1,
                         ),
                       )

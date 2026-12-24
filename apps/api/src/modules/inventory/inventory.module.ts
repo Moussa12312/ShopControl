@@ -66,6 +66,7 @@ export interface ApplyStockMovementInput {
 
 export interface ApplyStockMovementResult {
   movementId: string;
+  effectiveVariantId: string | null;
   qtyBefore: number;
   qtyAfter: number;
   remainderMilliAfter: number;
@@ -145,19 +146,101 @@ export class InventoryService {
       FOR UPDATE
     `;
 
-    const balance = lockedRows[0];
-    const qtyBefore = balance.physical_qty;
-    const remainderBefore = balance.fractional_remainder_milli ?? 0;
-    const totalPhysicalMilliBefore = qtyBefore * 1000 + remainderBefore;
-    const availableMilliBefore = totalPhysicalMilliBefore - balance.reserved_qty * 1000;
+    let effectiveVariantId: string | null = input.variantId ?? null;
+    let balance = lockedRows[0];
+    let qtyBefore = balance.physical_qty;
+    let remainderBefore = balance.fractional_remainder_milli ?? 0;
+    let totalPhysicalMilliBefore = qtyBefore * 1000 + remainderBefore;
+    let availableMilliBefore = totalPhysicalMilliBefore - balance.reserved_qty * 1000;
 
     const deltaMilli =
       input.quantityDeltaMilli !== undefined
         ? Math.trunc(input.quantityDeltaMilli)
         : Math.trunc(input.quantityDelta) * 1000;
 
-    const totalPhysicalMilliAfter = totalPhysicalMilliBefore + deltaMilli;
-    const availableMilliAfter = availableMilliBefore + deltaMilli;
+    let totalPhysicalMilliAfter = totalPhysicalMilliBefore + deltaMilli;
+    let availableMilliAfter = availableMilliBefore + deltaMilli;
+
+    // Si la poche ciblée manque de stock lors d'une sortie en ligne :
+    // - une variante sans stock ventilé bascule sur le stock global BASE s'il couvre la demande ;
+    // - une sortie sans variante (BASE = 0) bascule sur la variante active la mieux dotée s'il couvre la demande.
+    if (deltaMilli < 0 && !input.allowNegativeStock && availableMilliAfter < 0) {
+      let resolvedFallback: {
+        variantId: string | null;
+        row: {
+          id: string;
+          physical_qty: number;
+          fractional_remainder_milli: number;
+          reserved_qty: number;
+        };
+      } | null = null;
+
+      if (input.variantId) {
+        const baseRows = await tx.$queryRaw<
+          Array<{
+            id: string;
+            physical_qty: number;
+            fractional_remainder_milli: number;
+            reserved_qty: number;
+          }>
+        >`
+          SELECT "id", "physical_qty", "fractional_remainder_milli", "reserved_qty"
+          FROM "stock_balances"
+          WHERE "product_id" = ${input.productId}::uuid AND "variant_key" = 'BASE'
+          FOR UPDATE
+        `;
+        const baseRow = baseRows[0];
+        if (baseRow) {
+          const baseAvailMilli =
+            baseRow.physical_qty * 1000 +
+            (baseRow.fractional_remainder_milli ?? 0) -
+            baseRow.reserved_qty * 1000;
+          if (baseAvailMilli + deltaMilli >= 0) {
+            resolvedFallback = { variantId: null, row: baseRow };
+          }
+        }
+      } else {
+        const varRows = await tx.$queryRaw<
+          Array<{
+            id: string;
+            variant_id: string;
+            physical_qty: number;
+            fractional_remainder_milli: number;
+            reserved_qty: number;
+          }>
+        >`
+          SELECT sb."id", sb."variant_id", sb."physical_qty", sb."fractional_remainder_milli", sb."reserved_qty"
+          FROM "stock_balances" sb
+          INNER JOIN "product_variants" pv ON pv."id" = sb."variant_id"
+          WHERE sb."product_id" = ${input.productId}::uuid
+            AND sb."variant_id" IS NOT NULL
+            AND pv."is_active" = true
+          ORDER BY ((sb."physical_qty" * 1000 + COALESCE(sb."fractional_remainder_milli", 0)) - sb."reserved_qty" * 1000) DESC
+          FOR UPDATE OF sb
+        `;
+        const topVar = varRows.find((r) => {
+          const avail =
+            r.physical_qty * 1000 +
+            (r.fractional_remainder_milli ?? 0) -
+            r.reserved_qty * 1000;
+          return avail + deltaMilli >= 0;
+        });
+        if (topVar) {
+          resolvedFallback = { variantId: topVar.variant_id, row: topVar };
+        }
+      }
+
+      if (resolvedFallback) {
+        effectiveVariantId = resolvedFallback.variantId;
+        balance = resolvedFallback.row;
+        qtyBefore = balance.physical_qty;
+        remainderBefore = balance.fractional_remainder_milli ?? 0;
+        totalPhysicalMilliBefore = qtyBefore * 1000 + remainderBefore;
+        availableMilliBefore = totalPhysicalMilliBefore - balance.reserved_qty * 1000;
+        totalPhysicalMilliAfter = totalPhysicalMilliBefore + deltaMilli;
+        availableMilliAfter = availableMilliBefore + deltaMilli;
+      }
+    }
 
     if (deltaMilli < 0 && !input.allowNegativeStock && availableMilliAfter < 0) {
       const availDisplay = Number((availableMilliBefore / 1000).toFixed(3));
@@ -188,7 +271,7 @@ export class InventoryService {
     const movement = await tx.stockMovement.create({
       data: {
         productId: input.productId,
-        variantId: input.variantId ?? null,
+        variantId: effectiveVariantId,
         movementType: input.movementType,
         quantityDelta: loggedDelta,
         qtyBefore,
@@ -205,6 +288,7 @@ export class InventoryService {
 
     return {
       movementId: movement.id,
+      effectiveVariantId,
       qtyBefore,
       qtyAfter,
       remainderMilliAfter,

@@ -652,6 +652,7 @@ export class SalesService {
           declaredOperatorName: operator?.firstName ?? null,
           allowNegativeStock: isOfflineSync, // En ligne: JAMAIS négatif ; Hors-ligne sync: accepté avec conflit signalé (14.3)
         });
+        line.variantId = move.effectiveVariantId;
 
         if (!isFractional && wholeUnitsDeducted > 0) {
           await this.inventoryService.deductBatchesFefoInTx(tx, line.productId, wholeUnitsDeducted);

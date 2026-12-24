@@ -70,6 +70,7 @@ import {
 import { getEnv } from '../../common/config/env.config';
 import { ControlPrismaService } from '../../common/database/control-prisma.service';
 import { ShopDatabaseManagerService } from '../../common/database/shop-database-manager.service';
+import type { Prisma as ShopPrisma } from '../../generated/prisma-shop';
 import { OperatorGuard } from '../../common/guards/operator.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { ShopScopeGuard } from '../../common/guards/shop-scope.guard';
@@ -122,6 +123,167 @@ export class OrdersService {
     private readonly notificationsService: NotificationsService,
     private readonly growthService: GrowthService,
   ) {}
+
+  /**
+   * Résout et verrouille (FOR UPDATE) la ligne `stock_balances` capable de couvrir une commande vitrine.
+   * Gère la bascule transparente entre variante et stock global BASE (ou vice-versa).
+   */
+  private async resolveOrderStockBucketInTx(
+    tx: ShopPrisma.TransactionClient,
+    productId: string,
+    requestedVariantId: string | null,
+    requiredUnits: number,
+    plannedReservedByKey?: Map<string, number>,
+  ): Promise<{
+    balanceId: string;
+    variantIdForBalance: string | null;
+    variantKey: string;
+    available: number;
+    reservedQty: number;
+  }> {
+    const primaryKey = requestedVariantId ?? 'BASE';
+    await tx.$executeRaw`
+      INSERT INTO stock_balances (id, product_id, variant_id, variant_key, physical_qty, fractional_remainder_milli, reserved_qty, updated_at)
+      VALUES (gen_random_uuid(), ${productId}::uuid, ${requestedVariantId}::uuid, ${primaryKey}, 0, 0, 0, CURRENT_TIMESTAMP)
+      ON CONFLICT (product_id, variant_key) DO NOTHING
+    `;
+    const primaryRows = await tx.$queryRaw<
+      Array<{ id: string; physical_qty: number; fractional_remainder_milli: number; reserved_qty: number }>
+    >`
+      SELECT id, physical_qty, fractional_remainder_milli, reserved_qty
+      FROM stock_balances
+      WHERE product_id = ${productId}::uuid AND variant_key = ${primaryKey}
+      FOR UPDATE
+    `;
+    const pRow = primaryRows[0];
+    const pPlanned = plannedReservedByKey?.get(`${productId}:${primaryKey}`) ?? 0;
+    const pAvail = Math.max(
+      0,
+      Math.floor((pRow.physical_qty * 1000 + (pRow.fractional_remainder_milli ?? 0)) / 1000) -
+        pRow.reserved_qty -
+        pPlanned,
+    );
+    if (pAvail >= requiredUnits) {
+      return {
+        balanceId: pRow.id,
+        variantIdForBalance: requestedVariantId,
+        variantKey: primaryKey,
+        available: pAvail,
+        reservedQty: pRow.reserved_qty,
+      };
+    }
+
+    if (requestedVariantId) {
+      const baseRows = await tx.$queryRaw<
+        Array<{ id: string; physical_qty: number; fractional_remainder_milli: number; reserved_qty: number }>
+      >`
+        SELECT id, physical_qty, fractional_remainder_milli, reserved_qty
+        FROM stock_balances
+        WHERE product_id = ${productId}::uuid AND variant_key = 'BASE'
+        FOR UPDATE
+      `;
+      const bRow = baseRows[0];
+      if (bRow) {
+        const bPlanned = plannedReservedByKey?.get(`${productId}:BASE`) ?? 0;
+        const bAvail = Math.max(
+          0,
+          Math.floor((bRow.physical_qty * 1000 + (bRow.fractional_remainder_milli ?? 0)) / 1000) -
+            bRow.reserved_qty -
+            bPlanned,
+        );
+        if (bAvail >= requiredUnits) {
+          return {
+            balanceId: bRow.id,
+            variantIdForBalance: null,
+            variantKey: 'BASE',
+            available: bAvail,
+            reservedQty: bRow.reserved_qty,
+          };
+        }
+      }
+    } else {
+      const varRows = await tx.$queryRaw<
+        Array<{
+          id: string;
+          variant_id: string;
+          physical_qty: number;
+          fractional_remainder_milli: number;
+          reserved_qty: number;
+        }>
+      >`
+        SELECT sb.id, sb.variant_id, sb.physical_qty, sb.fractional_remainder_milli, sb.reserved_qty
+        FROM stock_balances sb
+        INNER JOIN product_variants pv ON pv.id = sb.variant_id
+        WHERE sb.product_id = ${productId}::uuid
+          AND sb.variant_id IS NOT NULL
+          AND pv.is_active = true
+        ORDER BY (sb.physical_qty - sb.reserved_qty) DESC
+        FOR UPDATE OF sb
+      `;
+      for (const vRow of varRows) {
+        const vPlanned = plannedReservedByKey?.get(`${productId}:${vRow.variant_id}`) ?? 0;
+        const vAvail = Math.max(
+          0,
+          Math.floor((vRow.physical_qty * 1000 + (vRow.fractional_remainder_milli ?? 0)) / 1000) -
+            vRow.reserved_qty -
+            vPlanned,
+        );
+        if (vAvail >= requiredUnits) {
+          return {
+            balanceId: vRow.id,
+            variantIdForBalance: vRow.variant_id,
+            variantKey: vRow.variant_id,
+            available: vAvail,
+            reservedQty: vRow.reserved_qty,
+          };
+        }
+      }
+    }
+
+    return {
+      balanceId: pRow.id,
+      variantIdForBalance: requestedVariantId,
+      variantKey: primaryKey,
+      available: pAvail,
+      reservedQty: pRow.reserved_qty,
+    };
+  }
+
+  private async releaseOrderReservationInTx(
+    tx: ShopPrisma.TransactionClient,
+    productId: string,
+    preferredVariantId: string | null | undefined,
+    unitsToRelease: number,
+  ): Promise<void> {
+    if (unitsToRelease <= 0) return;
+    const preferredKey = preferredVariantId ?? 'BASE';
+    const preferredRows = await tx.$queryRaw<Array<{ id: string; reserved_qty: number }>>`
+      SELECT id, reserved_qty FROM stock_balances
+      WHERE product_id = ${productId}::uuid AND variant_key = ${preferredKey}
+      FOR UPDATE
+    `;
+    if (preferredRows[0] && preferredRows[0].reserved_qty > 0) {
+      await tx.stockBalance.update({
+        where: { id: preferredRows[0].id },
+        data: { reservedQty: Math.max(0, preferredRows[0].reserved_qty - unitsToRelease) },
+      });
+      return;
+    }
+
+    const fallbackRows = await tx.$queryRaw<Array<{ id: string; reserved_qty: number }>>`
+      SELECT id, reserved_qty FROM stock_balances
+      WHERE product_id = ${productId}::uuid AND reserved_qty > 0
+      ORDER BY reserved_qty DESC
+      LIMIT 1
+      FOR UPDATE
+    `;
+    if (fallbackRows[0]) {
+      await tx.stockBalance.update({
+        where: { id: fallbackRows[0].id },
+        data: { reservedQty: Math.max(0, fallbackRows[0].reserved_qty - unitsToRelease) },
+      });
+    }
+  }
 
   private async resolveShopBySlug(slug: string) {
     const clean = slug.trim().toLowerCase();
@@ -287,9 +449,14 @@ export class OrdersService {
       products = prods.map((p) => {
         const promoInfo = calculateProductPromotion(p.salePriceXof, p.id, activePromos, now);
 
+        const baseBal = p.stockBalances.find((b) => b.variantKey === 'BASE');
+        const baseAvail = Math.max(0, (baseBal?.physicalQty ?? 0) - (baseBal?.reservedQty ?? 0));
+        const baseRem = baseBal?.fractionalRemainderMilli ?? 0;
+
         const activeVariants = (p.variants || []).map((v) => {
           const bal = p.stockBalances.find((b) => b.variantKey === v.id);
-          const avail = Math.max(0, (bal?.physicalQty ?? 0) - (bal?.reservedQty ?? 0));
+          const ownAvail = Math.max(0, (bal?.physicalQty ?? 0) - (bal?.reservedQty ?? 0));
+          const effectiveAvail = ownAvail > 0 ? ownAvail : baseAvail;
           const vBasePrice = v.salePriceXof ?? p.salePriceXof;
           const vPromoInfo = calculateProductPromotion(vBasePrice, p.id, activePromos, now);
           return {
@@ -300,25 +467,19 @@ export class OrdersService {
             discountPercent: vPromoInfo.discountPercent,
             savingsXof: vPromoInfo.savingsXof,
             promoEndsAt: vPromoInfo.promoEndsAt,
-            stockAvailable: avail,
-            inStock: avail > 0,
+            stockAvailable: effectiveAvail,
+            inStock: effectiveAvail > 0,
           };
         });
 
-        let available = 0;
-        let availableDecimal = 0;
-
-        if (activeVariants.length > 0) {
-          available = activeVariants.reduce((acc, v) => acc + v.stockAvailable, 0);
-          availableDecimal = available;
-        } else {
-          const bal = p.stockBalances.find((b) => b.variantKey === 'BASE');
-          available = Math.max(0, (bal?.physicalQty ?? 0) - (bal?.reservedQty ?? 0));
-          const rem = bal?.fractionalRemainderMilli ?? 0;
-          availableDecimal = Number(
-            (Math.max(0, available * 1000 + rem) / 1000).toFixed(3),
-          );
-        }
+        const variantSum = (p.variants || []).reduce((acc, v) => {
+          const bal = p.stockBalances.find((b) => b.variantKey === v.id);
+          return acc + Math.max(0, (bal?.physicalQty ?? 0) - (bal?.reservedQty ?? 0));
+        }, 0);
+        const available = baseAvail + variantSum;
+        const availableDecimal = Number(
+          (Math.max(0, baseAvail * 1000 + baseRem) / 1000 + variantSum).toFixed(3),
+        );
 
         return {
           id: p.id,
@@ -640,6 +801,8 @@ export class OrdersService {
         }),
       );
 
+      const plannedReservedByKey = new Map<string, number>();
+
       for (const item of rawItems) {
         const prod = prodMap.get(item.productId);
         if (!prod || prod.status !== 'PUBLISHED') {
@@ -657,15 +820,6 @@ export class OrdersService {
           matchedVariant =
             prod.variants.find((v) => v.name.toLowerCase().includes(needle)) || null;
         }
-
-        const variantKey = matchedVariant?.id ?? 'BASE';
-        const lockedRows = await tx.$queryRaw<Array<{ physical_qty: number; reserved_qty: number }>>`
-          SELECT physical_qty, reserved_qty FROM stock_balances
-          WHERE product_id = ${prod.id}::uuid AND variant_key = ${variantKey}
-          FOR UPDATE
-        `;
-        const bal = lockedRows[0];
-        const available = Math.max(0, (bal?.physical_qty ?? 0) - (bal?.reserved_qty ?? 0));
 
         let soldInBulk = false;
         let bulkMultiplier = 1;
@@ -699,12 +853,21 @@ export class OrdersService {
         }
 
         const requiredUnits = item.quantity * bulkMultiplier;
-        if (requiredUnits > available) {
+        const bucket = await this.resolveOrderStockBucketInTx(
+          tx,
+          prod.id,
+          matchedVariant?.id ?? null,
+          requiredUnits,
+          plannedReservedByKey,
+        );
+        if (requiredUnits > bucket.available) {
           throw new BadRequestException({
             code: 'INSUFFICIENT_STOCK',
-            message: `Stock insuffisant pour « ${productName} » (disponible : ${available} ${prod.unit}, demandé : ${requiredUnits} ${prod.unit}).`,
+            message: `Stock insuffisant pour « ${productName} » (disponible : ${bucket.available} ${prod.unit}, demandé : ${requiredUnits} ${prod.unit}).`,
           });
         }
+        const planKey = `${prod.id}:${bucket.variantKey}`;
+        plannedReservedByKey.set(planKey, (plannedReservedByKey.get(planKey) ?? 0) + requiredUnits);
 
         const promoInfo = calculateProductPromotion(unitPriceXof, prod.id, activePromos, nowOrder);
         const effectiveUnitPriceXof = promoInfo.promoPriceXof ?? unitPriceXof;
@@ -712,7 +875,7 @@ export class OrdersService {
         subtotalXof += lineTotal;
         resolvedLines.push({
           productId: prod.id,
-          variantId: matchedVariant?.id ?? null,
+          variantId: bucket.variantIdForBalance,
           productName,
           sku,
           selectedSize: item.selectedSize?.trim() || null,
@@ -1030,31 +1193,29 @@ export class OrdersService {
       }
 
       for (const line of order.lines) {
-        const vKey = line.variantId ?? 'BASE';
-        await tx.$executeRaw`
-          INSERT INTO stock_balances (id, product_id, variant_id, variant_key, physical_qty, reserved_qty, updated_at)
-          VALUES (gen_random_uuid(), ${line.productId}::uuid, ${line.variantId ?? null}::uuid, ${vKey}, 0, 0, CURRENT_TIMESTAMP)
-          ON CONFLICT (product_id, variant_key) DO NOTHING
-        `;
-        const rows = await tx.$queryRaw<Array<{ id: string; physical_qty: number; reserved_qty: number }>>`
-          SELECT id, physical_qty, reserved_qty
-          FROM stock_balances
-          WHERE product_id = ${line.productId}::uuid AND variant_key = ${vKey}
-          FOR UPDATE
-        `;
-        const bal = rows[0];
-        const available = (bal?.physical_qty ?? 0) - (bal?.reserved_qty ?? 0);
         const unitsToReserve = line.orderedQty * (line.bulkMultiplier || 1);
-        if (unitsToReserve > available) {
+        const bucket = await this.resolveOrderStockBucketInTx(
+          tx,
+          line.productId,
+          line.variantId ?? null,
+          unitsToReserve,
+        );
+        if (unitsToReserve > bucket.available) {
           throw new BadRequestException({
             code: 'INSUFFICIENT_STOCK_FOR_RESERVATION',
-            message: `Stock insuffisant pour réserver « ${line.productName} » (disponible : ${available}, demandé : ${unitsToReserve}).`,
+            message: `Stock insuffisant pour réserver « ${line.productName} » (disponible : ${bucket.available}, demandé : ${unitsToReserve}).`,
           });
         }
         await tx.stockBalance.update({
-          where: { id: bal.id },
-          data: { reservedQty: bal.reserved_qty + unitsToReserve },
+          where: { id: bucket.balanceId },
+          data: { reservedQty: bucket.reservedQty + unitsToReserve },
         });
+        if ((line.variantId ?? null) !== bucket.variantIdForBalance) {
+          await tx.onlineOrderLine.update({
+            where: { id: line.id },
+            data: { variantId: bucket.variantIdForBalance },
+          });
+        }
       }
 
       return tx.onlineOrder.update({
@@ -1141,19 +1302,8 @@ export class OrdersService {
 
       if (wasReserved && releasesReservation) {
         for (const line of order.lines) {
-          const vKey = line.variantId ?? 'BASE';
-          const rows = await tx.$queryRaw<Array<{ id: string; reserved_qty: number }>>`
-            SELECT id, reserved_qty FROM stock_balances
-            WHERE product_id = ${line.productId}::uuid AND variant_key = ${vKey}
-            FOR UPDATE
-          `;
-          if (rows[0]) {
-            const unitsToRelease = line.orderedQty * (line.bulkMultiplier || 1);
-            await tx.stockBalance.update({
-              where: { id: rows[0].id },
-              data: { reservedQty: Math.max(0, rows[0].reserved_qty - unitsToRelease) },
-            });
-          }
+          const unitsToRelease = line.orderedQty * (line.bulkMultiplier || 1);
+          await this.releaseOrderReservationInTx(tx, line.productId, line.variantId, unitsToRelease);
         }
       }
 
@@ -1291,19 +1441,12 @@ export class OrdersService {
           ? Math.min(line.orderedQty, Math.max(0, deliveredMap.get(line.id)!))
           : line.orderedQty;
         const multiplier = line.bulkMultiplier && line.bulkMultiplier > 1 ? line.bulkMultiplier : 1;
-        const vKey = line.variantId ?? 'BASE';
-
-        const rows = await tx.$queryRaw<Array<{ id: string; reserved_qty: number }>>`
-          SELECT id, reserved_qty FROM stock_balances
-          WHERE product_id = ${line.productId}::uuid AND variant_key = ${vKey}
-          FOR UPDATE
-        `;
-        if (rows[0]) {
-          await tx.stockBalance.update({
-            where: { id: rows[0].id },
-            data: { reservedQty: Math.max(0, rows[0].reserved_qty - line.orderedQty * multiplier) },
-          });
-        }
+        await this.releaseOrderReservationInTx(
+          tx,
+          line.productId,
+          line.variantId,
+          line.orderedQty * multiplier,
+        );
 
         await tx.onlineOrderLine.update({
           where: { id: line.id },
@@ -1372,7 +1515,7 @@ export class OrdersService {
       // 2. Décrémente stock physique (SALE_OUT) + Lots FEFO
       for (const l of saleLinesData) {
         const unitsToDeduct = l.quantity * (l.bulkMultiplier || 1);
-        await this.inventoryService.applyMovementInTx(tx, {
+        const move = await this.inventoryService.applyMovementInTx(tx, {
           productId: l.productId,
           variantId: l.variantId ?? null,
           movementType: 'SALE_OUT',
@@ -1385,6 +1528,7 @@ export class OrdersService {
           declaredOperatorId: operator?.id ?? null,
           declaredOperatorName: operator?.firstName ?? null,
         });
+        l.variantId = move.effectiveVariantId;
         await this.inventoryService.deductBatchesFefoInTx(tx, l.productId, unitsToDeduct);
       }
 
