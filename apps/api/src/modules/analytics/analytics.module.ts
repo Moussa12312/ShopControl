@@ -15,7 +15,7 @@ import { ControlPrismaService } from '../../common/database/control-prisma.servi
 import { ShopDatabaseManagerService } from '../../common/database/shop-database-manager.service';
 import { ShopScopeGuard } from '../../common/guards/shop-scope.guard';
 
-export type AnalyticsPeriod = 'today' | 'daily' | 'weekly' | 'monthly';
+export type AnalyticsPeriod = 'today' | 'daily' | 'weekly' | 'monthly' | 'yearly';
 
 interface PeriodBuckets {
   period: AnalyticsPeriod;
@@ -27,7 +27,11 @@ interface PeriodBuckets {
 
 function buildPeriodBuckets(rawPeriod?: string): PeriodBuckets {
   const period: AnalyticsPeriod =
-    rawPeriod === 'today' || rawPeriod === 'daily' || rawPeriod === 'weekly' || rawPeriod === 'monthly'
+    rawPeriod === 'today' ||
+    rawPeriod === 'daily' ||
+    rawPeriod === 'weekly' ||
+    rawPeriod === 'monthly' ||
+    rawPeriod === 'yearly'
       ? rawPeriod
       : 'monthly';
 
@@ -65,6 +69,81 @@ function buildPeriodBuckets(rawPeriod?: string): PeriodBuckets {
       period: 'today',
       currentStart: startOfToday,
       previousStart: startOfYesterday,
+      buckets,
+      prevBuckets,
+    };
+  }
+
+  if (period === 'yearly') {
+    const yearMonthFmt = new Intl.DateTimeFormat('fr-FR', { month: 'short', timeZone: 'UTC' });
+    const startCurrentYearMonth = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1, 0, 0, 0),
+    );
+    const startPrevYearMonth = new Date(
+      Date.UTC(now.getUTCFullYear() - 1, now.getUTCMonth() - 11, 1, 0, 0, 0),
+    );
+    const buckets: PeriodBuckets['buckets'] = [];
+    const prevBuckets: PeriodBuckets['prevBuckets'] = [];
+
+    for (let i = 0; i < 12; i += 1) {
+      const mStart = new Date(
+        Date.UTC(
+          startCurrentYearMonth.getUTCFullYear(),
+          startCurrentYearMonth.getUTCMonth() + i,
+          1,
+          0,
+          0,
+          0,
+        ),
+      );
+      const mEnd = new Date(
+        Date.UTC(
+          startCurrentYearMonth.getUTCFullYear(),
+          startCurrentYearMonth.getUTCMonth() + i + 1,
+          1,
+          0,
+          0,
+          0,
+        ),
+      );
+      buckets.push({
+        key: mStart.toISOString().slice(0, 7),
+        label: yearMonthFmt.format(mStart),
+        startMs: mStart.getTime(),
+        endMs: mEnd.getTime(),
+      });
+
+      const pmStart = new Date(
+        Date.UTC(
+          startPrevYearMonth.getUTCFullYear(),
+          startPrevYearMonth.getUTCMonth() + i,
+          1,
+          0,
+          0,
+          0,
+        ),
+      );
+      const pmEnd = new Date(
+        Date.UTC(
+          startPrevYearMonth.getUTCFullYear(),
+          startPrevYearMonth.getUTCMonth() + i + 1,
+          1,
+          0,
+          0,
+          0,
+        ),
+      );
+      prevBuckets.push({
+        key: pmStart.toISOString().slice(0, 7),
+        startMs: pmStart.getTime(),
+        endMs: pmEnd.getTime(),
+      });
+    }
+
+    return {
+      period: 'yearly',
+      currentStart: startCurrentYearMonth,
+      previousStart: startPrevYearMonth,
       buckets,
       prevBuckets,
     };

@@ -10,7 +10,6 @@ import { PERMISSION_KEYS } from './permissions';
 import { SUBSCRIPTION_BILLING_CYCLES, SUBSCRIPTION_PLANS } from './platform.enums';
 import { deliveryConfigSchema, receiptSettingsSchema } from './platform.schemas';
 import { businessProfileSchema, SHOP_TYPES } from './shop-profiles';
-import { themeColorSchema } from './theme';
 
 const strongPasswordSchema = z
   .string()
@@ -440,15 +439,9 @@ export const createShopSchema = z.object({
   paymentMethods: z.array(paymentMethodConfigSchema).min(1).optional(),
   deliveryConfig: deliveryConfigSchema.partial().optional(),
   receiptSettings: receiptSettingsSchema.partial().optional(),
-  themeColor: themeColorSchema,
-  applyThemeToAllMerchantShops: z.boolean().optional(),
 });
 
 export const updateShopSchema = createShopSchema.partial();
-
-export const updateUserPreferencesSchema = z.object({
-  themeColor: themeColorSchema,
-});
 
 const permissionsRecordSchema = z.record(z.enum(PERMISSION_KEYS), z.boolean());
 

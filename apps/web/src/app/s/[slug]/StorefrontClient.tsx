@@ -53,7 +53,6 @@ import {
   ShopType,
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
-import { applyThemeColorToDocument } from '@/lib/theme-client';
 
 const COLOR_HEX_MAP: Record<string, string> = {
   noir: '#111827',
@@ -314,7 +313,6 @@ interface StorefrontData {
     shopType?: ShopType;
     businessProfile?: BusinessProfileConfig;
     logoUrl: string | null;
-    themeColor?: string | null;
     slogan: string;
     phone: string | null;
     email: string | null;
@@ -417,10 +415,6 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
     deliveryEnabled: allowDelivery ? shop.deliveryConfig.deliveryEnabled : false,
   };
   const layout = profile.storefrontLayout;
-
-  useEffect(() => {
-    applyThemeColorToDocument(shop.themeColor ?? null);
-  }, [shop.themeColor]);
 
   const [search, setSearch] = useState('');
   const [catId, setCatId] = useState('');

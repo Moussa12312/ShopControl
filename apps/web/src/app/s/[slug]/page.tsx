@@ -2,7 +2,6 @@ import React from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Store } from 'lucide-react';
-import { buildThemeCssVars } from '@shopcontrol/shared';
 import { StorefrontClient } from './StorefrontClient';
 
 export const dynamic = 'force-dynamic';
@@ -54,9 +53,5 @@ export default async function PublicShopStorefrontPage({
     );
   }
 
-  return (
-    <div style={buildThemeCssVars(data.shop?.themeColor) as React.CSSProperties}>
-      <StorefrontClient initialData={data} />
-    </div>
-  );
+  return <StorefrontClient initialData={data} />;
 }

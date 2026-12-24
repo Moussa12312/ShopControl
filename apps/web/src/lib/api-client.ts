@@ -111,6 +111,7 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
       try {
         const res = await fetch(url, {
           method,
+          cache: 'no-store',
           credentials: 'include',
           headers,
           body: options.body !== undefined ? JSON.stringify(options.body) : undefined,

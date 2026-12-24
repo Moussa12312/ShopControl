@@ -19,16 +19,9 @@ import {
   OnlineOrderStatus,
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
-import { applyThemeColorToDocument } from '@/lib/theme-client';
 
 interface FullTrackedOrder {
-  shop: {
-    name: string;
-    slug: string;
-    logoUrl: string | null;
-    themeColor?: string | null;
-    phone: string | null;
-  };
+  shop: { name: string; slug: string; logoUrl: string | null; phone: string | null };
   order: {
     id: string;
     orderNumber: string;
@@ -106,12 +99,6 @@ export default function PublicTrackOrderPage() {
   useEffect(() => {
     if (token) void loadByToken();
   }, [token, loadByToken]);
-
-  useEffect(() => {
-    if (fullData?.shop?.themeColor !== undefined) {
-      applyThemeColorToDocument(fullData.shop.themeColor ?? null);
-    }
-  }, [fullData?.shop?.themeColor]);
 
   const handleLookup = async (e: React.FormEvent) => {
     e.preventDefault();

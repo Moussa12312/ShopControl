@@ -18,7 +18,6 @@ import {
   getPaymentMethodsForTimezone,
   normalizeBusinessProfile,
   normalizeShopType,
-  normalizeThemeColor,
   SHOP_TYPE_LABELS,
   SHOP_TYPE_SHORT_LABELS,
   ShopType,
@@ -52,8 +51,6 @@ export interface CreateShopPayload {
   paymentMethods?: unknown;
   deliveryConfig?: unknown;
   receiptSettings?: unknown;
-  themeColor?: string | null;
-  applyThemeToAllMerchantShops?: boolean;
 }
 
 @Injectable()
@@ -314,7 +311,6 @@ export class ShopsService {
           dbStatus: shop.dbStatus,
           dbSchemaVersion: shop.dbSchemaVersion,
           logoUrl: shop.logoUrl,
-          themeColor: shop.themeColor ?? null,
           phone: shop.phone,
           email: shop.email,
           address: shop.address,
@@ -439,9 +435,6 @@ export class ShopsService {
         })()
       : undefined;
 
-    const hasThemeUpdate = input.themeColor !== undefined;
-    const normalizedThemeColor = hasThemeUpdate ? normalizeThemeColor(input.themeColor) : undefined;
-
     const updated = await this.controlPrisma.$transaction(async (tx) => {
       if (slugChanged) {
         // Supprime une éventuelle ancienne redirection si la boutique reprend un ancien slug qui lui appartenait
@@ -456,7 +449,7 @@ export class ShopsService {
         });
       }
 
-      const savedShop = await tx.shop.update({
+      return tx.shop.update({
         where: { id: shopId },
         data: {
           ...(input.name !== undefined ? { name: input.name } : {}),
@@ -466,7 +459,6 @@ export class ShopsService {
             ? { businessProfile: nextBusinessProfile as object }
             : {}),
           ...(input.logoUrl !== undefined ? { logoUrl: input.logoUrl || null } : {}),
-          ...(hasThemeUpdate ? { themeColor: normalizedThemeColor } : {}),
           ...(input.phone !== undefined ? { phone: input.phone || null } : {}),
           ...(input.email !== undefined ? { email: input.email || null } : {}),
           ...(input.address !== undefined ? { address: input.address || null } : {}),
@@ -496,19 +488,6 @@ export class ShopsService {
             : {}),
         },
       });
-
-      if (hasThemeUpdate && input.applyThemeToAllMerchantShops) {
-        await tx.shop.updateMany({
-          where: { merchantId: existing.merchantId },
-          data: { themeColor: normalizedThemeColor },
-        });
-        await tx.user.updateMany({
-          where: { merchantId: existing.merchantId, role: 'OWNER' },
-          data: { themeColor: normalizedThemeColor },
-        });
-      }
-
-      return savedShop;
     });
 
     const normalizedUpdatedProfile = normalizeBusinessProfile(

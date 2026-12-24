@@ -2,52 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --sc-brand-50: 238 250 246;
-  --sc-brand-100: 212 243 232;
-  --sc-brand-200: 169 230 210;
-  --sc-brand-300: 109 212 183;
-  --sc-brand-400: 53 186 153;
-  --sc-brand-500: 20 158 127;
-  --sc-brand-600: 13 126 103;
-  --sc-brand-700: 11 102 84;
-  --sc-brand-800: 10 81 68;
-  --sc-brand-900: 9 34 32;
-  --sc-forest-950: 5 20 19;
-  --sc-forest-900: 9 31 30;
-  --sc-forest-850: 13 41 39;
-  --sc-forest-800: 18 51 48;
-  --sc-forest-700: 26 66 62;
-  --sc-forest-600: 36 86 81;
-  --sc-emerald-50: 236 253 245;
-  --sc-emerald-100: 209 250 229;
-  --sc-emerald-200: 167 243 208;
-  --sc-emerald-300: 110 231 183;
-  --sc-emerald-400: 52 211 153;
-  --sc-emerald-500: 16 185 129;
-  --sc-emerald-600: 5 150 105;
-  --sc-emerald-700: 4 120 87;
-  --sc-emerald-800: 6 95 70;
-  --sc-emerald-900: 6 78 59;
-  --sc-emerald-950: 2 44 34;
-  --sc-limeglow-300: 190 242 100;
-  --sc-limeglow-400: 163 230 53;
-  --sc-limeglow-500: 132 204 22;
-  --sc-porcelain-50: 247 251 249;
-  --sc-porcelain-100: 235 242 239;
-  --sc-porcelain-200: 220 231 227;
-}
-
 @layer base {
   html {
-    background-color: rgb(var(--sc-forest-950));
+    background-color: #051413;
     overscroll-behavior: none;
     overscroll-behavior-y: none;
   }
 
 
   body {
-    @apply min-h-screen w-full bg-porcelain-100 text-slate-900 antialiased;
+    @apply min-h-screen w-full bg-[#ebf2ef] text-slate-900 antialiased;
     overflow-x: clip;
     overscroll-behavior: none;
     overscroll-behavior-y: none;
@@ -156,19 +120,14 @@
 }
 
 .lime-glow-card {
-  background: radial-gradient(
-    circle at 82% 45%,
-    rgb(var(--sc-limeglow-400) / 0.28),
-    rgb(var(--sc-forest-800) / 0.94) 55%,
-    rgb(var(--sc-forest-950) / 0.99) 100%
-  );
+  background: radial-gradient(circle at 82% 45%, rgba(163, 230, 53, 0.28), rgba(14, 46, 40, 0.94) 55%, rgba(6, 21, 20, 0.99) 100%);
 }
 
 .obsidian-hero {
   background:
-    radial-gradient(760px circle at 10% -15%, rgb(var(--sc-brand-500) / 0.22), transparent 55%),
-    radial-gradient(540px circle at 92% 5%, rgb(var(--sc-limeglow-400) / 0.12), transparent 48%),
-    linear-gradient(180deg, rgb(var(--sc-forest-950)) 0%, rgb(var(--sc-forest-900)) 100%);
+    radial-gradient(760px circle at 10% -15%, rgba(20, 158, 127, 0.22), transparent 55%),
+    radial-gradient(540px circle at 92% 5%, rgba(163, 230, 53, 0.12), transparent 48%),
+    linear-gradient(180deg, #061514 0%, #0b2220 100%);
 }
 
 /* Scrollbar fine */

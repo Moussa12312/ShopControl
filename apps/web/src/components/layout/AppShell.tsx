@@ -260,6 +260,11 @@ export function AppShell({
   const [pushStatus, setPushStatus] = useState<PushUiStatus>('unsupported');
   const [pushBusy, setPushBusy] = useState(false);
   const [pushFeedback, setPushFeedback] = useState<string | null>(null);
+  const [pushServerInfo, setPushServerInfo] = useState<{
+    activeCount: number;
+    currentDeviceRegistered: boolean;
+    lastError: string | null;
+  } | null>(null);
   const [pushPromptDismissed, setPushPromptDismissed] = useState(true);
 
   // Alertes centrales prioritaires (Pop-up au centre de l'écran, impossible à rater)
@@ -359,6 +364,30 @@ export function AppShell({
     setActiveAlert(null);
   }, [effectiveNotifShopId]);
 
+  const refreshPushServerStatus = useCallback(async () => {
+    if (!user || typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+    try {
+      let endpointParam = '';
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub?.endpoint) {
+        endpointParam = `?endpoint=${encodeURIComponent(sub.endpoint)}`;
+      }
+      const res = await apiFetch<{
+        activeCount: number;
+        currentDeviceRegistered: boolean;
+        lastError?: string | null;
+      }>(`/notifications/push/status${endpointParam}`, { requiresOnline: false });
+      setPushServerInfo({
+        activeCount: res.activeCount ?? 0,
+        currentDeviceRegistered: Boolean(res.currentDeviceRegistered),
+        lastError: res.lastError ?? null,
+      });
+    } catch {
+      // ignore offline
+    }
+  }, [user]);
+
   useEffect(() => {
     if (!user) return;
     let active = true;
@@ -370,6 +399,7 @@ export function AppShell({
         if (!active) return;
       }
       setPushStatus(state);
+      void refreshPushServerStatus();
       if (typeof window !== 'undefined') {
         const dismissedAt = Number(localStorage.getItem('shopcontrol_push_prompt_dismissed_at') || 0);
         const withinWeek = dismissedAt > 0 && Date.now() - dismissedAt < 7 * 86_400_000;
@@ -380,7 +410,7 @@ export function AppShell({
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, refreshPushServerStatus]);
 
   const handleEnablePush = async () => {
     if (pushBusy) return;
@@ -393,6 +423,7 @@ export function AppShell({
         playNotificationChime();
         setPushFeedback('Alertes téléphone activées !');
         setPushPromptDismissed(true);
+        void refreshPushServerStatus();
       } else if (res.status === 'denied') {
         setPushFeedback('Permission refusée dans votre navigateur.');
       } else if (res.status === 'ios_install_required') {
@@ -1125,7 +1156,11 @@ export function AppShell({
             <button
               type="button"
               onClick={() => {
-                setNotifOpen((o) => !o);
+                setNotifOpen((o) => {
+                  const next = !o;
+                  if (next) void refreshPushServerStatus();
+                  return next;
+                });
                 setProfileOpen(false);
               }}
               aria-label="Centre de notifications"
@@ -1224,6 +1259,16 @@ export function AppShell({
                   </div>
                   {pushFeedback ? (
                     <p className="mt-1 text-[10px] font-medium text-brand-700">{pushFeedback}</p>
+                  ) : pushServerInfo?.lastError ? (
+                    <p className="mt-1 text-[10px] font-medium text-rose-600">
+                      Dernière erreur Push : {pushServerInfo.lastError}
+                    </p>
+                  ) : pushStatus === 'enabled' && pushServerInfo ? (
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      {pushServerInfo.currentDeviceRegistered
+                        ? `Appareil enregistré (${pushServerInfo.activeCount} actif(s) sur ce compte).`
+                        : 'Non encore synchronisé — cliquez Activer/Tester.'}
+                    </p>
                   ) : pushStatus === 'denied' ? (
                     <p className="mt-1 text-[10px] text-slate-500">
                       Autorisez les notifications dans les réglages du navigateur pour ShopControl.

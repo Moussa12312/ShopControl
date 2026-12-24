@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -36,7 +36,7 @@ import {
   StatusBadge,
 } from '@/components/ui/StateViews';
 
-type Period = 'today' | 'daily' | 'monthly' | 'weekly';
+type Period = 'today' | 'daily' | 'monthly' | 'yearly';
 
 interface AnalyticsPayload {
   period: Period;
@@ -110,6 +110,7 @@ export default function OwnerDashboardPage() {
   const { user, shops, selectedShopId, setSelectedShopId, supportGrantId } = useAuth();
   const [period, setPeriod] = useState<Period>('today');
   const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
+  const periodRef = useRef<HTMLDivElement | null>(null);
   const [chartMode, setChartMode] = useState<'sales' | 'count'>('sales');
   const [rightTab, setRightTab] = useState<'products' | 'shops'>('products');
   const [productSearch, setProductSearch] = useState('');
@@ -119,6 +120,17 @@ export default function OwnerDashboardPage() {
   const [overview, setOverview] = useState<ConsolidatedOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!periodMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (periodRef.current && !periodRef.current.contains(e.target as Node)) {
+        setPeriodMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [periodMenuOpen]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -191,12 +203,12 @@ export default function OwnerDashboardPage() {
         {/* 3 icônes compactes alignées sur la même ligne horizontale */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {/* 1. Calendrier / Période (Bouton compact avec popover) */}
-          <div className="relative">
+          <div className="relative" ref={periodRef}>
             <button
               type="button"
               onClick={() => setPeriodMenuOpen((prev) => !prev)}
               aria-label="Période"
-              title={`Période : ${period === 'today' ? 'Aujourd’hui' : period === 'daily' ? '7 derniers jours' : period === 'monthly' ? '30 derniers jours' : '8 dernières semaines'}`}
+              title={`Période : ${period === 'today' ? 'Aujourd’hui' : period === 'daily' ? 'Cette semaine (7 j)' : period === 'monthly' ? 'Ce mois (30 j)' : 'Cette année (12 mois)'}`}
               className={`flex h-8 sm:h-9 items-center gap-1 rounded-xl border px-2 sm:px-2.5 text-xs font-semibold transition active:scale-95 ${
                 periodMenuOpen
                   ? 'border-limeglow-400/50 bg-white/20 text-white'
@@ -205,46 +217,40 @@ export default function OwnerDashboardPage() {
             >
               <Calendar className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-limeglow-400" />
               <span className="text-[10px] sm:text-[11px] font-bold">
-                {period === 'today' ? 'Jour' : period === 'daily' ? '7 j' : period === 'monthly' ? '30 j' : '8 sem.'}
+                {period === 'today' ? 'Jour' : period === 'daily' ? 'Semaine' : period === 'monthly' ? 'Mois' : 'Année'}
               </span>
             </button>
 
             {periodMenuOpen ? (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setPeriodMenuOpen(false)}
-                />
-                <div className="absolute right-0 top-full z-50 mt-1.5 min-w-[155px] rounded-xl border border-white/15 bg-forest-900/95 p-1 shadow-xl backdrop-blur-md animate-in fade-in zoom-in-95 duration-150">
-                  {(
-                    [
-                      { key: 'today', label: 'Aujourd’hui' },
-                      { key: 'daily', label: '7 derniers jours' },
-                      { key: 'monthly', label: '30 derniers jours' },
-                      { key: 'weekly', label: '8 dernières semaines' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      onClick={() => {
-                        setPeriod(opt.key);
-                        setPeriodMenuOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold transition ${
-                        period === opt.key
-                          ? 'bg-limeglow-400 text-forest-950 font-bold'
-                          : 'text-slate-200 hover:bg-white/10 hover:text-white'
-                      }`}
-                    >
-                      <span>{opt.label}</span>
-                      {period === opt.key ? (
-                        <span className="h-1.5 w-1.5 rounded-full bg-forest-950" />
-                      ) : null}
-                    </button>
-                  ))}
-                </div>
-              </>
+              <div className="absolute right-0 top-full z-50 mt-1.5 min-w-[175px] rounded-xl border border-white/15 bg-forest-900 p-1 shadow-2xl">
+                {(
+                  [
+                    { key: 'today', label: 'Jour (Aujourd’hui)' },
+                    { key: 'daily', label: 'Semaine (7 jours)' },
+                    { key: 'monthly', label: 'Mois (30 jours)' },
+                    { key: 'yearly', label: 'Année (12 mois)' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => {
+                      setPeriod(opt.key);
+                      setPeriodMenuOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold transition ${
+                      period === opt.key
+                        ? 'bg-limeglow-400 text-forest-950 font-bold'
+                        : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {period === opt.key ? (
+                      <span className="h-1.5 w-1.5 rounded-full bg-forest-950" />
+                    ) : null}
+                  </button>
+                ))}
+              </div>
             ) : null}
           </div>
 
@@ -293,7 +299,7 @@ export default function OwnerDashboardPage() {
                     ? 'Ventes (7 j)'
                     : period === 'monthly'
                       ? 'Ventes (30 j)'
-                      : 'Ventes (8 sem.)'}
+                      : 'Ventes (12 mois)'}
               </p>
               <p className="truncate text-sm sm:text-lg font-extrabold tracking-tight text-white tabular">
                 {formatXof(kpis?.currentSalesXof ?? 0)}
@@ -406,8 +412,8 @@ export default function OwnerDashboardPage() {
 
   return (
     <AppShell allowedRoles={['OWNER']} hero={heroSection}>
-      <div>
-        {loading ? (
+      <div className={loading && analytics ? 'opacity-75 transition-opacity' : ''}>
+        {loading && !analytics ? (
           <LoadingSkeleton rows={6} />
         ) : error ? (
           <ErrorState message={error} onRetry={load} />

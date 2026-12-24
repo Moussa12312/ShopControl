@@ -26,11 +26,9 @@ import {
   PartnerWithdrawalStatus,
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
-import { useAuth } from '@/components/providers/AuthProvider';
 import { AppShell } from '@/components/layout/AppShell';
 import { PartnerPageHeader } from '@/components/partner/PartnerPageHeader';
 import { ImageUploader } from '@/components/ui/ImageUploader';
-import { ThemeColorPicker } from '@/components/ui/ThemeColorPicker';
 import { EmptyState, ErrorState, LoadingSkeleton } from '@/components/ui/StateViews';
 
 interface WithdrawalsOverviewPayload {
@@ -89,14 +87,9 @@ const WITHDRAWAL_BADGE: Record<PartnerWithdrawalStatus, string> = {
 };
 
 export default function PartnerWithdrawalsPage() {
-  const { user, refreshMe } = useAuth();
   const [data, setData] = useState<WithdrawalsOverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [themeColor, setThemeColor] = useState<string | null>(user?.themeColor ?? null);
-  const [savingTheme, setSavingTheme] = useState(false);
-  const [themeMsg, setThemeMsg] = useState<string | null>(null);
-  const [themeErr, setThemeErr] = useState<string | null>(null);
 
   // Formulaire KYC
   const [kycForm, setKycForm] = useState({
@@ -159,28 +152,6 @@ export default function PartnerWithdrawalsPage() {
   useEffect(() => {
     void load();
   }, [load]);
-
-  useEffect(() => {
-    setThemeColor(user?.themeColor ?? null);
-  }, [user?.themeColor]);
-
-  const handleSavePartnerTheme = async () => {
-    setSavingTheme(true);
-    setThemeMsg(null);
-    setThemeErr(null);
-    try {
-      await apiFetch('/auth/preferences', {
-        method: 'PATCH',
-        body: { themeColor },
-      });
-      await refreshMe();
-      setThemeMsg('Couleur de votre espace partenaire enregistrée !');
-    } catch (err) {
-      setThemeErr(err instanceof ApiError ? err.message : 'Enregistrement impossible.');
-    } finally {
-      setSavingTheme(false);
-    }
-  };
 
   const handleSubmitKyc = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -704,36 +675,6 @@ export default function PartnerWithdrawalsPage() {
                 </div>
               </>
             )}
-          </section>
-
-          {/* Apparence de l'espace partenaire */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-4">
-            <ThemeColorPicker
-              value={themeColor}
-              onChange={setThemeColor}
-              disabled={savingTheme}
-              helperText="Personnalise toutes les couleurs vertes de votre espace partenaire. Les fiches et tableaux restent identiques."
-            />
-            {themeMsg ? (
-              <div className="rounded-xl bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900">
-                {themeMsg}
-              </div>
-            ) : null}
-            {themeErr ? (
-              <div role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-800">
-                {themeErr}
-              </div>
-            ) : null}
-            <div className="flex justify-end">
-              <button
-                type="button"
-                disabled={savingTheme}
-                onClick={handleSavePartnerTheme}
-                className="w-full sm:w-auto rounded-xl bg-forest-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-forest-800 disabled:opacity-50"
-              >
-                {savingTheme ? 'Enregistrement…' : 'Enregistrer ma couleur'}
-              </button>
-            </div>
           </section>
         </div>
       )}

@@ -12,7 +12,6 @@ export interface ShopAccessSummary {
   shopName: string;
   slug: string;
   logoUrl?: string | null;
-  themeColor?: string | null;
   shopType?: ShopType;
   businessProfile?: BusinessProfileConfig;
   status: TenantStatus;

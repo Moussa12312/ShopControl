@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { formatXof } from '@shopcontrol/shared';
 
 export function HealthBarPill({
@@ -74,6 +74,10 @@ export function DualLineAnalyticsChart({
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(
     points.length > 0 ? Math.floor(points.length / 2) : null,
   );
+
+  useEffect(() => {
+    setHoveredIdx(points.length > 0 ? Math.floor(points.length / 2) : null);
+  }, [points.length, points[0]?.date]);
 
   if (!points || points.length === 0) {
     return (

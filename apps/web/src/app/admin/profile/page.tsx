@@ -14,7 +14,6 @@ import { formatDateTimeInTimezone, USER_ROLE_LABELS } from '@shopcontrol/shared'
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { AppShell } from '@/components/layout/AppShell';
-import { ThemeColorPicker } from '@/components/ui/ThemeColorPicker';
 import { LoadingSkeleton } from '@/components/ui/StateViews';
 
 interface SessionRow {
@@ -26,12 +25,10 @@ interface SessionRow {
 }
 
 export default function AdminProfilePage() {
-  const { user, refreshMe } = useAuth();
+  const { user } = useAuth();
 
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(true);
-  const [themeColor, setThemeColor] = useState<string | null>(user?.themeColor ?? null);
-  const [savingTheme, setSavingTheme] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -54,28 +51,6 @@ export default function AdminProfilePage() {
   useEffect(() => {
     void loadSessions();
   }, [loadSessions]);
-
-  useEffect(() => {
-    setThemeColor(user?.themeColor ?? null);
-  }, [user?.themeColor]);
-
-  const handleSaveThemeColor = async () => {
-    setSavingTheme(true);
-    setMsg(null);
-    setErr(null);
-    try {
-      await apiFetch('/auth/preferences', {
-        method: 'PATCH',
-        body: { themeColor },
-      });
-      await refreshMe();
-      setMsg('Couleur de l’espace Super Admin enregistrée.');
-    } catch (error) {
-      setErr(error instanceof ApiError ? error.message : 'Enregistrement de la couleur impossible.');
-    } finally {
-      setSavingTheme(false);
-    }
-  };
 
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -179,26 +154,6 @@ export default function AdminProfilePage() {
             {err}
           </div>
         ) : null}
-
-        {/* Thème couleur Super Admin */}
-        <section className="sc-card p-4 sm:p-5 space-y-4">
-          <ThemeColorPicker
-            value={themeColor}
-            onChange={setThemeColor}
-            disabled={savingTheme}
-            helperText="Personnalise toutes les surfaces vertes de votre espace Super Admin. Les fiches et tableaux restent identiques."
-          />
-          <div className="flex justify-end">
-            <button
-              type="button"
-              disabled={savingTheme}
-              onClick={handleSaveThemeColor}
-              className="rounded-xl bg-forest-900 px-4 py-2 text-xs font-bold text-white hover:bg-forest-800 disabled:opacity-50"
-            >
-              {savingTheme ? 'Enregistrement…' : 'Enregistrer cette couleur'}
-            </button>
-          </div>
-        </section>
 
         {/* Mot de passe */}
         <section className="sc-card p-4 sm:p-5">
