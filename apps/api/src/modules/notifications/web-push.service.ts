@@ -166,7 +166,7 @@ export class WebPushService {
   ) {
     const cleanEndpoint = input.endpoint.trim();
     const record = await this.controlPrisma.pushSubscription.upsert({
-      where: { endpoint: cleanEndpoint },
+      where: { userId_endpoint: { userId, endpoint: cleanEndpoint } },
       create: {
         userId,
         endpoint: cleanEndpoint,
@@ -232,12 +232,9 @@ export class WebPushService {
       createdAt: new Date().toISOString(),
     });
 
-    const urgency: 'high' | 'normal' =
-      payload.priority === 'URGENT' ||
-      payload.type === 'ORDER' ||
-      payload.type === 'MESSAGING'
-        ? 'high'
-        : 'normal';
+    // Toutes les notifications (messages, commandes, partenaires, abonnements, tickets, alertes)
+    // doivent être délivrées immédiatement en haute priorité hors application, sans distinction.
+    const urgency: 'high' = 'high';
 
     let sent = 0;
     let removed = 0;

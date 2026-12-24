@@ -1,5 +1,5 @@
-const CACHE_NAME = 'shopcontrol-shell-v25';
-const STATIC_CACHE_NAME = 'shopcontrol-static-v25';
+const CACHE_NAME = 'shopcontrol-shell-v26';
+const STATIC_CACHE_NAME = 'shopcontrol-static-v26';
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
@@ -201,11 +201,6 @@ self.addEventListener('push', (event) => {
     }
   }
 
-  const isHighPriority =
-    payload.priority === 'URGENT' ||
-    payload.type === 'ORDER' ||
-    payload.type === 'MESSAGING';
-
   event.waitUntil(
     self.registration.showNotification(payload.title || 'ShopControl', {
       body: payload.body || '',
@@ -214,8 +209,8 @@ self.addEventListener('push', (event) => {
       tag: payload.tag || `shopcontrol-${Date.now()}`,
       renotify: true,
       silent: false,
-      requireInteraction: isHighPriority,
-      vibrate: isHighPriority ? [250, 100, 250, 100, 250] : [200, 100, 200],
+      requireInteraction: true,
+      vibrate: [250, 100, 250, 100, 250],
       data: {
         url: typeof payload.url === 'string' && payload.url.startsWith('/') ? payload.url : '/',
       },

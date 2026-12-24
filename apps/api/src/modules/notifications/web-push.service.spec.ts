@@ -23,7 +23,12 @@ describe('WebPushService', () => {
     expect(res).toEqual({ ok: true, id: 'sub-1', activeCount: 2 });
     expect(prisma.pushSubscription.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { endpoint: 'https://fcm.googleapis.com/fcm/send/abc' },
+        where: {
+          userId_endpoint: {
+            userId: 'user-1',
+            endpoint: 'https://fcm.googleapis.com/fcm/send/abc',
+          },
+        },
         create: expect.objectContaining({
           userId: 'user-1',
           deviceLabel: 'Téléphone Android',

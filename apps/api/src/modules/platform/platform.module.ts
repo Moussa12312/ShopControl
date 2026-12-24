@@ -772,6 +772,22 @@ export class PlatformService {
         message: body.slice(0, 140),
         targetPath: '/owner/settings',
       });
+    } else {
+      const admins = await this.controlPrisma.user.findMany({
+        where: { role: 'SUPER_ADMIN', isActive: true },
+        select: { id: true },
+      });
+      for (const a of admins) {
+        await this.notificationsService.create({
+          merchantId: ticket.merchantId,
+          recipientUserId: a.id,
+          type: 'PLATFORM',
+          priority: 'WARNING',
+          title: `Réponse sur ticket ${ticket.ticketNumber}`,
+          message: `${actor.fullName} : ${body.slice(0, 140)}`,
+          targetPath: '/admin/platform',
+        });
+      }
     }
 
     return msg;

@@ -1228,6 +1228,16 @@ export function AppShell({
                     <div className="flex shrink-0 items-center gap-1">
                       {pushStatus === 'enabled' ? (
                         <>
+                          {pushServerInfo && !pushServerInfo.currentDeviceRegistered ? (
+                            <button
+                              type="button"
+                              disabled={pushBusy}
+                              onClick={handleEnablePush}
+                              className="rounded-lg bg-forest-900 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-forest-800 disabled:opacity-50"
+                            >
+                              {pushBusy ? '…' : 'Synchroniser'}
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             disabled={pushBusy}
