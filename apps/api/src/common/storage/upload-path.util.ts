@@ -26,12 +26,41 @@ export function resolveUploadsDir(): string {
   return fallback;
 }
 
+const UPLOAD_URL_PREFIXES = [
+  '/api/v1/uploads/kyc/',
+  '/api/v1/uploads/messages/',
+  '/api/v1/uploads/private/',
+  '/api/v1/uploads/',
+];
+
+export function isPublicUploadFilename(filename?: string | null): boolean {
+  if (!filename || !SAFE_UPLOAD_FILENAME_RE.test(filename)) return false;
+  return filename.startsWith('product_') || filename.startsWith('logo_');
+}
+
+export function normalizePrivateUploadUrl(urlOrFilename?: string | null): string | null {
+  if (!urlOrFilename) return null;
+  const filename = extractSafeUploadFilename(urlOrFilename);
+  if (!filename) return urlOrFilename;
+  if (filename.startsWith('kyc_')) return `/api/v1/uploads/kyc/${filename}`;
+  if (filename.startsWith('message_')) return `/api/v1/uploads/messages/${filename}`;
+  return `/api/v1/uploads/${filename}`;
+}
+
+export function getUploadImageMimeType(filename: string): string {
+  const ext = filename.split('.').pop();
+  return ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+}
+
 export function extractSafeUploadFilename(urlOrFilename?: string | null): string | null {
   if (!urlOrFilename) return null;
-  const trimmed = urlOrFilename.trim();
-  const filename = trimmed.startsWith('/api/v1/uploads/')
-    ? trimmed.slice('/api/v1/uploads/'.length)
-    : trimmed;
+  let filename = urlOrFilename.trim();
+  for (const prefix of UPLOAD_URL_PREFIXES) {
+    if (filename.startsWith(prefix)) {
+      filename = filename.slice(prefix.length);
+      break;
+    }
+  }
   return SAFE_UPLOAD_FILENAME_RE.test(filename) ? filename : null;
 }
 

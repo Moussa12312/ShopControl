@@ -564,29 +564,35 @@ export class PlatformService {
   }
 
   async approveRenewal(id: string, note: string | undefined, actor: AuthenticatedUser, meta: RequestMeta) {
-    const req = await this.controlPrisma.subscriptionRenewalRequest.findUnique({ where: { id } });
-    if (!req) throw new NotFoundException('Demande introuvable.');
-    if (req.status !== 'PENDING') throw new ConflictException('Cette demande a déjà été traitée.');
-
-    const sub = await this.getOrInitSubscription(req.merchantId);
-    const plan = await this.controlPrisma.platformPlanConfig.findUnique({ where: { code: req.planCode } });
     const now = new Date();
-    // Si l'essai ou l'abonnement en cours n'est pas encore expiré (currentEnd > now),
-    // la nouvelle période s'ajoute à la suite de la date limite (currentEnd) pour ne perdre aucun jour d'essai gratuit.
-    // Si la période est déjà échue (currentEnd <= now), le calcul repart d'aujourd'hui (now).
-    const currentEnd = new Date(sub.currentPeriodEnd);
-    const base = currentEnd > now ? currentEnd : now;
-    const newEnd =
-      req.billingCycle === 'DIRECT_SALE'
-        ? new Date('2099-12-31T23:59:59.000Z')
-        : new Date(base.getTime() + (req.billingCycle === 'YEARLY' ? 365 : 30) * 86_400_000);
+    const result = await this.controlPrisma.$transaction(async (tx) => {
+      const req = await tx.subscriptionRenewalRequest.findUnique({ where: { id } });
+      if (!req) throw new NotFoundException('Demande introuvable.');
 
-    const [, createdPayment] = await this.controlPrisma.$transaction([
-      this.controlPrisma.subscriptionRenewalRequest.update({
-        where: { id },
+      // Mise à jour atomique conditionnelle pour éliminer toute race condition concurrente
+      const claim = await tx.subscriptionRenewalRequest.updateMany({
+        where: { id, status: 'PENDING' },
         data: { status: 'APPROVED', reviewedByUserId: actor.userId, reviewedAt: now, reviewNote: note ?? null },
-      }),
-      this.controlPrisma.platformPayment.create({
+      });
+      if (claim.count !== 1) {
+        throw new ConflictException('Cette demande a déjà été traitée.');
+      }
+
+      const [existingSub, plan] = await Promise.all([
+        tx.merchantSubscription.findUnique({ where: { merchantId: req.merchantId } }),
+        tx.platformPlanConfig.findUnique({ where: { code: req.planCode } }),
+      ]);
+
+      const currentEnd = existingSub
+        ? new Date(existingSub.currentPeriodEnd)
+        : new Date(now.getTime() + 30 * 86_400_000);
+      const base = currentEnd > now ? currentEnd : now;
+      const newEnd =
+        req.billingCycle === 'DIRECT_SALE'
+          ? new Date('2099-12-31T23:59:59.000Z')
+          : new Date(base.getTime() + (req.billingCycle === 'YEARLY' ? 365 : 30) * 86_400_000);
+
+      const createdPayment = await tx.platformPayment.create({
         data: {
           merchantId: req.merchantId,
           amountXof: req.amountXof,
@@ -596,26 +602,50 @@ export class PlatformService {
           notes: 'Demande de renouvellement approuvée',
           recordedByUserId: actor.userId,
         },
-      }),
-      this.controlPrisma.merchantSubscription.update({
-        where: { merchantId: req.merchantId },
-        data: {
-          planCode: req.planCode,
-          billingCycle: req.billingCycle,
-          priceXof: req.amountXof,
-          ...(plan
-            ? { monthlyPriceXof: plan.monthlyPriceXof, maxShops: plan.maxShops, maxAgentsPerShop: plan.maxAgentsPerShop }
-            : {}),
-          currentPeriodStart: now,
-          currentPeriodEnd: newEnd,
-          trialEndsAt: null,
-        },
-      }),
-      this.controlPrisma.merchant.update({
+      });
+
+      if (existingSub) {
+        await tx.merchantSubscription.update({
+          where: { merchantId: req.merchantId },
+          data: {
+            planCode: req.planCode,
+            billingCycle: req.billingCycle,
+            priceXof: req.amountXof,
+            ...(plan
+              ? { monthlyPriceXof: plan.monthlyPriceXof, maxShops: plan.maxShops, maxAgentsPerShop: plan.maxAgentsPerShop }
+              : {}),
+            currentPeriodStart: now,
+            currentPeriodEnd: newEnd,
+            trialEndsAt: null,
+          },
+        });
+      } else {
+        await tx.merchantSubscription.create({
+          data: {
+            merchantId: req.merchantId,
+            planCode: req.planCode,
+            billingCycle: req.billingCycle,
+            priceXof: req.amountXof,
+            monthlyPriceXof: plan?.monthlyPriceXof ?? req.amountXof,
+            maxShops: plan?.maxShops ?? 5,
+            maxAgentsPerShop: plan?.maxAgentsPerShop ?? 10,
+            enabledModules: [...PLATFORM_MODULES] as object,
+            currentPeriodStart: now,
+            currentPeriodEnd: newEnd,
+            autoSuspendGraceDays: 7,
+          },
+        });
+      }
+
+      await tx.merchant.update({
         where: { id: req.merchantId },
         data: { status: 'ACTIVE', statusReason: null, gracePeriodEndsAt: null },
-      }),
-    ]);
+      });
+
+      return { req, createdPayment, newEnd };
+    });
+
+    const { req, createdPayment, newEnd } = result;
 
     await this.partnersService.creditCommissionForPayment(
       createdPayment.id,
@@ -648,12 +678,12 @@ export class PlatformService {
   async rejectRenewal(id: string, note: string | undefined, actor: AuthenticatedUser, meta: RequestMeta) {
     const req = await this.controlPrisma.subscriptionRenewalRequest.findUnique({ where: { id } });
     if (!req) throw new NotFoundException('Demande introuvable.');
-    if (req.status !== 'PENDING') throw new ConflictException('Cette demande a déjà été traitée.');
 
-    await this.controlPrisma.subscriptionRenewalRequest.update({
-      where: { id },
+    const claim = await this.controlPrisma.subscriptionRenewalRequest.updateMany({
+      where: { id, status: 'PENDING' },
       data: { status: 'REJECTED', reviewedByUserId: actor.userId, reviewedAt: new Date(), reviewNote: note ?? null },
     });
+    if (claim.count !== 1) throw new ConflictException('Cette demande a déjà été traitée.');
     await this.auditService.recordControl({
       merchantId: req.merchantId,
       actorUserId: actor.userId,

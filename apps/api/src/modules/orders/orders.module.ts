@@ -82,6 +82,11 @@ import { InventoryService } from '../inventory/inventory.module';
 import { NotificationsService } from '../notifications/notifications.module';
 import { RequestMeta } from '../auth/auth.service';
 
+export const cancelOrderByTokenSchema = z.object({
+  token: z.string().trim().min(1, 'Jeton manquant.').max(256, 'Jeton invalide.'),
+  reason: z.string().trim().max(500, 'Le motif ne doit pas dépasser 500 caractères.').optional(),
+});
+
 const RESERVED_STATUSES = new Set<string>(['CONFIRMED', 'PREPARING', 'READY', 'IN_DELIVERY']);
 
 function normalizePhone(raw: string): string {
@@ -2156,9 +2161,8 @@ export class OrdersController {
   @ApiOperation({ summary: 'Annuler sa commande avant confirmation via le lien secret' })
   cancelByToken(
     @Param('slug') slug: string,
-    @Body() body: { token: string; reason?: string },
+    @Body(new ZodValidationPipe(cancelOrderByTokenSchema)) body: { token: string; reason?: string },
   ) {
-    if (!body?.token) throw new BadRequestException('Jeton manquant.');
     return this.ordersService.cancelOrderBySecretToken(slug, body.token, body.reason);
   }
 

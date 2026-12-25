@@ -12,7 +12,9 @@ import {
   Patch,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
+import { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   assignConversationSchema,
@@ -25,7 +27,20 @@ import { AuthenticatedUser } from '../../common/auth/request-context.types';
 import { ControlPrismaService } from '../../common/database/control-prisma.service';
 import { ShopDatabaseManagerService } from '../../common/database/shop-database-manager.service';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
+import {
+  extractSafeUploadFilename,
+  getUploadImageMimeType,
+  normalizePrivateUploadUrl,
+  resolveExistingUploadFilePath,
+} from '../../common/storage/upload-path.util';
 import { NotificationsService } from '../notifications/notifications.module';
+
+function toPublicChatAttachmentUrl(slug: string, token: string, url?: string | null): string | null {
+  if (!url) return null;
+  const filename = extractSafeUploadFilename(url);
+  if (!filename || !filename.startsWith('message_')) return null;
+  return `/api/v1/public/shops/${encodeURIComponent(slug)}/chat/${encodeURIComponent(token)}/attachments/${filename}`;
+}
 
 function stripSuspiciousLinks(text: string): string {
   // Section 8.10 : filtrage des liens externes dans la messagerie client publique
@@ -156,6 +171,7 @@ export class MessagingService {
       assignedAgentUserId: conv.assignedAgentUserId,
       messages: messages.map((m) => ({
         ...m,
+        attachmentUrl: normalizePrivateUploadUrl(m.attachmentUrl),
         createdAt: m.createdAt.toISOString(),
       })),
     };
@@ -237,7 +253,11 @@ export class MessagingService {
     });
 
     await this.notifyParticipants(conv, actor.userId, actor.fullName, input.body);
-    return { ...msg, createdAt: msg.createdAt.toISOString() };
+    return {
+      ...msg,
+      attachmentUrl: normalizePrivateUploadUrl(msg.attachmentUrl),
+      createdAt: msg.createdAt.toISOString(),
+    };
   }
 
   async assignConversation(convId: string, agentUserId: string | null, actor: AuthenticatedUser) {
@@ -332,10 +352,36 @@ export class MessagingService {
         senderRole: m.senderRole,
         senderName: m.senderName,
         body: m.body,
-        attachmentUrl: m.attachmentUrl,
+        attachmentUrl: toPublicChatAttachmentUrl(conv.shop!.slug, token, m.attachmentUrl),
         createdAt: m.createdAt.toISOString(),
       })),
     };
+  }
+
+  async resolvePublicChatAttachment(
+    slug: string,
+    token: string,
+    filename: string,
+  ): Promise<{ fullPath: string; filename: string }> {
+    if (!filename.startsWith('message_')) {
+      throw new ForbiddenException('Pièce jointe inaccessible.');
+    }
+    const conv = await this.controlPrisma.conversation.findUnique({
+      where: { clientSecretToken: token },
+      include: { shop: { select: { slug: true } }, messages: { select: { attachmentUrl: true } } },
+    });
+    if (!conv || conv.shop?.slug !== slug.trim().toLowerCase()) {
+      throw new NotFoundException('Conversation introuvable.');
+    }
+    const allowed = conv.messages.some((m) => extractSafeUploadFilename(m.attachmentUrl) === filename);
+    if (!allowed) {
+      throw new ForbiddenException('Pièce jointe non rattachée à cette conversation.');
+    }
+    const fullPath = resolveExistingUploadFilePath(filename);
+    if (!fullPath) {
+      throw new NotFoundException('Pièce jointe introuvable.');
+    }
+    return { fullPath, filename };
   }
 
   async postPublicChatMessage(slug: string, token: string, body: string) {
@@ -503,6 +549,21 @@ export class MessagingController {
   @Public()
   getPublicChat(@Param('slug') slug: string, @Param('token') token: string) {
     return this.messagingService.getPublicChat(slug, token);
+  }
+
+  @Get('public/shops/:slug/chat/:token/attachments/:filename')
+  @Public()
+  async getPublicChatAttachment(
+    @Param('slug') slug: string,
+    @Param('token') token: string,
+    @Param('filename') filename: string,
+    @Res() res: Response,
+  ) {
+    const resolved = await this.messagingService.resolvePublicChatAttachment(slug, token, filename);
+    res.setHeader('Content-Type', getUploadImageMimeType(resolved.filename));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Pragma', 'no-cache');
+    res.sendFile(resolved.fullPath);
   }
 
   @Post('public/shops/:slug/chat/:token/messages')

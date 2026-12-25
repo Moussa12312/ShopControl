@@ -283,12 +283,13 @@ export default function AdminPartnersPage() {
         const res = await apiFetch<PartnerListItem[]>(`/admin/partners${qs ? `?${qs}` : ''}`);
         setPartners(res);
       } else if (tab === 'referrals') {
-        const [refs, merchs] = await Promise.all([
+        const [refs, merchsRes] = await Promise.all([
           apiFetch<AdminReferralRow[]>('/admin/partners/referrals/all'),
           merchantsList.length === 0
-            ? apiFetch<MerchantOption[]>('/admin/merchants').catch(() => [])
+            ? apiFetch<MerchantOption[] | { items: MerchantOption[] }>('/admin/merchants?limit=100').catch(() => [])
             : Promise.resolve(merchantsList),
         ]);
+        const merchs = Array.isArray(merchsRes) ? merchsRes : merchsRes?.items ?? [];
         setReferrals(refs);
         if (merchs.length > 0 && merchantsList.length === 0) {
           setMerchantsList(merchs);

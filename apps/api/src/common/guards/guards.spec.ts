@@ -1,9 +1,10 @@
-import { ExecutionContext, ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { createDefaultAgentPermissions } from '@shopcontrol/shared';
 import { ShopScopeGuard } from './shop-scope.guard';
 import { TenantStatusGuard } from './tenant-status.guard';
 import { PermissionsGuard } from './permissions.guard';
+import { UserAwareThrottlerGuard } from './user-aware-throttler.guard';
 import { AuthenticatedUser } from '../auth/request-context.types';
 
 function makeContext(req: Record<string, unknown>): ExecutionContext {
@@ -128,5 +129,29 @@ describe('Guards multi-tenant & sécurité (Critères #1, #16, #29)', () => {
       params: { shopId: 'shop-a' },
     };
     expect(() => guard.canActivate(makeContext(req))).toThrow(ForbiddenException);
+  });
+
+  it('UserAwareThrottlerGuard ignore x-terminal-id / x-operator-id sur les requêtes anonymes (@Public)', async () => {
+    class TestThrottler extends UserAwareThrottlerGuard {
+      exposeTracker(req: Record<string, any>) {
+        return this.getTracker(req);
+      }
+    }
+    const guard = new (TestThrottler as any)({}, {}, new Reflector());
+
+    const anonReqSpoofed = {
+      ip: '197.155.10.22',
+      ips: [],
+      headers: { 'x-terminal-id': 'spoof-1', 'x-operator-id': 'spoof-op' },
+    };
+    await expect(guard.exposeTracker(anonReqSpoofed)).resolves.toBe('197.155.10.22');
+
+    const authReq = {
+      ip: '197.155.10.22',
+      ips: [],
+      user: { userId: 'u-123' },
+      headers: { 'x-terminal-id': 'caisse-2' },
+    };
+    await expect(guard.exposeTracker(authReq)).resolves.toBe('user:u-123:terminal:caisse-2');
   });
 });

@@ -27,6 +27,7 @@ import {
 } from '@shopcontrol/shared';
 import { ControlPrismaService } from '../../common/database/control-prisma.service';
 import { ShopDatabaseManagerService } from '../../common/database/shop-database-manager.service';
+import { assertShopQuotaAvailable } from '../../common/billing/subscription-quota.util';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.module';
 import { AuthenticatedUser } from '../../common/auth/request-context.types';
@@ -104,6 +105,8 @@ export class ShopsService {
     if (!merchant) {
       throw new NotFoundException({ code: 'MERCHANT_NOT_FOUND', message: 'Marchand introuvable.' });
     }
+
+    await assertShopQuotaAvailable(this.controlPrisma, merchantId);
 
     let slug: string;
     if (input.slug) {

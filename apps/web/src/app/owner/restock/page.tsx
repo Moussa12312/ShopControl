@@ -20,6 +20,10 @@ import {
 import { formatXof } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/components/providers/AuthProvider';
+import {
+  ShopPickerInline,
+  useActiveOperationalShop,
+} from '@/components/commerce/ActiveShopHeader';
 import { AppShell } from '@/components/layout/AppShell';
 import { EmptyState, ErrorState, LoadingSkeleton } from '@/components/ui/StateViews';
 
@@ -54,8 +58,8 @@ interface ProductOpt {
 }
 
 export default function OwnerRestockPage() {
-  const { user, shops, selectedShopId, setSelectedShopId, activeOperator } = useAuth();
-  const shopId = selectedShopId || shops[0]?.shopId || '';
+  const { activeOperator } = useAuth();
+  const { shopId, selectShop } = useActiveOperationalShop();
 
   const [suppliers, setSuppliers] = useState<SupplierRow[]>([]);
   const [products, setProducts] = useState<ProductOpt[]>([]);
@@ -244,15 +248,18 @@ export default function OwnerRestockPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => load()}
-          disabled={loading || busy}
-          className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
-        >
-          <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
-          <span>Actualiser</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ShopPickerInline shopId={shopId} onChange={selectShop} />
+          <button
+            type="button"
+            onClick={() => load()}
+            disabled={loading || busy}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
+          >
+            <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+            <span>Actualiser</span>
+          </button>
+        </div>
       </div>
 
       {/* 3 Cartes KPI compactes adaptées smartphone */}

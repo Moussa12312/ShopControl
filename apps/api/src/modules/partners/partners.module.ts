@@ -63,6 +63,7 @@ import {
 import { CurrentUser, Public, Roles } from '../../common/auth/auth.decorators';
 import { AuthenticatedUser, RequestWithAuth } from '../../common/auth/request-context.types';
 import { ControlPrismaService } from '../../common/database/control-prisma.service';
+import { normalizePrivateUploadUrl } from '../../common/storage/upload-path.util';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { NotificationsService } from '../notifications/notifications.module';
 import { ShopsModule } from '../shops/shops.module';
@@ -1232,8 +1233,8 @@ export class PartnersService implements OnModuleInit, OnModuleDestroy {
         kycStatus: partner.kycStatus,
         kycIdType: partner.kycIdType,
         kycIdNumber: partner.kycIdNumber,
-        kycDocumentUrl: partner.kycDocumentUrl,
-        kycBackUrl: partner.kycBackUrl,
+        kycDocumentUrl: normalizePrivateUploadUrl(partner.kycDocumentUrl),
+        kycBackUrl: normalizePrivateUploadUrl(partner.kycBackUrl),
         kycRejectionReason: partner.kycRejectionReason,
         payoutMethodCode: partner.payoutMethodCode,
         payoutAccountName: partner.payoutAccountName,
@@ -1495,7 +1496,11 @@ export class PartnersService implements OnModuleInit, OnModuleDestroy {
       },
     });
     if (!partner) throw new NotFoundException('Partenaire introuvable.');
-    return partner;
+    return {
+      ...partner,
+      kycDocumentUrl: normalizePrivateUploadUrl(partner.kycDocumentUrl),
+      kycBackUrl: normalizePrivateUploadUrl(partner.kycBackUrl),
+    };
   }
 
   async adminUpdatePartnerStatus(

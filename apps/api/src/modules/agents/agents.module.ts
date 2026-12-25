@@ -26,6 +26,7 @@ import {
 import { CurrentUser, Roles } from '../../common/auth/auth.decorators';
 import { AuthenticatedUser, RequestWithAuth } from '../../common/auth/request-context.types';
 import { ControlPrismaService } from '../../common/database/control-prisma.service';
+import { assertAgentQuotaAvailable } from '../../common/billing/subscription-quota.util';
 import { ShopScopeGuard } from '../../common/guards/shop-scope.guard';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { AuditService } from '../audit/audit.service';
@@ -90,6 +91,8 @@ export class AgentsService {
     if (!shop) {
       throw new NotFoundException({ code: 'SHOP_NOT_FOUND', message: 'Boutique introuvable.' });
     }
+
+    await assertAgentQuotaAvailable(this.controlPrisma, shopId, shop.merchantId);
 
     const email = input.email.trim().toLowerCase();
     const existing = await this.controlPrisma.user.findUnique({ where: { email } });
@@ -189,6 +192,11 @@ export class AgentsService {
         code: 'AGENT_NOT_FOUND',
         message: 'Compte Agent introuvable dans cette boutique.',
       });
+    }
+
+    const wasInactive = !access.isActive || !access.user.isActive;
+    if (input.isActive === true && wasInactive) {
+      await assertAgentQuotaAvailable(this.controlPrisma, shopId, access.shop.merchantId);
     }
 
     const beforePermissions = normalizePermissionMap(access.permissions);

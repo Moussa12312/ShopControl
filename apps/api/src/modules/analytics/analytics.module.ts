@@ -184,6 +184,13 @@ function buildPeriodBuckets(rawPeriod?: string): PeriodBuckets {
   return { period, currentStart, previousStart, buckets, prevBuckets };
 }
 
+export function canReadShopMargins(user: AuthenticatedUser, shopId: string): boolean {
+  if (user.role === 'OWNER' || user.role === 'SUPER_ADMIN') return true;
+  return Boolean(
+    user.shopAccesses.find((s) => s.shopId === shopId)?.permissions['finance:read_margins'],
+  );
+}
+
 @Injectable()
 export class AnalyticsService {
   constructor(
@@ -191,7 +198,12 @@ export class AnalyticsService {
     private readonly shopDbManager: ShopDatabaseManagerService,
   ) {}
 
-  async getShopAnalytics(shopId: string, rawPeriod?: string, operatorId?: string) {
+  async getShopAnalytics(
+    shopId: string,
+    rawPeriod?: string,
+    operatorId?: string,
+    includeMargins = true,
+  ) {
     const shop = await this.controlPrisma.shop.findUniqueOrThrow({
       where: { id: shopId },
       select: { id: true, name: true, slug: true, status: true, dbName: true, dbStatus: true, currency: true },
@@ -199,11 +211,11 @@ export class AnalyticsService {
 
     const spec = buildPeriodBuckets(rawPeriod);
     if (shop.dbStatus !== 'READY') {
-      return this.emptyResponse(spec, [shop]);
+      return this.emptyResponse(spec, [shop], includeMargins);
     }
 
     const data = await this.collectSingleShopMetrics(shop.id, shop.name, spec, operatorId);
-    return this.buildResponse(spec, [data], 0);
+    return this.buildResponse(spec, [data], 0, includeMargins);
   }
 
   async getMerchantAnalytics(merchantId: string, rawPeriod?: string) {
@@ -497,6 +509,7 @@ export class AnalyticsService {
     spec: PeriodBuckets,
     perShop: Array<Awaited<ReturnType<AnalyticsService['collectSingleShopMetrics']>>>,
     companyExpensesXof: number,
+    includeMargins = true,
   ) {
     const grossSalesXof = perShop.reduce((a, s) => a + s.grossSalesXof, 0);
     const refundsXof = perShop.reduce((a, s) => a + s.refundsXof, 0);
@@ -567,11 +580,15 @@ export class AnalyticsService {
         salesDeltaPercent,
         currentSalesCount,
         averageOrderXof,
-        cogsXof,
-        grossMarginXof,
-        estimatedNetProfitXof,
-        isEstimated: missingCostProductsCount > 0,
-        missingCostProductsCount,
+        ...(includeMargins
+          ? {
+              cogsXof,
+              grossMarginXof,
+              estimatedNetProfitXof,
+              isEstimated: missingCostProductsCount > 0,
+              missingCostProductsCount,
+            }
+          : {}),
         totalProductsCount,
         lowStockCount,
         outOfStockCount,
@@ -591,7 +608,7 @@ export class AnalyticsService {
     };
   }
 
-  private emptyResponse(spec: PeriodBuckets, _shops: unknown[]) {
+  private emptyResponse(spec: PeriodBuckets, _shops: unknown[], includeMargins = true) {
     return {
       period: spec.period,
       kpis: {
@@ -602,11 +619,15 @@ export class AnalyticsService {
         salesDeltaPercent: 0,
         currentSalesCount: 0,
         averageOrderXof: 0,
-        cogsXof: 0,
-        grossMarginXof: 0,
-        estimatedNetProfitXof: 0,
-        isEstimated: false,
-        missingCostProductsCount: 0,
+        ...(includeMargins
+          ? {
+              cogsXof: 0,
+              grossMarginXof: 0,
+              estimatedNetProfitXof: 0,
+              isEstimated: false,
+              missingCostProductsCount: 0,
+            }
+          : {}),
         totalProductsCount: 0,
         lowStockCount: 0,
         outOfStockCount: 0,
@@ -658,10 +679,16 @@ export class AnalyticsController {
   @ApiOperation({ summary: 'Analytique temps réel d’une boutique depuis sa base PostgreSQL dédiée' })
   shopAnalytics(
     @Param('shopId') shopId: string,
+    @CurrentUser() user: AuthenticatedUser,
     @Query('period') period?: string,
     @Query('operatorId') operatorId?: string,
   ) {
-    return this.analyticsService.getShopAnalytics(shopId, period, operatorId);
+    return this.analyticsService.getShopAnalytics(
+      shopId,
+      period,
+      operatorId,
+      canReadShopMargins(user, shopId),
+    );
   }
 }
 

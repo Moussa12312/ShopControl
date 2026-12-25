@@ -1,0 +1,205 @@
+import { ConflictException, ForbiddenException } from '@nestjs/common';
+import { createAllPermissions, createDefaultAgentPermissions } from '@shopcontrol/shared';
+import {
+  assertAgentQuotaAvailable,
+  assertShopQuotaAvailable,
+} from './subscription-quota.util';
+import { AnalyticsService, canReadShopMargins } from '../../modules/analytics/analytics.module';
+import { cancelOrderByTokenSchema } from '../../modules/orders/orders.module';
+import { PlatformService } from '../../modules/platform/platform.module';
+import { AuthenticatedUser } from '../auth/request-context.types';
+
+describe('Durcissement sécurité & quotas SaaS (Quotas, Analytics, Renouvellements)', () => {
+  it('bloque la création de boutique au-delà du quota maxShops de l’abonnement', async () => {
+    const mockPrisma = {
+      shop: { count: jest.fn().mockResolvedValue(1) },
+      merchantSubscription: {
+        findUnique: jest.fn().mockResolvedValue({
+          planCode: 'STARTER',
+          maxShops: 1,
+          maxAgentsPerShop: 3,
+        }),
+      },
+      platformPlanConfig: { findUnique: jest.fn() },
+    };
+
+    await expect(assertShopQuotaAvailable(mockPrisma as any, 'merchant-1')).rejects.toThrow(
+      ForbiddenException,
+    );
+
+    mockPrisma.shop.count.mockResolvedValue(0);
+    await expect(assertShopQuotaAvailable(mockPrisma as any, 'merchant-1')).resolves.toBeUndefined();
+  });
+
+  it('bloque la création d’agent au-delà du quota maxAgentsPerShop de l’abonnement', async () => {
+    const mockPrisma = {
+      userShopAccess: { count: jest.fn().mockResolvedValue(3) },
+      merchantSubscription: {
+        findUnique: jest.fn().mockResolvedValue({
+          planCode: 'STARTER',
+          maxShops: 1,
+          maxAgentsPerShop: 3,
+        }),
+      },
+      platformPlanConfig: { findUnique: jest.fn() },
+    };
+
+    await expect(
+      assertAgentQuotaAvailable(mockPrisma as any, 'shop-1', 'merchant-1'),
+    ).rejects.toThrow(ForbiddenException);
+
+    mockPrisma.userShopAccess.count.mockResolvedValue(2);
+    await expect(
+      assertAgentQuotaAvailable(mockPrisma as any, 'shop-1', 'merchant-1'),
+    ).resolves.toBeUndefined();
+  });
+
+  it('masque cogsXof, grossMarginXof et estimatedNetProfitXof dans Analytics sans finance:read_margins', async () => {
+    const agentWithoutMargin: AuthenticatedUser = {
+      userId: 'agent-1',
+      sessionId: 's1',
+      email: 'cashier@shop.ml',
+      fullName: 'Caissier',
+      role: 'AGENT',
+      merchantId: 'merch-1',
+      merchantStatus: 'ACTIVE',
+      totpEnabled: false,
+      shopAccesses: [
+        {
+          shopId: 'shop-1',
+          shopName: 'Boutique Test',
+          slug: 'shop-test',
+          status: 'ACTIVE',
+          dbStatus: 'READY',
+          permissions: { ...createDefaultAgentPermissions(), 'finance:read_margins': false },
+          maxDiscountPercent: 0,
+          maxExpenseAmountXof: 0,
+        },
+      ],
+    };
+    const agentWithMargin: AuthenticatedUser = {
+      ...agentWithoutMargin,
+      shopAccesses: [
+        {
+          ...agentWithoutMargin.shopAccesses[0],
+          permissions: createAllPermissions(),
+        },
+      ],
+    };
+
+    expect(canReadShopMargins(agentWithoutMargin, 'shop-1')).toBe(false);
+    expect(canReadShopMargins(agentWithMargin, 'shop-1')).toBe(true);
+
+    const mockControl = {
+      shop: {
+        findUniqueOrThrow: jest.fn().mockResolvedValue({
+          id: 'shop-1',
+          name: 'Boutique Test',
+          slug: 'shop-test',
+          status: 'ACTIVE',
+          dbName: 'db_shop_1',
+          dbStatus: 'PROVISIONING',
+          currency: 'XOF',
+        }),
+      },
+    };
+    const service = new AnalyticsService(mockControl as any, {} as any);
+
+    const resRestricted = await service.getShopAnalytics('shop-1', 'today', undefined, false);
+    expect(resRestricted.kpis).not.toHaveProperty('cogsXof');
+    expect(resRestricted.kpis).not.toHaveProperty('grossMarginXof');
+    expect(resRestricted.kpis).not.toHaveProperty('estimatedNetProfitXof');
+
+    const resAuthorized = await service.getShopAnalytics('shop-1', 'today', undefined, true);
+    expect(resAuthorized.kpis).toHaveProperty('cogsXof');
+    expect(resAuthorized.kpis).toHaveProperty('grossMarginXof');
+    expect(resAuthorized.kpis).toHaveProperty('estimatedNetProfitXof');
+  });
+
+  it('empêche une double approbation concurrente dans approveRenewal via claim atomique (count === 1)', async () => {
+    let currentStatus = 'PENDING';
+    const tx = {
+      subscriptionRenewalRequest: {
+        findUnique: jest.fn(async () => ({
+          id: 'req-1',
+          merchantId: 'merch-1',
+          planCode: 'PRO',
+          billingCycle: 'MONTHLY',
+          amountXof: 25000,
+          paymentMethodCode: 'ORANGE_MONEY',
+          reference: 'OM-123',
+          status: currentStatus,
+        })),
+        updateMany: jest.fn(async ({ where }: any) => {
+          if (where.status === 'PENDING' && currentStatus === 'PENDING') {
+            currentStatus = 'APPROVED';
+            return { count: 1 };
+          }
+          return { count: 0 };
+        }),
+      },
+      merchantSubscription: {
+        findUnique: jest.fn(async () => ({
+          merchantId: 'merch-1',
+          currentPeriodEnd: new Date(Date.now() + 86_400_000),
+        })),
+        update: jest.fn(async () => ({})),
+      },
+      platformPlanConfig: {
+        findUnique: jest.fn(async () => ({
+          code: 'PRO',
+          monthlyPriceXof: 25000,
+          maxShops: 5,
+          maxAgentsPerShop: 10,
+        })),
+      },
+      platformPayment: {
+        create: jest.fn(async () => ({ id: 'pay-1' })),
+      },
+      merchant: {
+        update: jest.fn(async () => ({})),
+      },
+    };
+
+    const controlPrisma = {
+      $transaction: jest.fn(async (cb: (client: typeof tx) => unknown) => cb(tx)),
+    };
+    const service = new PlatformService(
+      controlPrisma as any,
+      { recordControl: jest.fn() } as any,
+      { notifyMerchantOwners: jest.fn() } as any,
+      { creditCommissionForPayment: jest.fn() } as any,
+    );
+
+    const adminActor: AuthenticatedUser = {
+      userId: 'admin-1',
+      sessionId: 's-admin',
+      email: 'admin@shopcontrol.ml',
+      fullName: 'Super Admin',
+      role: 'SUPER_ADMIN',
+      merchantId: null,
+      merchantStatus: null,
+      totpEnabled: false,
+      shopAccesses: [],
+    };
+
+    await expect(service.approveRenewal('req-1', 'OK', adminActor, {})).resolves.toMatchObject({
+      ok: true,
+    });
+    // Une deuxième exécution concurrente trouve claim.count === 0 et échoue proprement
+    await expect(service.approveRenewal('req-1', 'OK', adminActor, {})).rejects.toThrow(
+      ConflictException,
+    );
+    expect(tx.platformPayment.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('valide token et borne reason à 500 caractères dans cancelOrderByTokenSchema', () => {
+    expect(cancelOrderByTokenSchema.safeParse({ token: '' }).success).toBe(false);
+    expect(
+      cancelOrderByTokenSchema.safeParse({ token: 'tok-123', reason: 'x'.repeat(501) }).success,
+    ).toBe(false);
+    expect(
+      cancelOrderByTokenSchema.safeParse({ token: 'tok-123', reason: 'Changement d’avis' }).success,
+    ).toBe(true);
+  });
+});

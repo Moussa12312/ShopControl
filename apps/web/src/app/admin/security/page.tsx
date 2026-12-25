@@ -36,6 +36,8 @@ export default function AdminSecurityPage() {
   const [integrity, setIntegrity] = useState<{ valid: boolean; checkedCount: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -59,15 +61,37 @@ export default function AdminSecurityPage() {
   }, [load]);
 
   const handleVerifyChain = async () => {
-    const res = await apiFetch<{ control: { valid: boolean; checkedCount: number } }>(
-      '/audit-logs/verify-integrity',
-    );
-    setIntegrity(res.control);
+    setActionBusy(true);
+    setActionError(null);
+    try {
+      const res = await apiFetch<{ control: { valid: boolean; checkedCount: number } }>(
+        '/audit-logs/verify-integrity',
+      );
+      setIntegrity(res.control);
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError
+          ? err.message
+          : 'Impossible de vérifier l’intégrité de la chaîne d’audit.',
+      );
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   const handleRevokeGrant = async (grantId: string) => {
-    await apiFetch(`/admin/support-access/${grantId}`, { method: 'DELETE' });
-    await load();
+    setActionBusy(true);
+    setActionError(null);
+    try {
+      await apiFetch(`/admin/support-access/${grantId}`, { method: 'DELETE' });
+      await load();
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError ? err.message : 'Impossible de clôturer ce mandat d’assistance.',
+      );
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   return (
@@ -76,13 +100,28 @@ export default function AdminSecurityPage() {
       title="Sécurité & Journaux d’audit"
       subtitle="Mandats d’assistance exceptionnels et journal plateforme immuable."
       headerActions={
-        <button type="button" onClick={handleVerifyChain} className="sc-hero-btn-primary">
+        <button
+          type="button"
+          onClick={handleVerifyChain}
+          disabled={actionBusy}
+          className="sc-hero-btn-primary disabled:opacity-50"
+        >
           <ShieldCheck className="h-3.5 w-3.5 text-brand-700" />
-          Vérifier l’intégrité SHA-256
+          {actionBusy ? 'Vérification…' : 'Vérifier l’intégrité SHA-256'}
         </button>
       }
     >
       <div className="space-y-5">
+
+        {actionError ? (
+          <div
+            role="alert"
+            className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm font-medium text-red-800"
+          >
+            <XCircle className="h-4 w-4 shrink-0 text-red-600" />
+            <span>{actionError}</span>
+          </div>
+        ) : null}
 
         {integrity ? (
           <div

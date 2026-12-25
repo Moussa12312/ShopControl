@@ -1,19 +1,39 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { Body, Controller, Get, HttpException, HttpStatus, Logger, Module, NotFoundException, Param, Post, Query, Req, Res, UnauthorizedException, BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  HttpException,
+  HttpStatus,
+  Logger,
+  Module,
+  NotFoundException,
+  Param,
+  Post,
+  Query,
+  Req,
+  Res,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Response } from 'express';
 import { uploadImageSchema } from '@shopcontrol/shared';
-import { Public, Roles } from '../../common/auth/auth.decorators';
-import { RequestWithAuth } from '../../common/auth/request-context.types';
+import { CurrentUser, Public, Roles } from '../../common/auth/auth.decorators';
+import { AuthenticatedUser, RequestWithAuth } from '../../common/auth/request-context.types';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { ControlPrismaService } from '../../common/database/control-prisma.service';
 import { ShopDatabaseManagerService } from '../../common/database/shop-database-manager.service';
 import { RedisService } from '../../common/redis/redis.module';
 import {
   extractSafeUploadFilename,
+  getUploadImageMimeType,
+  isPublicUploadFilename,
+  normalizePrivateUploadUrl,
   resolveExistingUploadFilePath,
   resolveUploadsDir,
   SAFE_UPLOAD_FILENAME_RE,
@@ -167,31 +187,157 @@ export class UploadsController {
     const fullPath = path.join(dir, filename);
     await fs.promises.writeFile(fullPath, buffer);
 
+    if (req.user && (body.purpose === 'kyc' || body.purpose === 'message')) {
+      await this.redis.set(`upload_owner:${filename}`, req.user.userId, 86400);
+    }
+
     return {
-      url: `/api/v1/uploads/${filename}`,
+      url: normalizePrivateUploadUrl(filename) ?? `/api/v1/uploads/${filename}`,
       filename,
       mimeType: detected.mime,
       sizeBytes: buffer.length,
     };
   }
 
+  private sendUploadFile(fullPath: string, filename: string, res: Response, isPublic: boolean) {
+    res.setHeader('Content-Type', getUploadImageMimeType(filename));
+    if (isPublic) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    } else {
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    }
+    res.sendFile(fullPath);
+  }
+
+  /**
+   * Vérifie si un utilisateur authentifié est autorisé à consulter un document KYC (`kyc_*`).
+   */
+  async assertCanAccessKycFile(filename: string, user: AuthenticatedUser): Promise<void> {
+    if (!filename.startsWith('kyc_') || !SAFE_UPLOAD_FILENAME_RE.test(filename)) {
+      throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Document introuvable.' });
+    }
+    if (user.role === 'SUPER_ADMIN') {
+      return;
+    }
+    if (user.role === 'PARTNER') {
+      const ownerId = await this.redis.get(`upload_owner:${filename}`);
+      if (ownerId === user.userId) return;
+
+      const partner = await this.controlPrisma.partner.findFirst({
+        where: {
+          userId: user.userId,
+          OR: [
+            { kycDocumentUrl: { endsWith: `/${filename}` } },
+            { kycBackUrl: { endsWith: `/${filename}` } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (partner) return;
+    }
+    throw new ForbiddenException({
+      code: 'KYC_ACCESS_DENIED',
+      message: 'Vous n’êtes pas autorisé à consulter ce document d’identité.',
+    });
+  }
+
+  /**
+   * Vérifie si un utilisateur authentifié est participant à la conversation liée à une pièce jointe (`message_*`).
+   */
+  async assertCanAccessMessageFile(filename: string, user: AuthenticatedUser): Promise<void> {
+    if (!filename.startsWith('message_') || !SAFE_UPLOAD_FILENAME_RE.test(filename)) {
+      throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Pièce jointe introuvable.' });
+    }
+    const ownerId = await this.redis.get(`upload_owner:${filename}`);
+    if (ownerId === user.userId) return;
+
+    const msg = await this.controlPrisma.message.findFirst({
+      where: {
+        OR: [{ attachmentUrl: { endsWith: `/${filename}` } }, { attachmentUrl: filename }],
+      },
+      include: {
+        conversation: {
+          select: { merchantId: true, shopId: true, type: true },
+        },
+      },
+    });
+    const conv = msg?.conversation;
+    if (!conv) {
+      throw new ForbiddenException({
+        code: 'MESSAGE_ATTACHMENT_DENIED',
+        message: 'Pièce jointe inaccessible.',
+      });
+    }
+
+    if (user.role === 'SUPER_ADMIN' && conv.type === 'SUPPORT_ADMIN_OWNER') return;
+    if (user.role === 'OWNER' && user.merchantId && conv.merchantId === user.merchantId) return;
+    if (
+      user.role === 'AGENT' &&
+      conv.type !== 'SUPPORT_ADMIN_OWNER' &&
+      conv.shopId &&
+      user.shopAccesses.some((a) => a.shopId === conv.shopId)
+    ) {
+      return;
+    }
+
+    throw new ForbiddenException({
+      code: 'MESSAGE_ATTACHMENT_DENIED',
+      message: 'Vous n’êtes pas autorisé à consulter cette pièce jointe.',
+    });
+  }
+
+  @Get('kyc/:filename')
+  @Roles('SUPER_ADMIN', 'PARTNER')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Servir un document KYC partenaire avec contrôle d’accès strict' })
+  async getKycImage(
+    @Param('filename') filename: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res() res: Response,
+  ) {
+    await this.assertCanAccessKycFile(filename, user);
+    const fullPath = resolveExistingUploadFilePath(filename);
+    if (!fullPath) {
+      throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Document introuvable.' });
+    }
+    this.sendUploadFile(fullPath, filename, res, false);
+  }
+
+  @Get('messages/:filename')
+  @Roles('SUPER_ADMIN', 'OWNER', 'AGENT')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Servir une pièce jointe de messagerie avec contrôle participant' })
+  async getMessageImage(
+    @Param('filename') filename: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res() res: Response,
+  ) {
+    await this.assertCanAccessMessageFile(filename, user);
+    const fullPath = resolveExistingUploadFilePath(filename);
+    if (!fullPath) {
+      throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Pièce jointe introuvable.' });
+    }
+    this.sendUploadFile(fullPath, filename, res, false);
+  }
+
   @Get(':filename')
   @Public()
-  @ApiOperation({ summary: 'Servir une image téléversée (logo boutique ou photo produit)' })
+  @ApiOperation({ summary: 'Servir une image publique (logo boutique ou photo produit uniquement)' })
   getImage(@Param('filename') filename: string, @Res() res: Response) {
+    if (!isPublicUploadFilename(filename)) {
+      throw new ForbiddenException({
+        code: 'PRIVATE_MEDIA_FORBIDDEN',
+        message: 'Ce média est privé et requiert une authentification dédiée.',
+      });
+    }
     const fullPath = resolveExistingUploadFilePath(filename);
     if (!fullPath) {
       throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Image introuvable.' });
     }
-
-    const ext = filename.split('.').pop();
-    const mime =
-      ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
-
-    res.setHeader('Content-Type', mime);
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    res.sendFile(fullPath);
+    this.sendUploadFile(fullPath, filename, res, true);
   }
 
   @Post('cleanup')
