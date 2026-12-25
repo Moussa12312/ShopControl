@@ -120,7 +120,7 @@ interface RenewalReq {
   paymentMethodCode: string;
   reference: string;
   orangeMoneyInfo?: ParsedOrangeMoneyReference | null;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  status: 'PENDING' | 'AUTO_APPROVED' | 'APPROVED' | 'REJECTED';
   reviewNote: string | null;
   createdAt: string;
   merchant: { id: string; name: string; email: string; phone: string };
@@ -173,6 +173,7 @@ export default function AdminPlatformPage() {
   const [renewals, setRenewals] = useState<RenewalReq[]>([]);
   const [rejectModal, setRejectModal] = useState<{
     id: string;
+    mode: 'reject' | 'flag-fraud';
     merchantName: string;
     reference: string;
     omSummary: string | null;
@@ -314,15 +315,28 @@ export default function AdminPlatformPage() {
     }
   };
 
-  const handleReviewRenewal = async (id: string, decision: 'approve' | 'reject', customNote?: string) => {
-    const note = decision === 'reject' ? (customNote ?? '').trim() : undefined;
-    if (decision === 'reject' && !note) return;
+  const handleReviewRenewal = async (
+    id: string,
+    decision: 'approve' | 'reject' | 'confirm-auto' | 'flag-fraud',
+    customNote?: string,
+  ) => {
+    const needsMotif = decision === 'reject' || decision === 'flag-fraud';
+    const note = needsMotif ? (customNote ?? '').trim() : undefined;
+    if (needsMotif && !note) return;
     setBusy(true);
     setMsg(null);
     setError(null);
     try {
       await apiFetch(`/admin/renewal-requests/${id}/${decision}`, { method: 'POST', body: { note } });
-      setMsg(decision === 'approve' ? 'Abonnement activé et période prolongée.' : 'Demande refusée.');
+      setMsg(
+        decision === 'approve'
+          ? 'Abonnement activé et période prolongée.'
+          : decision === 'confirm-auto'
+            ? 'SMS confirmé : paiement validé définitivement.'
+            : decision === 'flag-fraud'
+              ? 'Paiement annulé et compte marchand suspendu avec motif.'
+              : 'Demande refusée.',
+      );
       setRejectModal(null);
       await load();
     } catch (err) {
@@ -711,7 +725,7 @@ export default function AdminPlatformPage() {
             <section className="sc-card p-5 lg:col-span-12" aria-label="Demandes d’activation d’abonnement">
               <h2 className="text-base font-extrabold text-slate-900">
                 Demandes d’activation / renouvellement (
-                {renewals.filter((r) => r.status === 'PENDING').length} à vérifier)
+                {renewals.filter((r) => r.status === 'PENDING' || r.status === 'AUTO_APPROVED').length} à vérifier)
               </h2>
               {renewals.length === 0 ? (
                 <p className="mt-2 text-sm text-slate-500">Aucune demande.</p>
@@ -723,12 +737,25 @@ export default function AdminPlatformPage() {
                       (r.paymentMethodCode === 'ORANGE_MONEY'
                         ? parseOrangeMoneyReference(r.reference)
                         : null);
+                    const isAuto = r.status === 'AUTO_APPROVED';
                     return (
-                    <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm">
+                    <li
+                      key={r.id}
+                      className={`flex flex-wrap items-start justify-between gap-3 py-3 text-sm ${
+                        isAuto ? 'rounded-xl bg-amber-50/50 px-3' : ''
+                      }`}
+                    >
                       <div className="min-w-0 space-y-1">
-                        <p className="font-semibold text-slate-900">
-                          {r.merchant.name} — {r.planCode} ({r.billingCycle}) · {r.amountXof.toLocaleString('fr-FR')} FCFA
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-semibold text-slate-900">
+                            {r.merchant.name} — {r.planCode} ({r.billingCycle}) · {r.amountXof.toLocaleString('fr-FR')} FCFA
+                          </p>
+                          {isAuto ? (
+                            <span className="rounded-full bg-amber-200/80 px-2 py-0.5 text-[10px] font-extrabold text-amber-950">
+                              ⚡ ACTIVÉ AUTO — SMS À VÉRIFIER
+                            </span>
+                          ) : null}
+                        </div>
                         <p className="text-xs text-slate-500">
                           {r.paymentMethodCode} · réf. <span className="font-mono font-semibold text-slate-800">{r.reference}</span> ·{' '}
                           {r.merchant.phone} · soumis le {new Date(r.createdAt).toLocaleString('fr-FR')}
@@ -775,6 +802,7 @@ export default function AdminPlatformPage() {
                             onClick={() =>
                               setRejectModal({
                                 id: r.id,
+                                mode: 'reject',
                                 merchantName: r.merchant.name,
                                 reference: r.reference,
                                 omSummary: omInfo
@@ -786,6 +814,36 @@ export default function AdminPlatformPage() {
                             className="sc-btn-ghost text-xs text-rose-700 hover:bg-rose-50 disabled:opacity-50"
                           >
                             Refuser
+                          </button>
+                        </div>
+                      ) : isAuto ? (
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleReviewRenewal(r.id, 'confirm-auto')}
+                            className="sc-hero-btn-primary text-xs disabled:opacity-50"
+                          >
+                            Confirmer SMS reçu
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              setRejectModal({
+                                id: r.id,
+                                mode: 'flag-fraud',
+                                merchantName: r.merchant.name,
+                                reference: r.reference,
+                                omSummary: omInfo
+                                  ? `Paiement Orange Money daté du ${omInfo.formattedDateFr} à ${omInfo.timeStr}`
+                                  : null,
+                                note: '',
+                              })
+                            }
+                            className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                          >
+                            Faux paiement → Suspendre
                           </button>
                         </div>
                       ) : (
@@ -1196,13 +1254,15 @@ export default function AdminPlatformPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                void handleReviewRenewal(rejectModal.id, 'reject', rejectModal.note);
+                void handleReviewRenewal(rejectModal.id, rejectModal.mode, rejectModal.note);
               }}
               className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-xl"
             >
               <div>
                 <h2 className="text-base font-extrabold text-slate-900">
-                  Refuser la demande — {rejectModal.merchantName}
+                  {rejectModal.mode === 'flag-fraud'
+                    ? `Faux paiement : suspendre ${rejectModal.merchantName}`
+                    : `Refuser la demande — ${rejectModal.merchantName}`}
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-600">
                   Réf. : <span className="font-mono font-bold">{rejectModal.reference}</span>
@@ -1212,20 +1272,28 @@ export default function AdminPlatformPage() {
                     {rejectModal.omSummary}
                   </p>
                 ) : null}
+                {rejectModal.mode === 'flag-fraud' ? (
+                  <p className="mt-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-800">
+                    Cette action suspend immédiatement le marchand et toutes ses boutiques, annule le paiement dans les finances et annule la commission partenaire.
+                  </p>
+                ) : null}
               </div>
 
               <div>
                 <label htmlFor="reject-note" className="block text-xs font-bold text-slate-700">
-                  Motif du refus (visible par le commerçant) *
+                  {rejectModal.mode === 'flag-fraud'
+                    ? 'Motif clair de suspension (visible par le commerçant) *'
+                    : 'Motif du refus (visible par le commerçant) *'}
                 </label>
                 <textarea
                   id="reject-note"
                   required
+                  minLength={3}
                   rows={3}
                   maxLength={300}
                   value={rejectModal.note}
                   onChange={(e) => setRejectModal({ ...rejectModal, note: e.target.value })}
-                  placeholder="Ex. SMS Orange Money non reçu sur notre numéro, ou référence datée d'un ancien paiement."
+                  placeholder="Ex. SMS Orange Money non reçu sur notre numéro, référence invalide."
                   className="sc-input mt-1 text-sm"
                 />
               </div>
@@ -1240,10 +1308,14 @@ export default function AdminPlatformPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={busy || rejectModal.note.trim().length < 2}
+                  disabled={busy || rejectModal.note.trim().length < 3}
                   className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
                 >
-                  {busy ? 'Envoi…' : 'Confirmer le refus'}
+                  {busy
+                    ? 'Envoi…'
+                    : rejectModal.mode === 'flag-fraud'
+                      ? 'Annuler paiement & suspendre'
+                      : 'Confirmer le refus'}
                 </button>
               </div>
             </form>

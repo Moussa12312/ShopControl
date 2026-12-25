@@ -760,9 +760,7 @@ export default function RegisterMerchantPage() {
                 omCheck ? (
                   omCheck.valid ? (
                     <p className="mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
-                      ✓ Format Orange Money valide — Paiement du{' '}
-                      <strong>{omCheck.formattedDateFr}</strong> à{' '}
-                      <strong>{omCheck.timeStr}</strong> (code {omCheck.randomSuffix}).
+                      ✓ Référence Orange Money valide — prête pour vérification.
                     </p>
                   ) : (
                     <p className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700">
@@ -771,7 +769,7 @@ export default function RegisterMerchantPage() {
                   )
                 ) : (
                   <p className="mt-1 text-[10.5px] text-slate-500">
-                    Format attendu sur votre SMS : <span className="font-mono font-semibold">2 lettres + AAMMJJ.HHMM.1 lettre + 5 chiffres</span> (ex. <span className="font-mono">PP261205.0831.B20963</span>).
+                    Copiez et collez l’ID exact figurant dans le SMS Orange Money (ex. <span className="font-mono">PP261205.0831.B20963</span>).
                   </p>
                 )
               ) : null}

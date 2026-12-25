@@ -254,6 +254,9 @@ describe('Durcissement sécurité & quotas SaaS (Quotas, Analytics, Renouvelleme
       platformPayment: {
         findFirst: jest.fn(async () => null),
       },
+      merchant: {
+        findUnique: jest.fn(async () => ({ defaultTimezone: 'Africa/Bamako' })),
+      },
       user: {
         findMany: jest.fn(async () => [{ id: 'admin-1' }]),
       },
@@ -311,6 +314,190 @@ describe('Durcissement sécurité & quotas SaaS (Quotas, Analytics, Renouvelleme
         message: expect.stringContaining('05/12/2026 à 08:31'),
       }),
     );
+  });
+
+  it('active automatiquement si la référence Orange Money date de <= 45 min, et révoque tout sur flagFraudRenewal', async () => {
+    const tenMinAgo = new Date(Date.now() - 10 * 60_000);
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Bamako',
+      year: '2-digit',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    const parts = fmt.formatToParts(tenMinAgo);
+    const p = (t: string) => parts.find((x) => x.type === t)?.value ?? '00';
+    const recentOmRef = `PP${p('year')}${p('month')}${p('day')}.${p('hour')}${p('minute')}.B20963`;
+
+    const reqCreate = jest.fn(async ({ data }: any) => ({
+      id: 'ren-auto-1',
+      ...data,
+      createdAt: new Date(),
+    }));
+    const paymentCreate = jest.fn(async ({ data }: any) => ({ id: 'pay-auto-1', ...data }));
+    const creditCommission = jest.fn(async () => ({}));
+    const notifyCreate = jest.fn(async () => ({}));
+    const notifyOwners = jest.fn(async () => ({}));
+    const cancelCommissionTx = jest.fn(async () => ({}));
+    const merchantUpdate = jest.fn(async () => ({}));
+    const shopUpdateMany = jest.fn(async () => ({ count: 1 }));
+    const subUpdateMany = jest.fn(async () => ({ count: 1 }));
+
+    const tx = {
+      subscriptionRenewalRequest: {
+        create: reqCreate,
+        findUnique: jest.fn(async () => ({
+          id: 'ren-auto-1',
+          merchantId: 'merch-1',
+          amountXof: 25_000,
+          reference: recentOmRef,
+          status: 'AUTO_APPROVED',
+        })),
+        updateMany: jest.fn(async () => ({ count: 1 })),
+      },
+      merchantSubscription: {
+        findUnique: jest.fn(async () => ({
+          merchantId: 'merch-1',
+          planCode: 'PRO',
+          currentPeriodStart: new Date(Date.now() - 31 * 86_400_000),
+          currentPeriodEnd: new Date(Date.now() - 86_400_000),
+          trialEndsAt: null,
+          guaranteeEndsAt: null,
+          cancelledAt: null,
+          refundedAt: null,
+          updatedAt: new Date(Date.now() - 31 * 86_400_000),
+        })),
+        update: jest.fn(async () => ({})),
+        updateMany: subUpdateMany,
+      },
+      platformPlanConfig: {
+        findUnique: jest.fn(async () => ({
+          code: 'PRO',
+          monthlyPriceXof: 25_000,
+          trialDays: 7,
+          maxShops: 5,
+          maxAgentsPerShop: 10,
+        })),
+      },
+      platformPayment: {
+        count: jest.fn(async () => 0),
+        create: paymentCreate,
+        findFirst: jest.fn(async () => ({ id: 'pay-auto-1', merchantId: 'merch-1', reference: recentOmRef })),
+      },
+      merchant: { update: merchantUpdate },
+      shop: { updateMany: shopUpdateMany },
+    };
+
+    const controlPrisma = {
+      $transaction: jest.fn(async (cb: (client: typeof tx) => unknown) => cb(tx)),
+      merchantSubscription: {
+        findUnique: tx.merchantSubscription.findUnique,
+      },
+      platformPlanConfig: {
+        count: jest.fn(async () => 1),
+        findUnique: jest.fn(async () => ({
+          code: 'PRO',
+          isActive: true,
+          allowMonthly: true,
+          allowYearly: true,
+          allowDirectSale: true,
+          monthlyPriceXof: 25_000,
+          yearlyPriceXof: 250_000,
+          directSalePriceXof: 600_000,
+        })),
+      },
+      subscriptionRenewalRequest: {
+        findFirst: jest.fn(async () => null),
+        findUnique: tx.subscriptionRenewalRequest.findUnique,
+        updateMany: tx.subscriptionRenewalRequest.updateMany,
+      },
+      platformPayment: {
+        findFirst: jest.fn(async () => null),
+      },
+      merchant: {
+        findUnique: jest.fn(async () => ({ defaultTimezone: 'Africa/Bamako' })),
+      },
+      user: {
+        findMany: jest.fn(async () => [{ id: 'admin-1' }]),
+      },
+    };
+
+    const service = new PlatformService(
+      controlPrisma as any,
+      { recordControl: jest.fn() } as any,
+      { create: notifyCreate, notifyMerchantOwners: notifyOwners } as any,
+      {
+        creditCommissionForPayment: creditCommission,
+        cancelUnpaidCommissionForPaymentInTx: cancelCommissionTx,
+      } as any,
+    );
+
+    const ownerActor: AuthenticatedUser = {
+      userId: 'owner-1',
+      sessionId: 's-owner',
+      email: 'owner@shop.ml',
+      fullName: 'Oumar Koné',
+      role: 'OWNER',
+      merchantId: 'merch-1',
+      merchantStatus: 'SUSPENDED',
+      totpEnabled: false,
+      shopAccesses: [],
+    };
+    const adminActor: AuthenticatedUser = {
+      userId: 'admin-1',
+      sessionId: 's-admin',
+      email: 'admin@shopcontrol.ml',
+      fullName: 'Super Admin',
+      role: 'SUPER_ADMIN',
+      merchantId: null,
+      merchantStatus: null,
+      totpEnabled: false,
+      shopAccesses: [],
+    };
+
+    const autoRes = await service.requestRenewal(
+      { billingCycle: 'MONTHLY', paymentMethodCode: 'ORANGE_MONEY', reference: recentOmRef },
+      ownerActor,
+      {},
+    );
+    expect(autoRes.autoActivated).toBe(true);
+    expect(reqCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'AUTO_APPROVED' }),
+      }),
+    );
+    expect(paymentCreate).toHaveBeenCalledTimes(1);
+    expect(creditCommission).toHaveBeenCalledTimes(1);
+    expect(notifyCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.stringContaining('Paiement auto activé') }),
+    );
+
+    await service.confirmAutoRenewal('ren-auto-1', 'SMS reçu', adminActor, {});
+
+    await service.flagFraudRenewal('ren-auto-1', 'SMS Orange Money introuvable sur notre téléphone', adminActor, {});
+    expect(cancelCommissionTx).toHaveBeenCalledWith(
+      tx,
+      'pay-auto-1',
+      expect.stringContaining('SMS Orange Money introuvable'),
+      { userId: 'admin-1', role: 'SUPER_ADMIN' },
+    );
+    expect(merchantUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'merch-1' },
+        data: expect.objectContaining({
+          status: 'SUSPENDED',
+          statusReason: 'SMS Orange Money introuvable sur notre téléphone',
+        }),
+      }),
+    );
+    expect(shopUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'SUSPENDED' }),
+      }),
+    );
+    expect(subUpdateMany).toHaveBeenCalledTimes(1);
   });
 
   it('applique la grâce de 4 jours puis suspend immédiatement tout compte impayé au-delà de 4 jours', async () => {

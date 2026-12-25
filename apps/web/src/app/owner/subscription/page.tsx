@@ -33,7 +33,7 @@ interface RenewalRow {
   amountXof: number;
   paymentMethodCode: string;
   reference: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  status: 'PENDING' | 'AUTO_APPROVED' | 'APPROVED' | 'REJECTED';
   reviewNote: string | null;
   createdAt: string;
 }
@@ -66,6 +66,7 @@ interface SubscriptionPayload {
 
 const STATUS_LABEL: Record<RenewalRow['status'], string> = {
   PENDING: 'En vérification',
+  AUTO_APPROVED: 'Activée (contrôle SMS)',
   APPROVED: 'Validée',
   REJECTED: 'Refusée',
 };
@@ -157,7 +158,7 @@ export default function OwnerSubscriptionPage() {
     setError(null);
     setSuccess(null);
     try {
-      await apiFetch('/merchant/subscription/renew', {
+      const res = await apiFetch<{ autoActivated?: boolean }>('/merchant/subscription/renew', {
         method: 'POST',
         body: {
           planCode,
@@ -168,7 +169,11 @@ export default function OwnerSubscriptionPage() {
         },
       });
       setReference('');
-      setSuccess('Demande envoyée. Votre compte sera activé dès que le paiement aura été vérifié.');
+      setSuccess(
+        res.autoActivated
+          ? 'Paiement Orange Money reconnu : votre abonnement est activé immédiatement !'
+          : 'Demande envoyée. Votre compte sera activé dès que le paiement aura été vérifié.',
+      );
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Envoi impossible.');
@@ -395,8 +400,7 @@ export default function OwnerSubscriptionPage() {
                     omCheck ? (
                       omCheck.valid ? (
                         <p className="mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
-                          ✓ Format valide — Paiement du <strong>{omCheck.formattedDateFr}</strong> à{' '}
-                          <strong>{omCheck.timeStr}</strong>
+                          ✓ Référence Orange Money valide
                         </p>
                       ) : (
                         <p className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">
@@ -405,7 +409,7 @@ export default function OwnerSubscriptionPage() {
                       )
                     ) : (
                       <p className="mt-1 text-[11px] text-slate-500">
-                        Format SMS : 2 lettres + AAMMJJ.HHMM.1 lettre + 5 chiffres (ex. PP261205.0831.B20963).
+                        Copiez la référence exacte reçue par SMS Orange Money (ex. PP261205.0831.B20963).
                       </p>
                     )
                   ) : null}
@@ -450,14 +454,14 @@ export default function OwnerSubscriptionPage() {
                     </div>
                     <span
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                        r.status === 'APPROVED'
+                        r.status === 'APPROVED' || r.status === 'AUTO_APPROVED'
                           ? 'bg-emerald-100 text-emerald-800'
                           : r.status === 'REJECTED'
                             ? 'bg-red-100 text-red-800'
                             : 'bg-amber-100 text-amber-900'
                       }`}
                     >
-                      {r.status === 'APPROVED' ? (
+                      {r.status === 'APPROVED' || r.status === 'AUTO_APPROVED' ? (
                         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
                       ) : r.status === 'REJECTED' ? (
                         <XCircle className="h-3.5 w-3.5" aria-hidden />

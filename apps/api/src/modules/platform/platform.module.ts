@@ -19,10 +19,12 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   cancelSubscriptionSchema,
+  checkOrangeMoneyRecentness,
   confirmSubscriptionRefundSchema,
   createAnnouncementSchema,
   createPlatformExpenseSchema,
   createSupportTicketSchema,
+  flagFraudRenewalSchema,
   parseOrangeMoneyReference,
   PLATFORM_MODULES,
   recordPlatformPaymentSchema,
@@ -540,6 +542,121 @@ export class PlatformService {
 
     // Le montant est TOUJOURS recalculé côté serveur à partir de la grille tarifaire.
     const amountXof = this.cyclePrice(plan, cycle);
+    const merchantInfo = await this.controlPrisma.merchant.findUnique({
+      where: { id: actor.merchantId },
+      select: { defaultTimezone: true },
+    });
+    const now = new Date();
+    const omRecent =
+      omCheck && omCheck.valid
+        ? checkOrangeMoneyRecentness(omCheck, {
+            now,
+            timeZone: merchantInfo?.defaultTimezone || 'Africa/Bamako',
+          })
+        : null;
+    const autoActivate = Boolean(omRecent?.isRecent);
+
+    if (autoActivate) {
+      let autoResult: { created: any; createdPayment: any; newEnd: Date };
+      try {
+        autoResult = await this.controlPrisma.$transaction(async (tx) => {
+          const created = await tx.subscriptionRenewalRequest.create({
+            data: {
+              merchantId: actor.merchantId!,
+              planCode,
+              billingCycle: cycle,
+              amountXof,
+              paymentMethodCode: methodCode,
+              reference: normalizedRef,
+              status: 'AUTO_APPROVED',
+              reviewedAt: now,
+              reviewNote: 'Activation automatique (réf. Orange Money récente) — SMS à confirmer.',
+              requestedByUserId: actor.userId,
+            },
+          });
+
+          const { createdPayment, newEnd } = await this.applySubscriptionActivationTx(tx, {
+            merchantId: actor.merchantId!,
+            planCode,
+            billingCycle: cycle,
+            amountXof,
+            paymentMethodCode: methodCode,
+            reference: normalizedRef,
+            actorUserId: actor.userId,
+            autoLabel: 'Activation automatique Orange Money (SMS à confirmer)',
+            now,
+          });
+
+          return { created, createdPayment, newEnd };
+        });
+      } catch (e: any) {
+        if (e?.code === 'P2002') {
+          throw new ConflictException({
+            code: 'DUPLICATE_PAYMENT_REFERENCE',
+            message: 'Cette référence de transfert a déjà été utilisée.',
+          });
+        }
+        throw e;
+      }
+
+      await this.partnersService.creditCommissionForPayment(
+        autoResult.createdPayment.id,
+        { planCode, billingCycle: cycle },
+        meta,
+      );
+
+      await this.auditService.recordControl({
+        merchantId: actor.merchantId,
+        actorUserId: actor.userId,
+        actorRole: actor.role,
+        action: 'SUBSCRIPTION_RENEWAL_AUTO_ACTIVATED',
+        entityType: 'SubscriptionRenewalRequest',
+        entityId: autoResult.created.id,
+        afterData: {
+          planCode,
+          billingCycle: cycle,
+          amountXof,
+          paymentMethodCode: methodCode,
+          reference: normalizedRef,
+          newPeriodEnd: autoResult.newEnd.toISOString(),
+        },
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        correlationId: meta.correlationId,
+      });
+
+      const admins = await this.controlPrisma.user.findMany({
+        where: { role: 'SUPER_ADMIN', isActive: true },
+        select: { id: true },
+      });
+      for (const a of admins) {
+        await this.notificationsService.create({
+          merchantId: actor.merchantId,
+          recipientUserId: a.id,
+          type: 'PLATFORM',
+          priority: 'WARNING',
+          title: '⚡ Paiement auto activé (à vérifier)',
+          message: `${actor.fullName} — ${amountXof} FCFA (Orange Money), réf. ${normalizedRef} · Datée du ${omCheck!.valid ? `${omCheck!.formattedDateFr} à ${omCheck!.timeStr}` : ''} (écart ${Math.max(0, omRecent?.diffMinutes ?? 0)} min). Vérifiez votre SMS et confirmez ou suspendez si faux.`,
+          targetPath: '/admin/platform',
+        });
+      }
+
+      await this.notificationsService.notifyMerchantOwners(actor.merchantId, {
+        type: 'PLATFORM',
+        priority: 'INFO',
+        title: 'Abonnement activé',
+        message: `Paiement reconnu (${normalizedRef}). Votre abonnement est actif jusqu’au ${autoResult.newEnd.toLocaleDateString('fr-FR')}.`,
+        targetPath: '/owner/subscription',
+      });
+
+      return {
+        ...autoResult.created,
+        autoActivated: true,
+        currentPeriodEnd: autoResult.newEnd.toISOString(),
+        createdAt: autoResult.created.createdAt.toISOString(),
+      };
+    }
+
     let created;
     try {
       created = await this.controlPrisma.subscriptionRenewalRequest.create({
@@ -595,7 +712,122 @@ export class PlatformService {
         targetPath: '/admin/platform',
       });
     }
-    return { ...created, createdAt: created.createdAt.toISOString() };
+    return { ...created, autoActivated: false, createdAt: created.createdAt.toISOString() };
+  }
+
+  /**
+   * Prolonge l'abonnement, crée le PlatformPayment et réactive marchand + boutiques au sein d'une transaction.
+   */
+  private async applySubscriptionActivationTx(
+    tx: any,
+    params: {
+      merchantId: string;
+      planCode: string;
+      billingCycle: string;
+      amountXof: number;
+      paymentMethodCode: string;
+      reference: string;
+      actorUserId: string;
+      autoLabel?: string;
+      now: Date;
+    },
+  ) {
+    const { merchantId, planCode, billingCycle, amountXof, paymentMethodCode, reference, actorUserId, autoLabel, now } =
+      params;
+
+    const [existingSub, plan, priorPaymentsCount] = await Promise.all([
+      tx.merchantSubscription.findUnique({ where: { merchantId } }),
+      tx.platformPlanConfig.findUnique({ where: { code: planCode } }),
+      tx.platformPayment.count({
+        where: { merchantId, isRefundedOrCancelled: false },
+      }),
+    ]);
+
+    const currentEnd = existingSub ? new Date(existingSub.currentPeriodEnd) : new Date(now.getTime());
+    const base = currentEnd > now ? currentEnd : now;
+    const newEnd =
+      billingCycle === 'DIRECT_SALE'
+        ? new Date('2099-12-31T23:59:59.000Z')
+        : new Date(base.getTime() + (billingCycle === 'YEARLY' ? 365 : 30) * 86_400_000);
+
+    const guaranteeDays = Math.max(0, plan?.trialDays ?? 7);
+    const isInitialPayment = priorPaymentsCount === 0;
+    const guaranteeEndsAt =
+      isInitialPayment && guaranteeDays > 0
+        ? new Date(now.getTime() + guaranteeDays * 86_400_000)
+        : existingSub?.guaranteeEndsAt ?? null;
+    const trialEndsAt = isInitialPayment ? guaranteeEndsAt : null;
+
+    const createdPayment = await tx.platformPayment.create({
+      data: {
+        merchantId,
+        amountXof,
+        paymentMethodCode,
+        reference,
+        periodLabel: `Abonnement ${planCode} (${billingCycle}) jusqu’au ${newEnd.toLocaleDateString('fr-FR')}`,
+        notes:
+          autoLabel ||
+          (isInitialPayment
+            ? `Activation initiale validée (semaine d’essai ${guaranteeDays}j incluse)`
+            : 'Demande de renouvellement approuvée'),
+        recordedByUserId: actorUserId,
+      },
+    });
+
+    if (existingSub) {
+      await tx.merchantSubscription.update({
+        where: { merchantId },
+        data: {
+          planCode,
+          billingCycle,
+          priceXof: amountXof,
+          ...(plan
+            ? {
+                monthlyPriceXof: plan.monthlyPriceXof,
+                maxShops: plan.maxShops,
+                maxAgentsPerShop: plan.maxAgentsPerShop,
+              }
+            : {}),
+          currentPeriodStart: now,
+          currentPeriodEnd: newEnd,
+          trialEndsAt,
+          guaranteeEndsAt,
+          cancelledAt: null,
+          cancellationReason: null,
+          refundStatus: 'NONE',
+        },
+      });
+    } else {
+      await tx.merchantSubscription.create({
+        data: {
+          merchantId,
+          planCode,
+          billingCycle,
+          priceXof: amountXof,
+          monthlyPriceXof: plan?.monthlyPriceXof ?? amountXof,
+          maxShops: plan?.maxShops ?? 5,
+          maxAgentsPerShop: plan?.maxAgentsPerShop ?? 10,
+          enabledModules: [...PLATFORM_MODULES] as object,
+          currentPeriodStart: now,
+          currentPeriodEnd: newEnd,
+          trialEndsAt,
+          guaranteeEndsAt,
+          autoSuspendGraceDays: 4,
+        },
+      });
+    }
+
+    await tx.merchant.update({
+      where: { id: merchantId },
+      data: { status: 'ACTIVE', statusReason: null, gracePeriodEndsAt: null },
+    });
+
+    await tx.shop.updateMany({
+      where: { merchantId, status: 'SUSPENDED' },
+      data: { status: 'ACTIVE', statusReason: null },
+    });
+
+    return { createdPayment, newEnd };
   }
 
   async listRenewalRequests(status?: string) {
@@ -631,96 +863,16 @@ export class PlatformService {
         throw new ConflictException('Cette demande a déjà été traitée.');
       }
 
-      const [existingSub, plan, priorPaymentsCount] = await Promise.all([
-        tx.merchantSubscription.findUnique({ where: { merchantId: req.merchantId } }),
-        tx.platformPlanConfig.findUnique({ where: { code: req.planCode } }),
-        tx.platformPayment.count({
-          where: { merchantId: req.merchantId, isRefundedOrCancelled: false },
-        }),
-      ]);
-
-      const currentEnd = existingSub
-        ? new Date(existingSub.currentPeriodEnd)
-        : new Date(now.getTime());
-      const base = currentEnd > now ? currentEnd : now;
-      const newEnd =
-        req.billingCycle === 'DIRECT_SALE'
-          ? new Date('2099-12-31T23:59:59.000Z')
-          : new Date(base.getTime() + (req.billingCycle === 'YEARLY' ? 365 : 30) * 86_400_000);
-
-      // Si c'est le 1er paiement validé du marchand, la semaine d'essai (7j) démarre exactement maintenant
-      const guaranteeDays = Math.max(0, plan?.trialDays ?? 7);
-      const isInitialPayment = priorPaymentsCount === 0;
-      const guaranteeEndsAt =
-        isInitialPayment && guaranteeDays > 0
-          ? new Date(now.getTime() + guaranteeDays * 86_400_000)
-          : existingSub?.guaranteeEndsAt ?? null;
-      const trialEndsAt = isInitialPayment ? guaranteeEndsAt : null;
-
-      const createdPayment = await tx.platformPayment.create({
-        data: {
-          merchantId: req.merchantId,
-          amountXof: req.amountXof,
-          paymentMethodCode: req.paymentMethodCode,
-          reference: req.reference,
-          periodLabel: `Abonnement ${req.planCode} (${req.billingCycle}) jusqu’au ${newEnd.toLocaleDateString('fr-FR')}`,
-          notes: isInitialPayment
-            ? `Activation initiale validée (semaine d’essai ${guaranteeDays}j incluse)`
-            : 'Demande de renouvellement approuvée',
-          recordedByUserId: actor.userId,
-        },
+      const { createdPayment, newEnd } = await this.applySubscriptionActivationTx(tx, {
+        merchantId: req.merchantId,
+        planCode: req.planCode,
+        billingCycle: req.billingCycle,
+        amountXof: req.amountXof,
+        paymentMethodCode: req.paymentMethodCode,
+        reference: req.reference,
+        actorUserId: actor.userId,
+        now,
       });
-
-      if (existingSub) {
-        await tx.merchantSubscription.update({
-          where: { merchantId: req.merchantId },
-          data: {
-            planCode: req.planCode,
-            billingCycle: req.billingCycle,
-            priceXof: req.amountXof,
-            ...(plan
-              ? { monthlyPriceXof: plan.monthlyPriceXof, maxShops: plan.maxShops, maxAgentsPerShop: plan.maxAgentsPerShop }
-              : {}),
-            currentPeriodStart: now,
-            currentPeriodEnd: newEnd,
-            trialEndsAt,
-            guaranteeEndsAt,
-            cancelledAt: null,
-            cancellationReason: null,
-            refundStatus: 'NONE',
-          },
-        });
-      } else {
-        await tx.merchantSubscription.create({
-          data: {
-            merchantId: req.merchantId,
-            planCode: req.planCode,
-            billingCycle: req.billingCycle,
-            priceXof: req.amountXof,
-            monthlyPriceXof: plan?.monthlyPriceXof ?? req.amountXof,
-            maxShops: plan?.maxShops ?? 5,
-            maxAgentsPerShop: plan?.maxAgentsPerShop ?? 10,
-            enabledModules: [...PLATFORM_MODULES] as object,
-            currentPeriodStart: now,
-            currentPeriodEnd: newEnd,
-            trialEndsAt,
-            guaranteeEndsAt,
-            autoSuspendGraceDays: 4,
-          },
-        });
-      }
-
-      await tx.merchant.update({
-        where: { id: req.merchantId },
-        data: { status: 'ACTIVE', statusReason: null, gracePeriodEndsAt: null },
-      });
-
-      if (isInitialPayment) {
-        await tx.shop.updateMany({
-          where: { merchantId: req.merchantId, status: 'SUSPENDED' },
-          data: { status: 'ACTIVE', statusReason: null },
-        });
-      }
 
       return { req, createdPayment, newEnd };
     });
@@ -753,6 +905,142 @@ export class PlatformService {
       targetPath: '/owner/subscription',
     });
     return { ok: true, currentPeriodEnd: newEnd.toISOString() };
+  }
+
+  /**
+   * Confirme définitivement un paiement Orange Money qui avait été pré-activé automatiquement.
+   */
+  async confirmAutoRenewal(id: string, note: string | undefined, actor: AuthenticatedUser, meta: RequestMeta) {
+    const req = await this.controlPrisma.subscriptionRenewalRequest.findUnique({ where: { id } });
+    if (!req) throw new NotFoundException('Demande introuvable.');
+
+    const now = new Date();
+    const claim = await this.controlPrisma.subscriptionRenewalRequest.updateMany({
+      where: { id, status: 'AUTO_APPROVED' },
+      data: {
+        status: 'APPROVED',
+        reviewedByUserId: actor.userId,
+        reviewedAt: now,
+        reviewNote: note?.trim() || 'SMS Orange Money vérifié et confirmé.',
+      },
+    });
+    if (claim.count !== 1) {
+      throw new ConflictException('Cette demande n’est plus en attente de confirmation.');
+    }
+
+    await this.auditService.recordControl({
+      merchantId: req.merchantId,
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      action: 'SUBSCRIPTION_AUTO_PAYMENT_CONFIRMED',
+      entityType: 'SubscriptionRenewalRequest',
+      entityId: id,
+      afterData: { reference: req.reference, amountXof: req.amountXof },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      correlationId: meta.correlationId,
+    });
+
+    return { ok: true };
+  }
+
+  /**
+   * Déclare un paiement (activé automatiquement ou non) comme FAUX / non reçu,
+   * annule le paiement et la commission partenaire, et suspend immédiatement le marchand avec motif clair.
+   */
+  async flagFraudRenewal(id: string, motif: string, actor: AuthenticatedUser, meta: RequestMeta) {
+    const reason = motif.trim();
+    const now = new Date();
+
+    const outcome = await this.controlPrisma.$transaction(async (tx) => {
+      const req = await tx.subscriptionRenewalRequest.findUnique({ where: { id } });
+      if (!req) throw new NotFoundException('Demande introuvable.');
+
+      const claim = await tx.subscriptionRenewalRequest.updateMany({
+        where: { id, status: { in: ['AUTO_APPROVED', 'PENDING'] } },
+        data: {
+          status: 'REJECTED',
+          reviewedByUserId: actor.userId,
+          reviewedAt: now,
+          reviewNote: reason,
+        },
+      });
+      if (claim.count !== 1) {
+        throw new ConflictException('Cette demande a déjà été traitée.');
+      }
+
+      const matchingPayment = await tx.platformPayment.findFirst({
+        where: {
+          merchantId: req.merchantId,
+          reference: req.reference,
+          isRefundedOrCancelled: false,
+        },
+      });
+      if (matchingPayment) {
+        await this.partnersService.cancelUnpaidCommissionForPaymentInTx(
+          tx,
+          matchingPayment.id,
+          `Paiement refusé / non reçu : ${reason}`,
+          { userId: actor.userId, role: actor.role },
+        );
+      }
+
+      await tx.merchant.update({
+        where: { id: req.merchantId },
+        data: {
+          status: 'SUSPENDED',
+          statusReason: reason,
+          gracePeriodEndsAt: null,
+        },
+      });
+
+      await tx.shop.updateMany({
+        where: { merchantId: req.merchantId, status: { not: 'TERMINATED' } },
+        data: {
+          status: 'SUSPENDED',
+          statusReason: reason,
+        },
+      });
+
+      await tx.merchantSubscription.updateMany({
+        where: { merchantId: req.merchantId },
+        data: {
+          currentPeriodEnd: now,
+          trialEndsAt: null,
+          guaranteeEndsAt: null,
+        },
+      });
+
+      return { req, cancelledPayment: Boolean(matchingPayment) };
+    });
+
+    await this.auditService.recordControl({
+      merchantId: outcome.req.merchantId,
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      action: 'SUBSCRIPTION_FAKE_PAYMENT_SUSPENDED',
+      entityType: 'SubscriptionRenewalRequest',
+      entityId: id,
+      reason,
+      afterData: {
+        reference: outcome.req.reference,
+        amountXof: outcome.req.amountXof,
+        cancelledPayment: outcome.cancelledPayment,
+      },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      correlationId: meta.correlationId,
+    });
+
+    await this.notificationsService.notifyMerchantOwners(outcome.req.merchantId, {
+      type: 'PLATFORM',
+      priority: 'URGENT',
+      title: 'Compte suspendu — paiement non vérifié',
+      message: `Votre compte a été suspendu (réf. ${outcome.req.reference}) : ${reason}. Soumettez une référence valide pour réactiver votre boutique.`,
+      targetPath: '/owner/subscription',
+    });
+
+    return { ok: true };
   }
 
   async rejectRenewal(id: string, note: string | undefined, actor: AuthenticatedUser, meta: RequestMeta) {
@@ -815,12 +1103,42 @@ export class PlatformService {
         throw new ConflictException('Cet abonnement a déjà été résilié.');
       }
 
+      const unconfirmedAuto =
+        latestPaid?.reference
+          ? await tx.subscriptionRenewalRequest.findFirst({
+              where: {
+                merchantId,
+                reference: latestPaid.reference,
+                status: 'AUTO_APPROVED',
+              },
+              select: { id: true },
+            })
+          : null;
+
       const withinGuarantee = Boolean(
-        sub.guaranteeEndsAt &&
+        !unconfirmedAuto &&
+          sub.guaranteeEndsAt &&
           now.getTime() <= sub.guaranteeEndsAt.getTime() &&
           latestPaid &&
           !latestPaid.isRefundedOrCancelled,
       );
+
+      if (unconfirmedAuto && latestPaid) {
+        await tx.subscriptionRenewalRequest.update({
+          where: { id: unconfirmedAuto.id },
+          data: {
+            status: 'REJECTED',
+            reviewedAt: now,
+            reviewNote: 'Résiliation avant confirmation SMS du paiement.',
+          },
+        });
+        await this.partnersService.cancelUnpaidCommissionForPaymentInTx(
+          tx,
+          latestPaid.id,
+          'Résiliation marchand avant confirmation SMS',
+          { userId: actor.userId, role: actor.role },
+        );
+      }
 
       const refundStatus = withinGuarantee ? 'PENDING_REFUND' : 'NON_REFUNDABLE';
       const refundAmountXof = withinGuarantee && latestPaid ? latestPaid.amountXof : 0;
@@ -1499,6 +1817,36 @@ export class PlatformController {
     @Req() req: RequestWithAuth,
   ) {
     return this.platformService.rejectRenewal(id, body.note, user, {
+      ipAddress: req.ip || null,
+      userAgent: req.header('user-agent') || null,
+      correlationId: req.correlationId || null,
+    });
+  }
+
+  @Post('admin/renewal-requests/:id/confirm-auto')
+  @Roles('SUPER_ADMIN')
+  confirmAutoRenewal(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(reviewSubscriptionRenewalSchema)) body: { note?: string },
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithAuth,
+  ) {
+    return this.platformService.confirmAutoRenewal(id, body.note, user, {
+      ipAddress: req.ip || null,
+      userAgent: req.header('user-agent') || null,
+      correlationId: req.correlationId || null,
+    });
+  }
+
+  @Post('admin/renewal-requests/:id/flag-fraud')
+  @Roles('SUPER_ADMIN')
+  flagFraudRenewal(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(flagFraudRenewalSchema)) body: { note: string },
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithAuth,
+  ) {
+    return this.platformService.flagFraudRenewal(id, body.note, user, {
       ipAddress: req.ip || null,
       userAgent: req.header('user-agent') || null,
       correlationId: req.correlationId || null,

@@ -10,6 +10,7 @@ import * as argon2 from 'argon2';
 import * as jwt from 'jsonwebtoken';
 import * as QRCode from 'qrcode';
 import {
+  checkOrangeMoneyRecentness,
   createAllPermissions,
   DEFAULT_DELIVERY_CONFIG,
   DEFAULT_RECEIPT_SETTINGS,
@@ -211,11 +212,23 @@ export class AuthService {
       });
     }
 
-    // Option 1 : le compte est créé en attente de validation du paiement initial par Super Admin.
-    // La semaine d'essai remboursable (7 jours) démarre au moment de la validation du paiement.
+    // Option 1 : si la référence Orange Money est très récente (<= 45 min), activation immédiate
+    // avec statut AUTO_APPROVED pour vérification SMS Super Admin ; sinon en attente (SUSPENDED).
     const isFreeTrial = false;
     const nowMs = Date.now();
     const nowDate = new Date(nowMs);
+    const merchantTimeZone = input.defaultTimezone || 'Africa/Bamako';
+    const omRecentness =
+      omCheck && omCheck.valid
+        ? checkOrangeMoneyRecentness(omCheck, { now: nowDate, timeZone: merchantTimeZone })
+        : null;
+    const autoActivate = Boolean(omRecentness?.isRecent);
+    const autoPeriodEnd =
+      chosenCycle === 'DIRECT_SALE'
+        ? new Date('2099-12-31T23:59:59.000Z')
+        : new Date(nowMs + (chosenCycle === 'YEARLY' ? 365 : 30) * 86_400_000);
+    const autoGuaranteeEndsAt =
+      autoActivate && trialDays > 0 ? new Date(nowMs + trialDays * 86_400_000) : null;
 
     const { merchant, owner, initialPaidPaymentId } = await this.controlPrisma.$transaction(async (tx) => {
       const m = await tx.merchant.create({
@@ -225,9 +238,11 @@ export class AuthService {
           phone: input.ownerPhone.trim(),
           email: ownerEmail,
           currency: input.currency || 'XOF',
-          defaultTimezone: input.defaultTimezone || 'Africa/Bamako',
-          status: 'SUSPENDED',
-          statusReason: 'Paiement initial en attente de validation par l’équipe ShopControl.',
+          defaultTimezone: merchantTimeZone,
+          status: autoActivate ? 'ACTIVE' : 'SUSPENDED',
+          statusReason: autoActivate
+            ? null
+            : 'Paiement initial en attente de validation par l’équipe ShopControl.',
         },
       });
 
@@ -253,9 +268,10 @@ export class AuthService {
           maxShops: planConfig.maxShops,
           maxAgentsPerShop: planConfig.maxAgentsPerShop,
           enabledModules: [...PLATFORM_MODULES] as object,
-          trialEndsAt: null,
-          guaranteeEndsAt: null,
-          currentPeriodEnd: nowDate,
+          trialEndsAt: autoGuaranteeEndsAt,
+          guaranteeEndsAt: autoGuaranteeEndsAt,
+          currentPeriodStart: nowDate,
+          currentPeriodEnd: autoActivate ? autoPeriodEnd : nowDate,
           autoSuspendGraceDays: 4,
         },
       });
@@ -268,12 +284,32 @@ export class AuthService {
           amountXof: priceXof,
           paymentMethodCode: selectedMethod,
           reference: paymentRef,
-          status: 'PENDING',
+          status: autoActivate ? 'AUTO_APPROVED' : 'PENDING',
+          reviewedAt: autoActivate ? nowDate : null,
+          reviewNote: autoActivate
+            ? 'Activation automatique (réf. Orange Money récente) — SMS à confirmer.'
+            : null,
           requestedByUserId: u.id,
         },
       });
 
-      return { merchant: m, owner: u, initialPaidPaymentId: null as string | null };
+      let paidId: string | null = null;
+      if (autoActivate) {
+        const createdPayment = await tx.platformPayment.create({
+          data: {
+            merchantId: m.id,
+            amountXof: priceXof,
+            paymentMethodCode: selectedMethod,
+            reference: paymentRef,
+            periodLabel: `Abonnement ${planCode} (${chosenCycle}) jusqu’au ${autoPeriodEnd.toLocaleDateString('fr-FR')}`,
+            notes: `Activation automatique Orange Money (${trialDays}j d’essai) — SMS à confirmer`,
+            recordedByUserId: u.id,
+          },
+        });
+        paidId = createdPayment.id;
+      }
+
+      return { merchant: m, owner: u, initialPaidPaymentId: paidId };
     });
 
     if (input.referralCode) {
@@ -369,7 +405,9 @@ export class AuthService {
     const billingSummary = `${priceXof.toLocaleString('fr-FR')} FCFA · ${SUBSCRIPTION_BILLING_CYCLE_LABELS[chosenCycle]} (${SUBSCRIPTION_PAYMENT_METHOD_LABELS[selectedMethod]} · réf. ${paymentRef})`;
     const omDateNotice =
       omCheck && omCheck.valid
-        ? ` · Paiement daté du ${omCheck.formattedDateFr} à ${omCheck.timeStr}${omCheck.ageDays > 0 ? ` (il y a ${omCheck.ageDays} j)` : ''} — vérifiez le SMS avant validation`
+        ? autoActivate
+          ? ` · Paiement daté du ${omCheck.formattedDateFr} à ${omCheck.timeStr} (écart ${Math.max(0, omRecentness?.diffMinutes ?? 0)} min) — ACTIVÉ AUTO, vérifiez votre SMS et confirmez ou suspendez si faux`
+          : ` · Paiement daté du ${omCheck.formattedDateFr} à ${omCheck.timeStr}${omCheck.ageDays > 0 ? ` (il y a ${omCheck.ageDays} j)` : ''} — vérifiez le SMS avant validation`
         : '';
     for (const admin of admins) {
       await this.notificationsService.create({
@@ -377,7 +415,9 @@ export class AuthService {
         recipientUserId: admin.id,
         type: 'PLATFORM',
         priority: omCheck && omCheck.valid && omCheck.ageDays >= 3 ? 'URGENT' : 'WARNING',
-        title: `Paiement initial à valider : ${input.shopName.trim()}`,
+        title: autoActivate
+          ? `⚡ Activation auto (à vérifier) : ${input.shopName.trim()}`
+          : `Paiement initial à valider : ${input.shopName.trim()}`,
         message: `${owner.fullName} (${owner.email}) — ${SUBSCRIPTION_PLAN_LABELS[planCode]} · ${billingSummary}${omDateNotice}.`,
         targetPath: '/admin/platform',
       });

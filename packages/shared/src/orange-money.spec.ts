@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  checkOrangeMoneyRecentness,
   parseOrangeMoneyReference,
   registerMerchantSchema,
   requestSubscriptionRenewalSchema,
@@ -95,5 +96,36 @@ describe('Validation référence Orange Money', () => {
         subscriptionPaymentReference: 'FAUX-REF',
       }),
     );
+  });
+
+  it('détecte si la référence Orange Money est récente (<= 45 min) en tenant compte du fuseau horaire', () => {
+    const nowUtc = new Date('2026-12-25T14:20:00.000Z');
+    const recentBamako = parseOrangeMoneyReference('PP261225.1355.B20963', nowUtc);
+    assert.ok(recentBamako);
+    const checkRecent = checkOrangeMoneyRecentness(recentBamako, {
+      now: nowUtc,
+      timeZone: 'Africa/Bamako',
+    });
+    assert.equal(checkRecent.diffMinutes, 25);
+    assert.equal(checkRecent.isRecent, true);
+
+    const oldBamako = parseOrangeMoneyReference('PP261225.1300.B20963', nowUtc);
+    assert.ok(oldBamako);
+    const checkOld = checkOrangeMoneyRecentness(oldBamako, {
+      now: nowUtc,
+      timeZone: 'Africa/Bamako',
+    });
+    assert.equal(checkOld.diffMinutes, 80);
+    assert.equal(checkOld.isRecent, false);
+
+    // Pays UTC+1 (Cameroun) : 14:20 UTC = 15:20 heure locale
+    const recentDouala = parseOrangeMoneyReference('PP261225.1510.C12345', nowUtc);
+    assert.ok(recentDouala);
+    const checkDouala = checkOrangeMoneyRecentness(recentDouala, {
+      now: nowUtc,
+      timeZone: 'Africa/Douala',
+    });
+    assert.equal(checkDouala.diffMinutes, 10);
+    assert.equal(checkDouala.isRecent, true);
   });
 });

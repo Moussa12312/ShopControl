@@ -168,3 +168,55 @@ export function parseOrangeMoneyReference(
   const { valid: _omit, ...parsed } = res;
   return parsed;
 }
+
+export const ORANGE_MONEY_AUTO_ACTIVATE_MAX_PAST_MINUTES = 45;
+export const ORANGE_MONEY_AUTO_ACTIVATE_MAX_FUTURE_MINUTES = 5;
+
+function getNowWallClockAsUtcMs(now: Date, timeZone: string): number {
+  const resolveParts = (tz: string) => {
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    const parts = fmt.formatToParts(now);
+    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+    return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'));
+  };
+
+  try {
+    return resolveParts(timeZone || 'Africa/Bamako');
+  } catch {
+    return resolveParts('Africa/Bamako');
+  }
+}
+
+/**
+ * Évalue si une référence Orange Money est suffisamment récente (par défaut -5 min à +45 min)
+ * dans le fuseau horaire du marchand pour autoriser une pré-activation automatique.
+ */
+export function checkOrangeMoneyRecentness(
+  parsed: ParsedOrangeMoneyReference,
+  options?: {
+    now?: Date;
+    timeZone?: string;
+    maxPastMinutes?: number;
+    maxFutureMinutes?: number;
+  },
+): { isRecent: boolean; diffMinutes: number } {
+  const now = options?.now ?? new Date();
+  const timeZone = options?.timeZone || 'Africa/Bamako';
+  const maxPastMinutes = options?.maxPastMinutes ?? ORANGE_MONEY_AUTO_ACTIVATE_MAX_PAST_MINUTES;
+  const maxFutureMinutes =
+    options?.maxFutureMinutes ?? ORANGE_MONEY_AUTO_ACTIVATE_MAX_FUTURE_MINUTES;
+
+  const nowWallUtcMs = getNowWallClockAsUtcMs(now, timeZone);
+  const diffMinutes = Math.round((nowWallUtcMs - parsed.timestampUtc) / 60_000);
+  const isRecent = diffMinutes >= -maxFutureMinutes && diffMinutes <= maxPastMinutes;
+  return { isRecent, diffMinutes };
+}
+

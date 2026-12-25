@@ -315,6 +315,14 @@ export const reviewSubscriptionRenewalSchema = z.object({
   note: z.string().trim().max(300).optional(),
 });
 
+export const flagFraudRenewalSchema = z.object({
+  note: z
+    .string()
+    .trim()
+    .min(3, 'Indiquez un motif clair pour justifier la suspension.')
+    .max(300),
+});
+
 export const createSupportTicketSchema = z.object({
   subject: z.string().trim().min(4, 'Objet du ticket requis.').max(180),
   priority: z.enum(['INFO', 'WARNING', 'URGENT']).default('INFO'),
