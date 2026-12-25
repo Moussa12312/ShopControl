@@ -141,3 +141,26 @@ export const SUPPORT_TICKET_STATUS_LABELS: Record<SupportTicketStatus, string> =
   RESOLVED: 'Résolu',
   CLOSED: 'Fermé',
 };
+
+export const PLATFORM_EXPENSE_CATEGORIES = ['DOMAIN', 'SERVER'] as const;
+export type PlatformExpenseCategory = (typeof PLATFORM_EXPENSE_CATEGORIES)[number];
+
+export const PLATFORM_EXPENSE_CATEGORY_LABELS: Record<PlatformExpenseCategory, string> = {
+  DOMAIN: 'Nom de domaine',
+  SERVER: 'Serveur & Hébergement',
+};
+
+export const SUBSCRIPTION_REFUND_STATUSES = [
+  'NONE',
+  'PENDING_REFUND',
+  'REFUNDED',
+  'NON_REFUNDABLE',
+] as const;
+export type SubscriptionRefundStatus = (typeof SUBSCRIPTION_REFUND_STATUSES)[number];
+
+export const SUBSCRIPTION_REFUND_STATUS_LABELS: Record<SubscriptionRefundStatus, string> = {
+  NONE: 'Aucun',
+  PENDING_REFUND: 'Remboursement à effectuer (7j)',
+  REFUNDED: 'Remboursé',
+  NON_REFUNDABLE: 'Résilié sans remboursement',
+};

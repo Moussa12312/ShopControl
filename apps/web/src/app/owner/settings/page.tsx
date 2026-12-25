@@ -1392,7 +1392,7 @@ export default function OwnerSettingsPage() {
                       {subData.subscription.trialEndsAt &&
                       new Date(subData.subscription.trialEndsAt).getTime() > Date.now() ? (
                         <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
-                          Essai gratuit jusqu’au{' '}
+                          Semaine d’essai jusqu’au{' '}
                           {new Date(subData.subscription.trialEndsAt).toLocaleDateString('fr-FR')}
                         </span>
                       ) : null}

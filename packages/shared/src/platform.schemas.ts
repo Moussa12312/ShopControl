@@ -322,3 +322,25 @@ export const createAnnouncementSchema = z.object({
   targetRole: z.enum(['ALL', 'OWNER', 'AGENT']).default('ALL'),
   expiresAt: z.string().datetime().nullable().optional(),
 });
+
+export const cancelSubscriptionSchema = z.object({
+  reason: z.string().trim().max(500, 'Motif trop long (max 500 caractères).').optional(),
+  refundPhone: z.string().trim().min(6, 'Numéro de remboursement invalide.').max(30).optional(),
+});
+
+export const confirmSubscriptionRefundSchema = z.object({
+  refundReference: z
+    .string()
+    .trim()
+    .min(3, 'Référence du remboursement Mobile Money / virement obligatoire.')
+    .max(120),
+});
+
+export const createPlatformExpenseSchema = z.object({
+  category: z.enum(['DOMAIN', 'SERVER']),
+  label: z.string().trim().min(2, 'Libellé requis.').max(160),
+  amountXof: z.number().int('Montant entier XOF requis.').min(1, 'Montant supérieur à 0 requis.'),
+  billingPeriod: z.string().trim().max(60).optional(),
+  notes: z.string().trim().max(300).optional(),
+  incurredAt: z.string().datetime().optional(),
+});

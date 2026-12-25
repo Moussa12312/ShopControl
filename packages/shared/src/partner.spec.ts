@@ -13,7 +13,7 @@ import {
 
 test('calcul exact de 20 % sur toutes les offres officielles ShopControl', () => {
   assert.equal(PARTNER_COMMISSION_RATE_BPS, 2000);
-  assert.equal(PARTNER_DEFAULT_HOLD_DAYS, 0);
+  assert.equal(PARTNER_DEFAULT_HOLD_DAYS, 7);
   assert.equal(PARTNER_MIN_WITHDRAWAL_XOF, 10_000);
 
   const grid: Array<[number, number]> = [

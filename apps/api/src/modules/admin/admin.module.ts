@@ -61,6 +61,11 @@ export class AdminService {
       activeSessionsCount,
       activeSupportGrantsCount,
       recentAudit,
+      paymentsAll,
+      commissionsActive,
+      platformExpensesAll,
+      pendingRenewalsCount,
+      pendingRefundsCount,
     ] = await Promise.all([
       this.controlPrisma.merchant.groupBy({ by: ['status'], _count: { id: true } }),
       this.controlPrisma.shop.groupBy({ by: ['status'], _count: { id: true } }),
@@ -76,6 +81,18 @@ export class AdminService {
         take: 10,
         include: { actor: { select: { fullName: true } } },
       }),
+      this.controlPrisma.platformPayment.findMany({
+        select: { amountXof: true, isRefundedOrCancelled: true },
+      }),
+      this.controlPrisma.partnerCommission.findMany({
+        where: { status: { not: 'CANCELLED' } },
+        select: { commissionXof: true },
+      }),
+      this.controlPrisma.platformExpense.findMany({
+        select: { category: true, amountXof: true },
+      }),
+      this.controlPrisma.subscriptionRenewalRequest.count({ where: { status: 'PENDING' } }),
+      this.controlPrisma.merchantSubscription.count({ where: { refundStatus: 'PENDING_REFUND' } }),
     ]);
 
     const toRecord = (rows: Array<{ _count: { id: number } } & Record<string, unknown>>, key: string) =>
@@ -109,6 +126,33 @@ export class AdminService {
         activeSessionsCount,
         activeSupportGrantsCount,
       },
+      finances: (() => {
+        const grossCollectedXof = paymentsAll.reduce((s, p) => s + p.amountXof, 0);
+        const refundsProcessedXof = paymentsAll
+          .filter((p) => p.isRefundedOrCancelled)
+          .reduce((s, p) => s + p.amountXof, 0);
+        const commissionsTotalXof = commissionsActive.reduce((s, c) => s + c.commissionXof, 0);
+        const domainExpensesXof = platformExpensesAll
+          .filter((e) => e.category === 'DOMAIN')
+          .reduce((s, e) => s + e.amountXof, 0);
+        const serverExpensesXof = platformExpensesAll
+          .filter((e) => e.category === 'SERVER')
+          .reduce((s, e) => s + e.amountXof, 0);
+        const totalExpensesXof = domainExpensesXof + serverExpensesXof;
+        const netProfitXof =
+          grossCollectedXof - refundsProcessedXof - commissionsTotalXof - totalExpensesXof;
+        return {
+          grossCollectedXof,
+          refundsProcessedXof,
+          commissionsTotalXof,
+          domainExpensesXof,
+          serverExpensesXof,
+          totalExpensesXof,
+          netProfitXof,
+          pendingRenewalsCount,
+          pendingRefundsCount,
+        };
+      })(),
       recentAudit: recentAudit.map((r) => ({
         id: r.id,
         action: r.action,

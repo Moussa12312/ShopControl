@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Injectable,
@@ -17,7 +18,10 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  cancelSubscriptionSchema,
+  confirmSubscriptionRefundSchema,
   createAnnouncementSchema,
+  createPlatformExpenseSchema,
   createSupportTicketSchema,
   PLATFORM_MODULES,
   recordPlatformPaymentSchema,
@@ -67,7 +71,7 @@ const DEFAULT_PLATFORM_PLANS: Array<{
     allowMonthly: true,
     allowYearly: true,
     allowDirectSale: true,
-    trialDays: 14,
+    trialDays: 7,
     maxShops: 1,
     maxAgentsPerShop: 3,
     features: [
@@ -90,7 +94,7 @@ const DEFAULT_PLATFORM_PLANS: Array<{
     allowMonthly: true,
     allowYearly: true,
     allowDirectSale: true,
-    trialDays: 14,
+    trialDays: 7,
     maxShops: 5,
     maxAgentsPerShop: 10,
     features: [
@@ -113,7 +117,7 @@ const DEFAULT_PLATFORM_PLANS: Array<{
     allowMonthly: true,
     allowYearly: true,
     allowDirectSale: true,
-    trialDays: 14,
+    trialDays: 7,
     maxShops: 20,
     maxAgentsPerShop: 50,
     features: [
@@ -228,7 +232,7 @@ export class PlatformService {
         allowMonthly: Boolean(input.allowMonthly),
         allowYearly: Boolean(input.allowYearly),
         allowDirectSale: Boolean(input.allowDirectSale),
-        trialDays: input.trialDays ?? 14,
+        trialDays: input.trialDays ?? 7,
         maxShops: input.maxShops,
         maxAgentsPerShop: input.maxAgentsPerShop,
         features: (input.features || []) as object,
@@ -256,6 +260,19 @@ export class PlatformService {
     return this.formatPlan(updated);
   }
 
+  private formatSubscription(sub: any) {
+    return {
+      ...sub,
+      currentPeriodStart: sub.currentPeriodStart.toISOString(),
+      currentPeriodEnd: sub.currentPeriodEnd.toISOString(),
+      trialEndsAt: sub.trialEndsAt?.toISOString() ?? null,
+      guaranteeEndsAt: sub.guaranteeEndsAt?.toISOString() ?? null,
+      cancelledAt: sub.cancelledAt?.toISOString() ?? null,
+      refundedAt: sub.refundedAt?.toISOString() ?? null,
+      updatedAt: sub.updatedAt.toISOString(),
+    };
+  }
+
   async getOrInitSubscription(merchantId: string) {
     let sub = await this.controlPrisma.merchantSubscription.findUnique({ where: { merchantId } });
     if (!sub) {
@@ -275,13 +292,7 @@ export class PlatformService {
         },
       });
     }
-    return {
-      ...sub,
-      currentPeriodStart: sub.currentPeriodStart.toISOString(),
-      currentPeriodEnd: sub.currentPeriodEnd.toISOString(),
-      trialEndsAt: sub.trialEndsAt?.toISOString() ?? null,
-      updatedAt: sub.updatedAt.toISOString(),
-    };
+    return this.formatSubscription(sub);
   }
 
   async listSubscriptions() {
@@ -300,13 +311,7 @@ export class PlatformService {
         shopsCount: m._count.shops,
         paymentsCount: m._count.platformPayments,
         subscription: m.subscription
-          ? {
-              ...m.subscription,
-              currentPeriodStart: m.subscription.currentPeriodStart.toISOString(),
-              currentPeriodEnd: m.subscription.currentPeriodEnd.toISOString(),
-              trialEndsAt: m.subscription.trialEndsAt?.toISOString() ?? null,
-              updatedAt: m.subscription.updatedAt.toISOString(),
-            }
+          ? this.formatSubscription(m.subscription)
           : await this.getOrInitSubscription(m.id),
       })),
     );
@@ -446,7 +451,7 @@ export class PlatformService {
   }
 
   async getRenewalOverview(merchantId: string) {
-    const [merchant, requests] = await Promise.all([
+    const [merchant, requests, latestPaid] = await Promise.all([
       this.controlPrisma.merchant.findUnique({
         where: { id: merchantId },
         select: { status: true, statusReason: true, gracePeriodEndsAt: true },
@@ -456,11 +461,19 @@ export class PlatformService {
         orderBy: { createdAt: 'desc' },
         take: 20,
       }),
+      this.controlPrisma.platformPayment.findFirst({
+        where: { merchantId, isRefundedOrCancelled: false },
+        orderBy: { paidAt: 'desc' },
+        select: { amountXof: true, paidAt: true, paymentMethodCode: true, reference: true },
+      }),
     ]);
     return {
       merchantStatus: merchant?.status ?? 'ACTIVE',
       statusReason: merchant?.statusReason ?? null,
       gracePeriodEndsAt: merchant?.gracePeriodEndsAt?.toISOString() ?? null,
+      latestPaidPayment: latestPaid
+        ? { ...latestPaid, paidAt: latestPaid.paidAt.toISOString() }
+        : null,
       renewalRequests: requests.map((r) => ({
         ...r,
         reviewedAt: r.reviewedAt?.toISOString() ?? null,
@@ -578,19 +591,31 @@ export class PlatformService {
         throw new ConflictException('Cette demande a déjà été traitée.');
       }
 
-      const [existingSub, plan] = await Promise.all([
+      const [existingSub, plan, priorPaymentsCount] = await Promise.all([
         tx.merchantSubscription.findUnique({ where: { merchantId: req.merchantId } }),
         tx.platformPlanConfig.findUnique({ where: { code: req.planCode } }),
+        tx.platformPayment.count({
+          where: { merchantId: req.merchantId, isRefundedOrCancelled: false },
+        }),
       ]);
 
       const currentEnd = existingSub
         ? new Date(existingSub.currentPeriodEnd)
-        : new Date(now.getTime() + 30 * 86_400_000);
+        : new Date(now.getTime());
       const base = currentEnd > now ? currentEnd : now;
       const newEnd =
         req.billingCycle === 'DIRECT_SALE'
           ? new Date('2099-12-31T23:59:59.000Z')
           : new Date(base.getTime() + (req.billingCycle === 'YEARLY' ? 365 : 30) * 86_400_000);
+
+      // Si c'est le 1er paiement validé du marchand, la semaine d'essai (7j) démarre exactement maintenant
+      const guaranteeDays = Math.max(0, plan?.trialDays ?? 7);
+      const isInitialPayment = priorPaymentsCount === 0;
+      const guaranteeEndsAt =
+        isInitialPayment && guaranteeDays > 0
+          ? new Date(now.getTime() + guaranteeDays * 86_400_000)
+          : existingSub?.guaranteeEndsAt ?? null;
+      const trialEndsAt = isInitialPayment ? guaranteeEndsAt : null;
 
       const createdPayment = await tx.platformPayment.create({
         data: {
@@ -599,7 +624,9 @@ export class PlatformService {
           paymentMethodCode: req.paymentMethodCode,
           reference: req.reference,
           periodLabel: `Abonnement ${req.planCode} (${req.billingCycle}) jusqu’au ${newEnd.toLocaleDateString('fr-FR')}`,
-          notes: 'Demande de renouvellement approuvée',
+          notes: isInitialPayment
+            ? `Activation initiale validée (semaine d’essai ${guaranteeDays}j incluse)`
+            : 'Demande de renouvellement approuvée',
           recordedByUserId: actor.userId,
         },
       });
@@ -616,7 +643,11 @@ export class PlatformService {
               : {}),
             currentPeriodStart: now,
             currentPeriodEnd: newEnd,
-            trialEndsAt: null,
+            trialEndsAt,
+            guaranteeEndsAt,
+            cancelledAt: null,
+            cancellationReason: null,
+            refundStatus: 'NONE',
           },
         });
       } else {
@@ -632,6 +663,8 @@ export class PlatformService {
             enabledModules: [...PLATFORM_MODULES] as object,
             currentPeriodStart: now,
             currentPeriodEnd: newEnd,
+            trialEndsAt,
+            guaranteeEndsAt,
             autoSuspendGraceDays: 7,
           },
         });
@@ -641,6 +674,13 @@ export class PlatformService {
         where: { id: req.merchantId },
         data: { status: 'ACTIVE', statusReason: null, gracePeriodEndsAt: null },
       });
+
+      if (isInitialPayment) {
+        await tx.shop.updateMany({
+          where: { merchantId: req.merchantId, status: 'SUSPENDED' },
+          data: { status: 'ACTIVE', statusReason: null },
+        });
+      }
 
       return { req, createdPayment, newEnd };
     });
@@ -703,6 +743,370 @@ export class PlatformService {
       message: `La référence ${req.reference} n’a pas pu être vérifiée${note ? ` : ${note}` : '.'} Soumettez une nouvelle demande.`,
       targetPath: '/owner/subscription',
     });
+    return { ok: true };
+  }
+
+  /**
+   * Résiliation par le propriétaire :
+   * - Si effectuée dans la semaine d'essai (now <= guaranteeEndsAt) avec un paiement confirmé :
+   *   ouvre un remboursement en attente (PENDING_REFUND), annule les commissions partenaires non payées et notifie le Super Admin.
+   * - Après la semaine d'essai : résilie l'abonnement sans remboursement (NON_REFUNDABLE).
+   */
+  async cancelMySubscription(
+    input: { reason?: string; refundPhone?: string },
+    actor: AuthenticatedUser,
+    meta: RequestMeta,
+  ) {
+    if (!actor.merchantId) throw new ForbiddenException('Marchand manquant.');
+    const merchantId = actor.merchantId;
+    const now = new Date();
+
+    const outcome = await this.controlPrisma.$transaction(async (tx) => {
+      const [merchant, sub, latestPaid] = await Promise.all([
+        tx.merchant.findUnique({ where: { id: merchantId }, select: { id: true, name: true, phone: true, status: true } }),
+        tx.merchantSubscription.findUnique({ where: { merchantId } }),
+        tx.platformPayment.findFirst({
+          where: { merchantId, isRefundedOrCancelled: false },
+          orderBy: { paidAt: 'desc' },
+        }),
+      ]);
+      if (!merchant || !sub) throw new NotFoundException('Abonnement introuvable.');
+      if (merchant.status === 'TERMINATED' || sub.cancelledAt) {
+        throw new ConflictException('Cet abonnement a déjà été résilié.');
+      }
+
+      const withinGuarantee = Boolean(
+        sub.guaranteeEndsAt &&
+          now.getTime() <= sub.guaranteeEndsAt.getTime() &&
+          latestPaid &&
+          !latestPaid.isRefundedOrCancelled,
+      );
+
+      const refundStatus = withinGuarantee ? 'PENDING_REFUND' : 'NON_REFUNDABLE';
+      const refundAmountXof = withinGuarantee && latestPaid ? latestPaid.amountXof : 0;
+      const refundAccountPhone = withinGuarantee ? (input.refundPhone?.trim() || merchant.phone) : null;
+
+      await tx.merchantSubscription.update({
+        where: { merchantId },
+        data: {
+          cancelledAt: now,
+          cancellationReason: input.reason?.trim() || null,
+          refundStatus,
+          refundAmountXof,
+          refundAccountPhone,
+          currentPeriodEnd: now,
+        },
+      });
+
+      await tx.merchant.update({
+        where: { id: merchantId },
+        data: {
+          status: 'TERMINATED',
+          statusReason: withinGuarantee
+            ? 'Abonnement résilié durant la semaine d’essai (remboursement en cours).'
+            : 'Abonnement résilié par le propriétaire.',
+        },
+      });
+
+      await tx.shop.updateMany({
+        where: { merchantId, status: { not: 'TERMINATED' } },
+        data: { status: 'TERMINATED', statusReason: 'Abonnement marchand résilié.' },
+      });
+
+      await tx.subscriptionRenewalRequest.updateMany({
+        where: { merchantId, status: 'PENDING' },
+        data: { status: 'REJECTED', reviewedAt: now, reviewNote: 'Abonnement résilié par le propriétaire.' },
+      });
+
+      if (withinGuarantee && latestPaid) {
+        await this.partnersService.cancelUnpaidCommissionForPaymentInTx(
+          tx,
+          latestPaid.id,
+          'Résiliation marchand durant la semaine d’essai (7 jours)',
+          { userId: actor.userId, role: actor.role },
+        );
+      }
+
+      return { merchantName: merchant.name, withinGuarantee, refundStatus, refundAmountXof, refundAccountPhone };
+    });
+
+    await this.auditService.recordControl({
+      merchantId,
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      action: 'SUBSCRIPTION_CANCELLED_BY_OWNER',
+      entityType: 'MerchantSubscription',
+      entityId: merchantId,
+      reason: input.reason?.trim() || null,
+      afterData: {
+        withinGuarantee: outcome.withinGuarantee,
+        refundStatus: outcome.refundStatus,
+        refundAmountXof: outcome.refundAmountXof,
+      },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      correlationId: meta.correlationId,
+    });
+
+    const admins = await this.controlPrisma.user.findMany({
+      where: { role: 'SUPER_ADMIN', isActive: true },
+      select: { id: true },
+    });
+    for (const a of admins) {
+      await this.notificationsService.create({
+        merchantId,
+        recipientUserId: a.id,
+        type: 'CASH_FINANCE',
+        priority: outcome.withinGuarantee ? 'URGENT' : 'INFO',
+        title: outcome.withinGuarantee
+          ? `Remboursement 7j à effectuer : ${outcome.merchantName}`
+          : `Abonnement résilié : ${outcome.merchantName}`,
+        message: outcome.withinGuarantee
+          ? `Résiliation durant la semaine d’essai — ${outcome.refundAmountXof.toLocaleString('fr-FR')} FCFA à retourner sur ${outcome.refundAccountPhone}.`
+          : `Résiliation effectuée après la semaine d’essai (sans remboursement).`,
+        targetPath: '/admin/finances',
+      });
+    }
+
+    return {
+      ok: true,
+      refundEligible: outcome.withinGuarantee,
+      refundStatus: outcome.refundStatus,
+      refundAmountXof: outcome.refundAmountXof,
+      refundAccountPhone: outcome.refundAccountPhone,
+    };
+  }
+
+  async listRefundRequests() {
+    const subs = await this.controlPrisma.merchantSubscription.findMany({
+      where: { refundStatus: { in: ['PENDING_REFUND', 'REFUNDED'] } },
+      orderBy: { cancelledAt: 'desc' },
+      include: {
+        merchant: { select: { id: true, name: true, email: true, phone: true } },
+      },
+    });
+    return subs.map((s) => ({
+      merchantId: s.merchantId,
+      merchant: s.merchant,
+      planCode: s.planCode,
+      billingCycle: s.billingCycle,
+      refundStatus: s.refundStatus,
+      refundAmountXof: s.refundAmountXof,
+      refundAccountPhone: s.refundAccountPhone,
+      refundReference: s.refundReference,
+      cancellationReason: s.cancellationReason,
+      cancelledAt: s.cancelledAt?.toISOString() ?? null,
+      refundedAt: s.refundedAt?.toISOString() ?? null,
+    }));
+  }
+
+  async confirmSubscriptionRefund(
+    merchantId: string,
+    refundReference: string,
+    actor: AuthenticatedUser,
+    meta: RequestMeta,
+  ) {
+    const now = new Date();
+    const res = await this.controlPrisma.$transaction(async (tx) => {
+      const claim = await tx.merchantSubscription.updateMany({
+        where: { merchantId, refundStatus: 'PENDING_REFUND' },
+        data: {
+          refundStatus: 'REFUNDED',
+          refundReference: refundReference.trim(),
+          refundedAt: now,
+          refundedByUserId: actor.userId,
+        },
+      });
+      if (claim.count !== 1) {
+        throw new ConflictException('Aucun remboursement en attente pour ce marchand.');
+      }
+
+      const sub = await tx.merchantSubscription.findUnique({ where: { merchantId } });
+      const latestPaid = await tx.platformPayment.findFirst({
+        where: { merchantId, isRefundedOrCancelled: false },
+        orderBy: { paidAt: 'desc' },
+      });
+      if (latestPaid) {
+        await this.partnersService.cancelUnpaidCommissionForPaymentInTx(
+          tx,
+          latestPaid.id,
+          `Remboursement confirmé (${refundReference.trim()})`,
+          { userId: actor.userId, role: actor.role },
+        );
+      }
+
+      return { amountXof: sub?.refundAmountXof ?? 0 };
+    });
+
+    await this.auditService.recordControl({
+      merchantId,
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      action: 'SUBSCRIPTION_REFUND_CONFIRMED',
+      entityType: 'MerchantSubscription',
+      entityId: merchantId,
+      afterData: { refundReference: refundReference.trim(), amountXof: res.amountXof },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      correlationId: meta.correlationId,
+    });
+
+    await this.notificationsService.notifyMerchantOwners(merchantId, {
+      type: 'CASH_FINANCE',
+      priority: 'INFO',
+      title: 'Remboursement effectué',
+      message: `Votre remboursement de ${res.amountXof.toLocaleString('fr-FR')} FCFA a été envoyé (réf. ${refundReference.trim()}).`,
+      targetPath: '/owner/subscription',
+    });
+
+    return { ok: true };
+  }
+
+  async getPlatformFinances() {
+    const [payments, commissions, expenses, refunds] = await Promise.all([
+      this.controlPrisma.platformPayment.findMany({
+        orderBy: { paidAt: 'desc' },
+        take: 100,
+        include: { merchant: { select: { id: true, name: true } } },
+      }),
+      this.controlPrisma.partnerCommission.findMany({
+        where: { status: { not: 'CANCELLED' } },
+        select: { commissionXof: true, status: true },
+      }),
+      this.controlPrisma.platformExpense.findMany({
+        orderBy: { incurredAt: 'desc' },
+        take: 200,
+      }),
+      this.listRefundRequests(),
+    ]);
+
+    const allPaymentsAgg = await this.controlPrisma.platformPayment.findMany({
+      select: { amountXof: true, isRefundedOrCancelled: true },
+    });
+
+    const grossCollectedXof = allPaymentsAgg.reduce((sum, p) => sum + p.amountXof, 0);
+    const refundsProcessedXof = allPaymentsAgg
+      .filter((p) => p.isRefundedOrCancelled)
+      .reduce((sum, p) => sum + p.amountXof, 0);
+    const pendingRefundsXof = refunds
+      .filter((r) => r.refundStatus === 'PENDING_REFUND')
+      .reduce((sum, r) => sum + r.refundAmountXof, 0);
+
+    const netCollectedXof = grossCollectedXof - refundsProcessedXof;
+    const commissionsTotalXof = commissions.reduce((sum, c) => sum + c.commissionXof, 0);
+    const commissionsPaidXof = commissions
+      .filter((c) => c.status === 'PAID')
+      .reduce((sum, c) => sum + c.commissionXof, 0);
+    const commissionsDueXof = commissionsTotalXof - commissionsPaidXof;
+
+    const domainExpenses = expenses.filter((e) => e.category === 'DOMAIN');
+    const serverExpenses = expenses.filter((e) => e.category === 'SERVER');
+    const domainExpensesXof = domainExpenses.reduce((sum, e) => sum + e.amountXof, 0);
+    const serverExpensesXof = serverExpenses.reduce((sum, e) => sum + e.amountXof, 0);
+    const totalExpensesXof = domainExpensesXof + serverExpensesXof;
+
+    const netProfitXof = netCollectedXof - commissionsTotalXof - totalExpensesXof;
+    const netProfitAfterPendingRefundsXof = netProfitXof - pendingRefundsXof;
+
+    const serializeExpense = (e: any) => ({
+      ...e,
+      incurredAt: e.incurredAt.toISOString(),
+      createdAt: e.createdAt.toISOString(),
+    });
+
+    return {
+      summary: {
+        grossCollectedXof,
+        refundsProcessedXof,
+        pendingRefundsXof,
+        netCollectedXof,
+        commissionsTotalXof,
+        commissionsPaidXof,
+        commissionsDueXof,
+        domainExpensesXof,
+        serverExpensesXof,
+        totalExpensesXof,
+        netProfitXof,
+        netProfitAfterPendingRefundsXof,
+      },
+      domainExpenses: domainExpenses.map(serializeExpense),
+      serverExpenses: serverExpenses.map(serializeExpense),
+      refundRequests: refunds,
+      recentPayments: payments.map((p) => ({
+        id: p.id,
+        merchantId: p.merchantId,
+        merchantName: p.merchant.name,
+        amountXof: p.amountXof,
+        paymentMethodCode: p.paymentMethodCode,
+        periodLabel: p.periodLabel,
+        reference: p.reference,
+        isRefundedOrCancelled: p.isRefundedOrCancelled,
+        paidAt: p.paidAt.toISOString(),
+      })),
+    };
+  }
+
+  async createPlatformExpense(
+    input: {
+      category: 'DOMAIN' | 'SERVER';
+      label: string;
+      amountXof: number;
+      billingPeriod?: string;
+      notes?: string;
+      incurredAt?: string;
+    },
+    actor: AuthenticatedUser,
+    meta: RequestMeta,
+  ) {
+    const created = await this.controlPrisma.platformExpense.create({
+      data: {
+        category: input.category,
+        label: input.label.trim(),
+        amountXof: input.amountXof,
+        billingPeriod: input.billingPeriod?.trim() || null,
+        notes: input.notes?.trim() || null,
+        incurredAt: input.incurredAt ? new Date(input.incurredAt) : new Date(),
+        recordedByUserId: actor.userId,
+      },
+    });
+
+    await this.auditService.recordControl({
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      action: 'PLATFORM_EXPENSE_CREATED',
+      entityType: 'PlatformExpense',
+      entityId: created.id,
+      afterData: { category: created.category, label: created.label, amountXof: created.amountXof },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      correlationId: meta.correlationId,
+    });
+
+    return {
+      ...created,
+      incurredAt: created.incurredAt.toISOString(),
+      createdAt: created.createdAt.toISOString(),
+    };
+  }
+
+  async deletePlatformExpense(id: string, actor: AuthenticatedUser, meta: RequestMeta) {
+    const existing = await this.controlPrisma.platformExpense.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Dépense introuvable.');
+
+    await this.controlPrisma.platformExpense.delete({ where: { id } });
+
+    await this.auditService.recordControl({
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      action: 'PLATFORM_EXPENSE_DELETED',
+      entityType: 'PlatformExpense',
+      entityId: id,
+      beforeData: { category: existing.category, label: existing.label, amountXof: existing.amountXof },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      correlationId: meta.correlationId,
+    });
+
     return { ok: true };
   }
 
@@ -947,6 +1351,78 @@ export class PlatformController {
     @Req() req: RequestWithAuth,
   ) {
     return this.platformService.requestRenewal(body, user, {
+      ipAddress: req.ip || null,
+      userAgent: req.header('user-agent') || null,
+      correlationId: req.correlationId || null,
+    });
+  }
+
+  @Post('merchant/subscription/cancel')
+  @Roles('OWNER')
+  @AllowSuspendedWrite()
+  @ApiOperation({ summary: 'Résilier son abonnement (remboursable durant la semaine d’essai de 7 jours)' })
+  cancelMySubscription(
+    @Body(new ZodValidationPipe(cancelSubscriptionSchema)) body: { reason?: string; refundPhone?: string },
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithAuth,
+  ) {
+    return this.platformService.cancelMySubscription(body, user, {
+      ipAddress: req.ip || null,
+      userAgent: req.header('user-agent') || null,
+      correlationId: req.correlationId || null,
+    });
+  }
+
+  @Get('admin/refund-requests')
+  @Roles('SUPER_ADMIN')
+  listRefundRequests() {
+    return this.platformService.listRefundRequests();
+  }
+
+  @Post('admin/refund-requests/:merchantId/confirm')
+  @Roles('SUPER_ADMIN')
+  confirmRefund(
+    @Param('merchantId') merchantId: string,
+    @Body(new ZodValidationPipe(confirmSubscriptionRefundSchema)) body: { refundReference: string },
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithAuth,
+  ) {
+    return this.platformService.confirmSubscriptionRefund(merchantId, body.refundReference, user, {
+      ipAddress: req.ip || null,
+      userAgent: req.header('user-agent') || null,
+      correlationId: req.correlationId || null,
+    });
+  }
+
+  @Get('admin/finances')
+  @Roles('SUPER_ADMIN')
+  @ApiOperation({ summary: 'Tableau financier complet du Super Admin (gains, commissions, remboursements, domaine & serveur)' })
+  getPlatformFinances() {
+    return this.platformService.getPlatformFinances();
+  }
+
+  @Post('admin/finances/expenses')
+  @Roles('SUPER_ADMIN')
+  createPlatformExpense(
+    @Body(new ZodValidationPipe(createPlatformExpenseSchema)) body: any,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithAuth,
+  ) {
+    return this.platformService.createPlatformExpense(body, user, {
+      ipAddress: req.ip || null,
+      userAgent: req.header('user-agent') || null,
+      correlationId: req.correlationId || null,
+    });
+  }
+
+  @Delete('admin/finances/expenses/:id')
+  @Roles('SUPER_ADMIN')
+  deletePlatformExpense(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithAuth,
+  ) {
+    return this.platformService.deletePlatformExpense(id, user, {
       ipAddress: req.ip || null,
       userAgent: req.header('user-agent') || null,
       correlationId: req.correlationId || null,

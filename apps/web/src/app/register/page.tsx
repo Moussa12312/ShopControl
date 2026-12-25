@@ -193,8 +193,7 @@ export default function RegisterMerchantPage() {
     ? form.billingCycle
     : visibleCycles[0] || 'MONTHLY';
   const activePriceXof = selectedPlan ? priceForCycle(selectedPlan, activeCycle) : 0;
-  const trialDays = selectedPlan?.trialDays ?? 14;
-  const isTrialApplied = form.startFreeTrial && trialDays > 0;
+  const trialDays = selectedPlan?.trialDays ?? 7;
 
   const toggleShopPaymentMethod = (code: ShopPaymentCode) => {
     setForm((prev) => {
@@ -237,6 +236,12 @@ export default function RegisterMerchantPage() {
     setError(null);
     if (form.shopPaymentMethodCodes.length === 0) {
       setError('Sélectionnez au moins un mode de paiement pour votre boutique.');
+      return;
+    }
+    if (form.subscriptionPaymentReference.trim().length < 3) {
+      setError(
+        'Veuillez saisir la référence de votre paiement d’abonnement pour valider votre inscription.',
+      );
       return;
     }
     setStep(3);
@@ -289,10 +294,9 @@ export default function RegisterMerchantPage() {
           shopPaymentMethodCodes: form.shopPaymentMethodCodes,
           planCode: selectedPlan ? selectedPlan.code : form.planCode,
           billingCycle: activeCycle,
-          startFreeTrial: isTrialApplied,
+          startFreeTrial: false,
           subscriptionPaymentMethod: form.subscriptionPaymentMethod,
-          subscriptionPaymentReference:
-            form.subscriptionPaymentReference.trim() || undefined,
+          subscriptionPaymentReference: form.subscriptionPaymentReference.trim(),
           referralCode: referralCode.trim() || undefined,
           deviceName: typeof navigator !== 'undefined' ? navigator.platform : 'Navigateur',
         },
@@ -324,7 +328,7 @@ export default function RegisterMerchantPage() {
           <Store className="h-3.5 w-3.5 text-brand-600" />
           <span>
             {trialDays > 0
-              ? `Ouverture de boutique · ${trialDays} jours d’essai gratuit`
+              ? `Ouverture de boutique · ${trialDays} jours d’essai satisfait ou remboursé`
               : 'Ouverture de boutique'}
           </span>
         </span>
@@ -633,7 +637,7 @@ export default function RegisterMerchantPage() {
                                 : 'bg-emerald-100 text-emerald-800'
                             }`}
                           >
-                            {p.trialDays}j gratuits
+                            Essai {p.trialDays}j inclus
                           </span>
                         ) : null}
                       </div>
@@ -667,26 +671,20 @@ export default function RegisterMerchantPage() {
             )}
 
             {trialDays > 0 ? (
-              <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-emerald-300 bg-emerald-50/80 p-3.5 text-xs">
-                <input
-                  type="checkbox"
-                  checked={form.startFreeTrial}
-                  onChange={(e) => setForm({ ...form, startFreeTrial: e.target.checked })}
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-forest-900"
-                />
+              <div className="flex items-start gap-3 rounded-2xl border border-emerald-300 bg-emerald-50/80 p-3.5 text-xs">
+                <Gift className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-1.5 font-extrabold text-emerald-950">
-                    <Gift className="h-4 w-4 text-emerald-700" />
-                    <span>Activer mon essai gratuit de {trialDays} jours (2 semaines)</span>
+                    <span>Semaine d’essai incluse ({trialDays} jours)</span>
                     <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-[10px] font-bold text-white">
-                      0 FCFA aujourd’hui
+                      Satisfait ou remboursé
                     </span>
                   </p>
                   <p className="mt-0.5 text-[11px] text-emerald-900/80">
-                    Testez toute la plateforme gratuitement pendant {trialDays} jours avant de régler votre formule ({formatXof(activePriceXof)} {SUBSCRIPTION_BILLING_CYCLE_SUFFIX[activeCycle]}).
+                    Réglez votre formule ({formatXof(activePriceXof)} {SUBSCRIPTION_BILLING_CYCLE_SUFFIX[activeCycle]}) : si vous résiliez durant la 1re semaine ({trialDays} jours après validation), votre paiement vous est remboursé.
                   </p>
                 </div>
-              </label>
+              </div>
             ) : null}
           </div>
 
@@ -694,9 +692,7 @@ export default function RegisterMerchantPage() {
             <label className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
               <CreditCard className="h-4 w-4 shrink-0 text-brand-700" />
               <span>
-                {isTrialApplied
-                  ? `Mode de règlement souhaité après l’essai (${formatXof(activePriceXof)} ${SUBSCRIPTION_BILLING_CYCLE_SUFFIX[activeCycle]})`
-                  : `Mode de règlement de l’abonnement (${formatXof(activePriceXof)} ${SUBSCRIPTION_BILLING_CYCLE_SUFFIX[activeCycle]}) *`}
+                {`Mode de règlement de l’abonnement (${formatXof(activePriceXof)} ${SUBSCRIPTION_BILLING_CYCLE_SUFFIX[activeCycle]}) *`}
               </span>
             </label>
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
@@ -719,16 +715,18 @@ export default function RegisterMerchantPage() {
               })}
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600">
-                Référence de transaction ou numéro Mobile Money utilisé (optionnel)
+              <label className="block text-[11px] font-semibold text-slate-700">
+                Référence de transaction / transfert Mobile Money ou Virement *
               </label>
               <input
+                required
+                minLength={3}
                 value={form.subscriptionPaymentReference}
                 onChange={(e) =>
                   setForm({ ...form, subscriptionPaymentReference: e.target.value })
                 }
-                placeholder="Ex. Réf SMS Orange Money / Wave ou numéro déposant…"
-                className="sc-input mt-1 bg-white py-2 text-xs"
+                placeholder="Ex. Réf SMS Orange Money / Wave…"
+                className="sc-input mt-1 bg-white py-2 text-xs font-mono"
               />
             </div>
           </div>
@@ -863,8 +861,7 @@ export default function RegisterMerchantPage() {
                 • Formule :{' '}
                 <strong>
                   {selectedPlan ? selectedPlan.name : form.planCode} (
-                  {isTrialApplied ? `Essai ${trialDays}j gratuit, puis ` : ''}
-                  {formatXof(activePriceXof)} {SUBSCRIPTION_BILLING_CYCLE_SUFFIX[activeCycle]})
+                  {formatXof(activePriceXof)} {SUBSCRIPTION_BILLING_CYCLE_SUFFIX[activeCycle]} · essai {trialDays}j inclus)
                 </strong>
               </p>
               <p className="truncate">

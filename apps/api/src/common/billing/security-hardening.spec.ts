@@ -149,12 +149,17 @@ describe('Durcissement sécurité & quotas SaaS (Quotas, Analytics, Renouvelleme
         findUnique: jest.fn(async () => ({
           code: 'PRO',
           monthlyPriceXof: 25000,
+          trialDays: 7,
           maxShops: 5,
           maxAgentsPerShop: 10,
         })),
       },
       platformPayment: {
+        count: jest.fn(async () => 0),
         create: jest.fn(async () => ({ id: 'pay-1' })),
+      },
+      shop: {
+        updateMany: jest.fn(async () => ({ count: 1 })),
       },
       merchant: {
         update: jest.fn(async () => ({})),

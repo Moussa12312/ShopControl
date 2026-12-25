@@ -316,4 +316,58 @@ describe('PartnersService — Règles commerciales et sécurité Programme Parte
       }),
     );
   });
+
+  it('place la commission en statut PENDING pendant 7 jours lorsque commissionHoldDays = 7', async () => {
+    const prisma = createMockControlPrisma();
+    prisma.partnerProgramSettings.findUnique.mockResolvedValue({
+      id: 'DEFAULT',
+      commissionRateBps: 2000,
+      minWithdrawalXof: 10_000,
+      commissionHoldDays: 7,
+      processingDelayLabel: '48 à 72 heures ouvrables',
+      isRegistrationOpen: true,
+    });
+    prisma.platformPayment.findUnique.mockResolvedValue({
+      id: 'pay-hold',
+      merchantId: 'merch-1',
+      amountXof: 25_000,
+      isRefundedOrCancelled: false,
+      merchant: {
+        name: 'Boutique Hold 7j',
+        users: [{ id: 'owner-1', email: 'client@hold.ml', phone: '+22379000002' }],
+        subscription: { planCode: 'PRO', billingCycle: 'MONTHLY' },
+      },
+    });
+    prisma.partnerCommission.findUnique.mockResolvedValue(null);
+    prisma.partnerReferral.findUnique.mockResolvedValue({
+      id: 'ref-hold',
+      status: 'ACTIVE',
+      partner: {
+        id: 'prt-1',
+        userId: 'user-prt-1',
+        email: 'partenaire@shopcontrol.ml',
+        phone: '+22370000009',
+        status: 'ACTIVE',
+      },
+    });
+    prisma.partnerCommission.create.mockImplementation(async ({ data }: any) => ({
+      id: 'com-hold',
+      ...data,
+    }));
+    prisma.partnerCommission.findMany.mockResolvedValue([
+      { id: 'com-hold', commissionXof: 5_000, status: 'PENDING', paidAt: null },
+    ]);
+
+    const service = new PartnersService(
+      prisma,
+      {} as any,
+      { create: jest.fn().mockResolvedValue(undefined) } as any,
+    );
+    const created = await service.creditCommissionForPayment('pay-hold');
+
+    expect(created).not.toBeNull();
+    expect(created!.status).toBe('PENDING');
+    expect(created!.commissionXof).toBe(5_000);
+    expect(new Date(created!.availableAt).getTime()).toBeGreaterThan(Date.now() + 6 * 86_400_000);
+  });
 });

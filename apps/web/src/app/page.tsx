@@ -254,7 +254,7 @@ export default function LandingPage() {
             <div className="space-y-5 lg:col-span-7">
               <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-limeglow-400/35 bg-limeglow-400/15 px-3.5 py-1.5 text-xs font-extrabold text-limeglow-300">
                 <Gift className="h-4 w-4 text-limeglow-400" />
-                <span>Essai gratuit de 2 semaines ({maxTrialDays} jours) · Sans engagement</span>
+                <span>1 semaine d’essai ({maxTrialDays} jours) · Satisfait ou remboursé</span>
               </div>
 
               <h1 className="text-2xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl lg:text-[42px]">
@@ -269,11 +269,11 @@ export default function LandingPage() {
 
               <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
                 <Link
-                  href={`/register?billing=${activeCycle}&trial=1`}
+                  href={`/register?billing=${activeCycle}`}
                   className="sc-btn-lime justify-center rounded-full px-6 py-3.5 text-sm shadow-lime"
                 >
                   <Sparkles className="h-4 w-4 shrink-0" />
-                  <span>Activer mon essai gratuit ({maxTrialDays} jours)</span>
+                  <span>Démarrer ({maxTrialDays} jours d’essai inclus)</span>
                 </Link>
                 <Link
                   href="/login"
@@ -326,7 +326,7 @@ export default function LandingPage() {
                     'Références SKU et codes-barres EAN-13 générés automatiquement',
                     'Vitrine QR personnalisée avec votre logo & suivi commande',
                     'Comptes Agents, Opérateurs PIN, Dépenses & Bilans en temps réel',
-                    `2 semaines d’essai gratuit complet (${maxTrialDays} jours à 0 FCFA)`,
+                    `1 semaine d’essai (${maxTrialDays} jours satisfait ou remboursé)`,
                   ].map((item) => (
                     <li key={item} className="flex items-start gap-2">
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-limeglow-400" />
@@ -566,7 +566,7 @@ export default function LandingPage() {
                             }`}
                           >
                             <Gift className="h-3 w-3" />
-                            Essai gratuit {p.trialDays} jours inclus
+                            1 semaine d’essai ({p.trialDays} jours) incluse
                           </p>
                         ) : null}
                       </div>
@@ -596,7 +596,7 @@ export default function LandingPage() {
                     </div>
 
                     <Link
-                      href={`/register?plan=${p.code}&billing=${activeCycle}&trial=1`}
+                      href={`/register?plan=${p.code}&billing=${activeCycle}`}
                       className={`mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-xs font-extrabold transition ${
                         isFeatured
                           ? 'bg-limeglow-400 text-forest-950 shadow-lime hover:bg-limeglow-300'
@@ -605,7 +605,7 @@ export default function LandingPage() {
                     >
                       <span>
                         {p.trialDays > 0
-                          ? `Essai gratuit (${p.trialDays} jours)`
+                          ? `Choisir cette offre (${p.trialDays}j d’essai)`
                           : 'Choisir cette offre'}
                       </span>
                       <ArrowRight className="h-4 w-4" />
@@ -619,9 +619,9 @@ export default function LandingPage() {
           <div className="sc-card flex flex-wrap items-center justify-between gap-3 bg-white p-4 text-xs text-slate-600">
             <span className="flex items-center gap-2">
               <CreditCard className="h-4 w-4 shrink-0 text-brand-700" />
-              Paiements acceptés après essai : <strong>Orange Money, Wave, Moov Money, Espèces ou Virement bancaire</strong>.
+              Paiements acceptés à la souscription : <strong>Orange Money, Wave, Moov Money ou Virement bancaire</strong>.
             </span>
-            <Link href="/register?trial=1" className="font-extrabold text-brand-700 hover:underline">
+            <Link href="/register" className="font-extrabold text-brand-700 hover:underline">
               Créer mon compte maintenant →
             </Link>
           </div>
@@ -726,14 +726,14 @@ export default function LandingPage() {
                   Démarrage rapide
                 </span>
                 <h2 className="text-xl font-extrabold text-white sm:text-2xl">
-                  Démarrez votre essai gratuit de 2 semaines aujourd’hui
+                  Démarrez avec 1 semaine d’essai satisfait ou remboursé
                 </h2>
                 <ol className="space-y-2 text-xs text-emerald-100/90">
                   <li>
                     <strong>1.</strong> Renseignez votre boutique, votre secteur et ajoutez votre logo.
                   </li>
                   <li>
-                    <strong>2.</strong> Activez vos <strong>14 jours d’essai gratuit</strong> (0 FCFA aujourd’hui).
+                    <strong>2.</strong> Choisissez votre formule et réglez votre abonnement (<strong>{maxTrialDays} jours d’essai remboursés sur demande</strong>).
                   </li>
                   <li>
                     <strong>3.</strong> Ajoutez vos premiers articles et partagez le QR code à vos clients.
@@ -743,10 +743,10 @@ export default function LandingPage() {
 
               <div className="flex flex-col gap-2.5 pt-2 sm:flex-row">
                 <Link
-                  href={`/register?billing=${activeCycle}&trial=1`}
+                  href={`/register?billing=${activeCycle}`}
                   className="sc-btn-lime flex-1 justify-center rounded-full py-3 text-xs sm:text-sm"
                 >
-                  Activer mon essai gratuit ({maxTrialDays}j)
+                  Ouvrir ma boutique ({maxTrialDays}j d’essai)
                 </Link>
                 <Link
                   href="/login"
@@ -776,8 +776,8 @@ export default function LandingPage() {
             <Link href="/partners/register" className="text-emerald-700 hover:underline">
               Devenir partenaire (20 %)
             </Link>
-            <Link href="/register?trial=1" className="text-brand-700 hover:underline">
-              Essai gratuit {maxTrialDays} jours
+            <Link href="/register" className="text-brand-700 hover:underline">
+              1 semaine d’essai ({maxTrialDays} jours)
             </Link>
           </div>
         </div>

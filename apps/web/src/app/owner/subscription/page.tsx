@@ -43,10 +43,23 @@ interface SubscriptionPayload {
     billingCycle: SubscriptionBillingCycle;
     currentPeriodEnd: string;
     trialEndsAt: string | null;
+    guaranteeEndsAt?: string | null;
+    cancelledAt?: string | null;
+    refundStatus?: 'NONE' | 'PENDING_REFUND' | 'REFUNDED' | 'NON_REFUNDABLE';
+    refundAmountXof?: number;
+    refundAccountPhone?: string | null;
+    refundReference?: string | null;
+    refundedAt?: string | null;
   };
   merchantStatus: 'ACTIVE' | 'PAST_DUE' | 'SUSPENDED' | 'TERMINATED';
   statusReason: string | null;
   gracePeriodEndsAt: string | null;
+  latestPaidPayment?: {
+    amountXof: number;
+    paidAt: string;
+    paymentMethodCode: string;
+    reference: string | null;
+  } | null;
   renewalRequests: RenewalRow[];
 }
 
@@ -82,6 +95,10 @@ export default function OwnerSubscriptionPage() {
   const [billingCycle, setBillingCycle] = useState<SubscriptionBillingCycle>('MONTHLY');
   const [method, setMethod] = useState<SubscriptionPaymentMethod>('ORANGE_MONEY');
   const [reference, setReference] = useState('');
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [refundPhone, setRefundPhone] = useState('');
+  const [cancelBusy, setCancelBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -141,13 +158,54 @@ export default function OwnerSubscriptionPage() {
   const daysLeft = data
     ? Math.ceil((new Date(data.subscription.currentPeriodEnd).getTime() - Date.now()) / 86_400_000)
     : 0;
-  const isTrial = Boolean(data?.subscription.trialEndsAt);
+  const isTrial = Boolean(
+    data?.subscription.trialEndsAt &&
+      new Date(data.subscription.trialEndsAt).getTime() > Date.now(),
+  );
+  const withinGuarantee = Boolean(
+    data?.subscription.guaranteeEndsAt &&
+      new Date(data.subscription.guaranteeEndsAt).getTime() >= Date.now() &&
+      data?.latestPaidPayment,
+  );
+
+  const handleCancelSubscription = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCancelBusy(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await apiFetch<{
+        ok: boolean;
+        refundEligible: boolean;
+        refundAmountXof: number;
+      }>('/merchant/subscription/cancel', {
+        method: 'POST',
+        body: {
+          reason: cancelReason.trim() || undefined,
+          refundPhone: refundPhone.trim() || undefined,
+        },
+      });
+      setShowCancelModal(false);
+      setCancelReason('');
+      setRefundPhone('');
+      setSuccess(
+        res.refundEligible
+          ? `Abonnement résilié durant la semaine d’essai : remboursement de ${formatXof(res.refundAmountXof)} en cours de traitement.`
+          : 'Votre abonnement a été résilié.',
+      );
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Résiliation impossible.');
+    } finally {
+      setCancelBusy(false);
+    }
+  };
 
   return (
     <AppShell
       allowedRoles={['OWNER']}
       title="Mon abonnement"
-      subtitle="Essai gratuit, échéance, activation et renouvellement de votre compte."
+      subtitle="Semaine d’essai, échéance, activation et renouvellement de votre compte."
     >
       {loading ? (
         <LoadingSkeleton rows={4} />
@@ -169,7 +227,7 @@ export default function OwnerSubscriptionPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <CreditCard className="h-5 w-5 text-brand-700" aria-hidden />
                 <h2 className="text-base font-extrabold text-slate-900">
-                  {isTrial ? 'Essai gratuit' : 'Abonnement'} — formule {data.subscription.planCode}
+                  {isTrial ? 'Semaine d’essai' : 'Abonnement'} — formule {data.subscription.planCode}
                 </h2>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
@@ -205,10 +263,27 @@ export default function OwnerSubscriptionPage() {
                 </p>
               ) : null}
               {data.merchantStatus === 'SUSPENDED' ? (
-                <p className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-800">
+                <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                  Compte suspendu : consultation et export uniquement. Soumettez votre paiement ci-dessous pour le
-                  réactiver.
+                  {pending
+                    ? 'Paiement en cours de vérification par l’équipe ShopControl. Votre semaine d’essai et votre accès complet s’activeront dès confirmation.'
+                    : 'Compte suspendu : consultation et export uniquement. Soumettez votre paiement ci-dessous pour le réactiver.'}
+                </p>
+              ) : null}
+              {withinGuarantee && data.subscription.guaranteeEndsAt ? (
+                <p className="rounded-lg bg-emerald-50 p-3 text-xs font-semibold text-emerald-900">
+                  Semaine d’essai active jusqu’au <strong>{fmtDate(data.subscription.guaranteeEndsAt)}</strong> — résiliation remboursable disponible pendant cette période.
+                </p>
+              ) : null}
+              {data.subscription.refundStatus === 'PENDING_REFUND' ? (
+                <p className="rounded-lg bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+                  Remboursement en cours : <strong>{formatXof(data.subscription.refundAmountXof || 0)}</strong> vers{' '}
+                  <strong>{data.subscription.refundAccountPhone || 'votre numéro'}</strong>.
+                </p>
+              ) : data.subscription.refundStatus === 'REFUNDED' ? (
+                <p className="rounded-lg bg-emerald-50 p-3 text-xs font-semibold text-emerald-900">
+                  Remboursement effectué ({formatXof(data.subscription.refundAmountXof || 0)}
+                  {data.subscription.refundReference ? ` · réf. ${data.subscription.refundReference}` : ''}).
                 </p>
               ) : null}
             </section>
@@ -347,6 +422,99 @@ export default function OwnerSubscriptionPage() {
               <p className="text-sm text-slate-500">Aucune demande pour le moment.</p>
             )}
           </section>
+
+          {data && data.merchantStatus !== 'TERMINATED' && !data.subscription.cancelledAt ? (
+            <section className="sc-card flex flex-wrap items-center justify-between gap-3 border border-rose-200/70 p-5" aria-label="Résiliation">
+              <div className="min-w-0">
+                <h2 className="text-sm font-extrabold text-slate-900">Résilier mon abonnement</h2>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {withinGuarantee
+                    ? `Vous êtes dans votre semaine d’essai (${formatXof(data.latestPaidPayment?.amountXof || 0)} remboursés sur demande).`
+                    : 'Met fin à votre abonnement ShopControl et ferme les opérations de caisse.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCancelModal(true)}
+                className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
+              >
+                Résilier mon abonnement
+              </button>
+            </section>
+          ) : null}
+
+          {showCancelModal ? (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Confirmer la résiliation"
+            >
+              <form
+                onSubmit={(e) => void handleCancelSubscription(e)}
+                className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-2xl"
+              >
+                <h3 className="text-base font-extrabold text-slate-900">
+                  Confirmer la résiliation de votre abonnement ?
+                </h3>
+                {withinGuarantee ? (
+                  <p className="rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-900">
+                    Vous êtes dans votre semaine d’essai : votre paiement de{' '}
+                    <strong>{formatXof(data?.latestPaidPayment?.amountXof || 0)}</strong> sera marqué pour remboursement.
+                  </p>
+                ) : (
+                  <p className="text-xs text-slate-600">
+                    Votre compte passera en statut résilié (export des données toujours consultable).
+                  </p>
+                )}
+
+                {withinGuarantee ? (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Numéro Mobile Money pour le retour (optionnel)
+                    </label>
+                    <input
+                      value={refundPhone}
+                      onChange={(e) => setRefundPhone(e.target.value)}
+                      placeholder="Ex. +223 70 00 00 00"
+                      className="sc-input mt-1 text-xs"
+                    />
+                  </div>
+                ) : null}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Motif (facultatif)
+                  </label>
+                  <textarea
+                    rows={2}
+                    maxLength={500}
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    placeholder="Précisez la raison si vous le souhaitez..."
+                    className="sc-input mt-1 text-xs"
+                  />
+                </div>
+
+                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowCancelModal(false)}
+                    className="sc-btn-ghost w-full text-xs sm:w-auto"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={cancelBusy}
+                    className="w-full rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50 sm:w-auto"
+                  >
+                    {cancelBusy ? 'Résiliation…' : 'Confirmer la résiliation'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          ) : null}
         </div>
       )}
     </AppShell>

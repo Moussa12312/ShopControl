@@ -159,6 +159,7 @@ const ADMIN_NAV: NavItem[] = [
   { href: '/admin/shops', label: 'Boutiques & BDD', shortLabel: 'Boutiques', group: 'Plateforme', icon: Database, inMobileDock: true },
   { href: '/admin/partners', label: 'Partenaires', shortLabel: 'Partenaires', group: 'Plateforme', icon: Share2 },
   { href: '/admin/platform', label: 'Abonnements & Support', shortLabel: 'SaaS', group: 'Plateforme', icon: Crown, inMobileDock: true },
+  { href: '/admin/finances', label: 'Mes Finances & Dépenses', shortLabel: 'Finances', group: 'Plateforme', icon: Banknote, inMobileDock: true },
   { href: '/messaging', label: 'Messagerie', group: 'Communication', icon: MessageSquare },
   { href: '/admin/security', label: 'Sécurité & Audit', shortLabel: 'Audit', group: 'Administration', icon: ShieldCheck },
   { href: '/admin/profile', label: 'Mon profil & 2FA', shortLabel: 'Profil', group: 'Compte', icon: User },

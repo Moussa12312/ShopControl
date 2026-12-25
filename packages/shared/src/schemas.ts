@@ -354,9 +354,13 @@ export const registerMerchantSchema = z.object({
   // Formule & Mode de paiement de l'abonnement
   planCode: z.enum(SUBSCRIPTION_PLANS).default('PRO'),
   billingCycle: z.enum(SUBSCRIPTION_BILLING_CYCLES).default('MONTHLY'),
-  startFreeTrial: z.boolean().default(true),
+  startFreeTrial: z.boolean().default(false),
   subscriptionPaymentMethod: z.enum(SUBSCRIPTION_PAYMENT_METHODS).default('ORANGE_MONEY'),
-  subscriptionPaymentReference: z.string().trim().max(120).optional(),
+  subscriptionPaymentReference: z
+    .string()
+    .trim()
+    .min(3, 'La référence du paiement de votre abonnement est obligatoire.')
+    .max(120),
   referralCode: z.string().trim().max(40).optional(),
   deviceName: z.string().trim().max(100).optional(),
 });

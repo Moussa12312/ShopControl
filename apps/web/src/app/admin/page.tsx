@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
+  Banknote,
   Building2,
   ChevronRight,
   Crown,
@@ -14,6 +15,7 @@ import {
   Store,
   User,
 } from 'lucide-react';
+import { formatXof } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { AppShell } from '@/components/layout/AppShell';
@@ -38,6 +40,17 @@ interface AdminDashboardData {
   security: {
     activeSessionsCount: number;
     activeSupportGrantsCount: number;
+  };
+  finances?: {
+    grossCollectedXof: number;
+    refundsProcessedXof: number;
+    commissionsTotalXof: number;
+    domainExpensesXof: number;
+    serverExpensesXof: number;
+    totalExpensesXof: number;
+    netProfitXof: number;
+    pendingRenewalsCount: number;
+    pendingRefundsCount: number;
   };
 }
 
@@ -148,20 +161,20 @@ export default function AdminDashboardPage() {
         </Link>
 
         <Link
-          href="/admin/profile"
+          href="/admin/finances"
           className="lime-glow-card flex min-w-0 flex-col justify-between rounded-2xl border border-limeglow-400/25 p-4 hover:border-limeglow-400/60 transition"
         >
           <div>
-            <p className="text-lg font-bold text-white">
-              {data?.security.activeSessionsCount ?? 0}{' '}
-              <span className="text-xs font-medium text-emerald-100/80">Sessions</span>
+            <p className="text-xs font-medium text-emerald-100/80">Bénéfice net plateforme</p>
+            <p className="mt-0.5 text-lg font-extrabold text-limeglow-300 tabular">
+              {formatXof(data?.finances?.netProfitXof ?? 0)}
             </p>
-            <p className="text-xs font-semibold text-emerald-50">
-              {data?.security.activeSupportGrantsCount ?? 0} mandat(s) support
+            <p className="text-[11px] text-emerald-50/90">
+              Encaissé : {formatXof(data?.finances?.grossCollectedXof ?? 0)}
             </p>
           </div>
           <p className="mt-2 text-[11px] font-bold text-limeglow-300">
-            Mon profil & 2FA →
+            Voir finances &amp; dépenses →
           </p>
         </Link>
       </div>
@@ -194,12 +207,23 @@ export default function AdminDashboardPage() {
       badge: undefined,
     },
     {
+      href: '/admin/finances',
+      title: 'Mes Finances & Dépenses',
+      subtitle: 'Gains nets, commissions, remboursements, domaine & serveur',
+      icon: Banknote,
+      gradient: 'from-[#065f46] to-[#047857]',
+      badge:
+        data?.finances && (data.finances.pendingRefundsCount > 0 || data.finances.pendingRenewalsCount > 0)
+          ? `${data.finances.pendingRefundsCount + data.finances.pendingRenewalsCount}`
+          : undefined,
+    },
+    {
       href: '/admin/platform',
       title: 'Abonnements & SaaS',
       subtitle: 'Formules, paiements, tickets et annonces',
       icon: Crown,
       gradient: 'from-[#7c5dfa] to-[#5633d6]',
-      badge: undefined,
+      badge: data?.finances?.pendingRenewalsCount ? `${data.finances.pendingRenewalsCount}` : undefined,
     },
     {
       href: '/messaging',

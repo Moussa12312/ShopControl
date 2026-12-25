@@ -80,9 +80,9 @@ const PLAN_FALLBACK_PRICING: Record<
   SubscriptionPlan,
   { monthlyPriceXof: number; yearlyPriceXof: number; directSalePriceXof: number; trialDays: number; maxShops: number; maxAgentsPerShop: number }
 > = {
-  STARTER: { monthlyPriceXof: 15000, yearlyPriceXof: 150000, directSalePriceXof: 350000, trialDays: 14, maxShops: 1, maxAgentsPerShop: 3 },
-  PRO: { monthlyPriceXof: 25000, yearlyPriceXof: 250000, directSalePriceXof: 600000, trialDays: 14, maxShops: 5, maxAgentsPerShop: 10 },
-  ENTERPRISE: { monthlyPriceXof: 50000, yearlyPriceXof: 500000, directSalePriceXof: 1200000, trialDays: 14, maxShops: 20, maxAgentsPerShop: 50 },
+  STARTER: { monthlyPriceXof: 15000, yearlyPriceXof: 150000, directSalePriceXof: 350000, trialDays: 7, maxShops: 1, maxAgentsPerShop: 3 },
+  PRO: { monthlyPriceXof: 25000, yearlyPriceXof: 250000, directSalePriceXof: 600000, trialDays: 7, maxShops: 5, maxAgentsPerShop: 10 },
+  ENTERPRISE: { monthlyPriceXof: 50000, yearlyPriceXof: 500000, directSalePriceXof: 1200000, trialDays: 7, maxShops: 20, maxAgentsPerShop: 50 },
 };
 
 /**
@@ -897,6 +897,44 @@ export class PartnersService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Annule les commissions non versées associées à un PlatformPayment au sein d'une transaction existante.
+   */
+  async cancelUnpaidCommissionForPaymentInTx(
+    tx: any,
+    paymentId: string,
+    reason: string,
+    actor: { userId: string; role: string },
+    knownCommission?: { id: string; partnerId: string; status: string } | null,
+  ) {
+    await tx.platformPayment.update({
+      where: { id: paymentId },
+      data: { isRefundedOrCancelled: true },
+    });
+
+    const com =
+      knownCommission ??
+      (await tx.partnerCommission.findUnique({
+        where: { platformPaymentId: paymentId },
+      }));
+    if (com && com.status !== 'PAID' && com.status !== 'CANCELLED') {
+      await tx.partnerCommission.update({
+        where: { id: com.id },
+        data: { status: 'CANCELLED', cancelledReason: reason, withdrawalId: null },
+      });
+      await this.recomputeWalletTx(tx, com.partnerId);
+      await this.logPartnerAudit(tx, {
+        partnerId: com.partnerId,
+        actorUserId: actor.userId,
+        actorRole: actor.role,
+        action: 'COMMISSION_CANCELLED_PAYMENT_REVERSAL',
+        entityType: 'PartnerCommission',
+        entityId: com.id,
+        reason,
+      });
+    }
+  }
+
+  /**
    * Annule automatiquement les commissions non payées si un paiement client est remboursé/annulé.
    */
   async cancelCommissionForPayment(paymentId: string, reason: string, actor: AuthenticatedUser) {
@@ -907,28 +945,13 @@ export class PartnersService implements OnModuleInit, OnModuleDestroy {
     if (!payment) throw new NotFoundException('Paiement introuvable.');
 
     await this.controlPrisma.$transaction(async (tx) => {
-      await tx.platformPayment.update({
-        where: { id: paymentId },
-        data: { isRefundedOrCancelled: true },
-      });
-
-      const com = payment.partnerCommission;
-      if (com && com.status !== 'PAID' && com.status !== 'CANCELLED') {
-        await tx.partnerCommission.update({
-          where: { id: com.id },
-          data: { status: 'CANCELLED', cancelledReason: reason, withdrawalId: null },
-        });
-        await this.recomputeWalletTx(tx, com.partnerId);
-        await this.logPartnerAudit(tx, {
-          partnerId: com.partnerId,
-          actorUserId: actor.userId,
-          actorRole: actor.role,
-          action: 'COMMISSION_CANCELLED_PAYMENT_REVERSAL',
-          entityType: 'PartnerCommission',
-          entityId: com.id,
-          reason,
-        });
-      }
+      await this.cancelUnpaidCommissionForPaymentInTx(
+        tx,
+        paymentId,
+        reason,
+        actor,
+        payment.partnerCommission,
+      );
     });
 
     return { ok: true };

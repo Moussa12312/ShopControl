@@ -70,7 +70,7 @@ const PLAN_PRICING: Record<
     monthlyPriceXof: 15000,
     yearlyPriceXof: 150000,
     directSalePriceXof: 350000,
-    trialDays: 14,
+    trialDays: 7,
     maxShops: 1,
     maxAgentsPerShop: 3,
   },
@@ -78,7 +78,7 @@ const PLAN_PRICING: Record<
     monthlyPriceXof: 25000,
     yearlyPriceXof: 250000,
     directSalePriceXof: 600000,
-    trialDays: 14,
+    trialDays: 7,
     maxShops: 5,
     maxAgentsPerShop: 10,
   },
@@ -86,7 +86,7 @@ const PLAN_PRICING: Record<
     monthlyPriceXof: 50000,
     yearlyPriceXof: 500000,
     directSalePriceXof: 1200000,
-    trialDays: 14,
+    trialDays: 7,
     maxShops: 20,
     maxAgentsPerShop: 50,
   },
@@ -171,19 +171,32 @@ export class AuthService {
           ? planConfig.directSalePriceXof
           : planConfig.monthlyPriceXof;
 
-    const trialDays = Math.max(0, planConfig.trialDays ?? 14);
-    const isFreeTrial = input.startFreeTrial !== false && trialDays > 0;
-    const nowMs = Date.now();
-    const trialEndsAt = isFreeTrial ? new Date(nowMs + trialDays * 86_400_000) : null;
-    const currentPeriodEnd = trialEndsAt
-      ? trialEndsAt
-      : chosenCycle === 'DIRECT_SALE'
-        ? new Date('2099-12-31T23:59:59.000Z')
-        : chosenCycle === 'YEARLY'
-          ? new Date(nowMs + 365 * 86_400_000)
-          : new Date(nowMs + 30 * 86_400_000);
+    const trialDays = Math.max(0, planConfig.trialDays ?? 7);
+    const paymentRef = input.subscriptionPaymentReference?.trim();
+    if (!paymentRef || paymentRef.length < 3) {
+      throw new BadRequestException({
+        code: 'PAYMENT_REFERENCE_REQUIRED',
+        message: 'La référence du paiement de votre abonnement est obligatoire pour créer votre boutique.',
+      });
+    }
 
-    const paymentRef = input.subscriptionPaymentReference?.trim() || null;
+    const dupRef = await this.controlPrisma.subscriptionRenewalRequest.findFirst({
+      where: { reference: paymentRef },
+      select: { id: true },
+    });
+    if (dupRef) {
+      throw new ConflictException({
+        code: 'DUPLICATE_PAYMENT_REFERENCE',
+        message: 'Cette référence de transaction a déjà été soumise.',
+      });
+    }
+
+    // Option 1 : le compte est créé en attente de validation du paiement initial par Super Admin.
+    // La semaine d'essai remboursable (7 jours) démarre au moment de la validation du paiement.
+    const isFreeTrial = false;
+    const nowMs = Date.now();
+    const nowDate = new Date(nowMs);
+    const selectedMethod = input.subscriptionPaymentMethod || 'ORANGE_MONEY';
 
     const { merchant, owner, initialPaidPaymentId } = await this.controlPrisma.$transaction(async (tx) => {
       const m = await tx.merchant.create({
@@ -194,7 +207,8 @@ export class AuthService {
           email: ownerEmail,
           currency: input.currency || 'XOF',
           defaultTimezone: input.defaultTimezone || 'Africa/Bamako',
-          status: 'ACTIVE',
+          status: 'SUSPENDED',
+          statusReason: 'Paiement initial en attente de validation par l’équipe ShopControl.',
         },
       });
 
@@ -220,35 +234,27 @@ export class AuthService {
           maxShops: planConfig.maxShops,
           maxAgentsPerShop: planConfig.maxAgentsPerShop,
           enabledModules: [...PLATFORM_MODULES] as object,
-          trialEndsAt,
-          currentPeriodEnd,
+          trialEndsAt: null,
+          guaranteeEndsAt: null,
+          currentPeriodEnd: nowDate,
           autoSuspendGraceDays: 7,
         },
       });
 
-      let paidId: string | null = null;
-      if (!isFreeTrial || paymentRef) {
-        const now = new Date();
-        const periodLabel = now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-        const createdPay = await tx.platformPayment.create({
-          data: {
-            merchantId: m.id,
-            amountXof: priceXof,
-            paymentMethodCode: input.subscriptionPaymentMethod || 'ORANGE_MONEY',
-            reference: paymentRef,
-            periodLabel: isFreeTrial
-              ? `Référence essai gratuit (${trialDays}j)`
-              : `Inscription (${SUBSCRIPTION_BILLING_CYCLE_LABELS[chosenCycle]}) — ${periodLabel}`,
-            notes: `Formule ${SUBSCRIPTION_PLAN_LABELS[planCode]} (${SUBSCRIPTION_BILLING_CYCLE_LABELS[chosenCycle]}) via ${SUBSCRIPTION_PAYMENT_METHOD_LABELS[input.subscriptionPaymentMethod || 'ORANGE_MONEY']}`,
-            recordedByUserId: u.id,
-          },
-        });
-        if (!isFreeTrial) {
-          paidId = createdPay.id;
-        }
-      }
+      await tx.subscriptionRenewalRequest.create({
+        data: {
+          merchantId: m.id,
+          planCode,
+          billingCycle: chosenCycle,
+          amountXof: priceXof,
+          paymentMethodCode: selectedMethod,
+          reference: paymentRef,
+          status: 'PENDING',
+          requestedByUserId: u.id,
+        },
+      });
 
-      return { merchant: m, owner: u, initialPaidPaymentId: paidId };
+      return { merchant: m, owner: u, initialPaidPaymentId: null as string | null };
     });
 
     if (input.referralCode) {
@@ -341,18 +347,16 @@ export class AuthService {
       where: { role: 'SUPER_ADMIN', isActive: true },
       select: { id: true },
     });
-    const billingSummary = isFreeTrial
-      ? `Essai gratuit ${trialDays} jours (ensuite ${priceXof} FCFA · ${SUBSCRIPTION_BILLING_CYCLE_LABELS[chosenCycle]})`
-      : `${priceXof} FCFA · ${SUBSCRIPTION_BILLING_CYCLE_LABELS[chosenCycle]} (${SUBSCRIPTION_PAYMENT_METHOD_LABELS[input.subscriptionPaymentMethod || 'ORANGE_MONEY']})`;
+    const billingSummary = `${priceXof.toLocaleString('fr-FR')} FCFA · ${SUBSCRIPTION_BILLING_CYCLE_LABELS[chosenCycle]} (${SUBSCRIPTION_PAYMENT_METHOD_LABELS[selectedMethod]} · réf. ${paymentRef})`;
     for (const admin of admins) {
       await this.notificationsService.create({
         merchantId: merchant.id,
         recipientUserId: admin.id,
         type: 'PLATFORM',
-        priority: 'INFO',
-        title: `Nouveau boutiquier inscrit : ${input.shopName.trim()}`,
-        message: `${owner.fullName} (${owner.email}) a créé la boutique « ${input.shopName.trim()} » (${enabledShopTypes.map((t) => SHOP_TYPE_SHORT_LABELS[t]).join(' + ')}) — Formule ${SUBSCRIPTION_PLAN_LABELS[planCode]} · ${billingSummary}.`,
-        targetPath: '/admin/shops',
+        priority: 'WARNING',
+        title: `Paiement initial à valider : ${input.shopName.trim()}`,
+        message: `${owner.fullName} (${owner.email}) — ${SUBSCRIPTION_PLAN_LABELS[planCode]} · ${billingSummary}.`,
+        targetPath: '/admin/platform',
       });
     }
 

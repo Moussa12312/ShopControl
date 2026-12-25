@@ -4,7 +4,7 @@
 
 export const PARTNER_COMMISSION_RATE_BPS = 2000; // 20.00 %
 export const PARTNER_MIN_WITHDRAWAL_XOF = 10_000;
-export const PARTNER_DEFAULT_HOLD_DAYS = 0; // Option A : disponible dès validation paiement
+export const PARTNER_DEFAULT_HOLD_DAYS = 7; // Garantie 7 jours d'essai : libération après la semaine d'essai
 export const PARTNER_DEFAULT_PROCESSING_DELAY = '48 à 72 heures ouvrables';
 
 export const PARTNER_ACCOUNT_STATUSES = ['ACTIVE', 'LIMITED', 'SUSPENDED'] as const;

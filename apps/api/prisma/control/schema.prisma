@@ -432,7 +432,7 @@ model PlatformPlanConfig {
   allowMonthly       Boolean  @default(true) @map("allow_monthly")
   allowYearly        Boolean  @default(true) @map("allow_yearly")
   allowDirectSale    Boolean  @default(true) @map("allow_direct_sale")
-  trialDays          Int      @default(14) @map("trial_days")
+  trialDays          Int      @default(7) @map("trial_days")
   maxShops           Int      @default(1) @map("max_shops")
   maxAgentsPerShop   Int      @default(3) @map("max_agents_per_shop")
   features           Json     @default("[]")
@@ -456,12 +456,36 @@ model MerchantSubscription {
   currentPeriodStart   DateTime  @default(now()) @map("current_period_start") @db.Timestamptz(6)
   currentPeriodEnd     DateTime  @map("current_period_end") @db.Timestamptz(6)
   trialEndsAt          DateTime? @map("trial_ends_at") @db.Timestamptz(6)
+  guaranteeEndsAt      DateTime? @map("guarantee_ends_at") @db.Timestamptz(6)
+  cancelledAt          DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancellationReason   String?   @map("cancellation_reason") @db.VarChar(500)
+  refundStatus         String    @default("NONE") @map("refund_status") @db.VarChar(24)
+  refundAmountXof      Int       @default(0) @map("refund_amount_xof")
+  refundAccountPhone   String?   @map("refund_account_phone") @db.VarChar(60)
+  refundReference      String?   @map("refund_reference") @db.VarChar(120)
+  refundedAt           DateTime? @map("refunded_at") @db.Timestamptz(6)
+  refundedByUserId     String?   @map("refunded_by_user_id") @db.Uuid
   autoSuspendGraceDays Int       @default(7) @map("auto_suspend_grace_days")
   updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
 
   @@map("merchant_subscriptions")
+}
+
+model PlatformExpense {
+  id               String   @id @default(uuid()) @db.Uuid
+  category         String   @db.VarChar(24)
+  label            String   @db.VarChar(160)
+  amountXof        Int      @map("amount_xof")
+  billingPeriod    String?  @map("billing_period") @db.VarChar(60)
+  notes            String?  @db.VarChar(300)
+  incurredAt       DateTime @default(now()) @map("incurred_at") @db.Timestamptz(6)
+  recordedByUserId String   @map("recorded_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([category, incurredAt])
+  @@map("platform_expenses")
 }
 
 model SubscriptionRenewalRequest {
@@ -563,7 +587,7 @@ model PartnerProgramSettings {
   id                   String   @id @default("DEFAULT") @db.VarChar(16)
   commissionRateBps    Int      @default(2000) @map("commission_rate_bps")
   minWithdrawalXof     Int      @default(10000) @map("min_withdrawal_xof")
-  commissionHoldDays   Int      @default(0) @map("commission_hold_days")
+  commissionHoldDays   Int      @default(7) @map("commission_hold_days")
   processingDelayLabel String   @default("48 à 72 heures ouvrables") @map("processing_delay_label") @db.VarChar(80)
   isRegistrationOpen   Boolean  @default(true) @map("is_registration_open")
   updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
