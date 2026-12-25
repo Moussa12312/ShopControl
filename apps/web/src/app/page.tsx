@@ -172,7 +172,8 @@ export default function LandingPage() {
     ? billingCycle
     : enabledCycles[0] || 'MONTHLY';
 
-  const maxTrialDays = plans.reduce((acc, p) => Math.max(acc, p.trialDays || 0), 14);
+  const maxTrialDays =
+    plans.length > 0 ? plans.reduce((acc, p) => Math.max(acc, p.trialDays || 0), 0) : 7;
 
   return (
     <div className="min-h-screen w-full overflow-x-clip overscroll-none bg-porcelain-100 text-slate-900">
@@ -446,7 +447,7 @@ export default function LandingPage() {
                 Tarifs & Abonnements
               </span>
               <h2 className="mt-2 text-2xl font-extrabold text-slate-900 sm:text-3xl">
-                Choisissez votre formule, commencez par {maxTrialDays} jours gratuits
+                Choisissez votre formule, testez {maxTrialDays} jours satisfait ou remboursé
               </h2>
               <p className="mt-1 text-sm text-slate-600">
                 Tarifs transparents en Francs CFA (XOF), payables par mois, par année ou en vente directe.

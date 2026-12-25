@@ -254,7 +254,7 @@ export const updatePlatformPlanConfigSchema = z
     allowMonthly: z.boolean().default(true),
     allowYearly: z.boolean().default(true),
     allowDirectSale: z.boolean().default(true),
-    trialDays: z.number().int().min(0).max(90).default(14),
+    trialDays: z.number().int().min(0).max(90).default(7),
     maxShops: z.number().int().min(1).max(200),
     maxAgentsPerShop: z.number().int().min(1).max(200),
     features: z.array(z.string().trim().min(1).max(160)).max(15).default([]),

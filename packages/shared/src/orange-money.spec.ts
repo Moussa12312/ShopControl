@@ -61,6 +61,9 @@ describe('Validation référence Orange Money', () => {
     for (const bad of invalids) {
       const res = validateOrangeMoneyReference(bad, refNow);
       assert.equal(res.valid, false, `Aurait dû être rejetée : ${bad}`);
+      if (!res.valid) {
+        assert.doesNotMatch(res.error, /AAMMJJ|HHMM|bloc|chiffres/i);
+      }
     }
   });
 
