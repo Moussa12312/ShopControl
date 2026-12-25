@@ -1,0 +1,99 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  parseOrangeMoneyReference,
+  registerMerchantSchema,
+  requestSubscriptionRenewalSchema,
+  validateOrangeMoneyReference,
+} from './index';
+
+describe('Validation référence Orange Money', () => {
+  const refNow = new Date('2026-12-25T12:00:00.000Z');
+
+  it('accepte tout préfixe à 2 lettres et décode correctement la date, l’heure et le suffixe', () => {
+    for (const sample of ['SM261205.0831.B20963', 'pp261224.1945.a12345', 'MP261225.0005.Z99999']) {
+      const res = validateOrangeMoneyReference(sample, refNow);
+      assert.equal(res.valid, true, `Échec sur ${sample}`);
+      if (res.valid) {
+        assert.equal(res.normalized, sample.toUpperCase());
+        assert.equal(res.randomSuffix.length, 6);
+      }
+    }
+
+    const parsed = parseOrangeMoneyReference('SM261205.0831.B20963', refNow);
+    assert.ok(parsed);
+    assert.equal(parsed.prefix, 'SM');
+    assert.equal(parsed.formattedDateFr, '05/12/2026');
+    assert.equal(parsed.timeStr, '08:31');
+    assert.equal(parsed.randomSuffix, 'B20963');
+    assert.equal(parsed.ageDays, 20);
+  });
+
+  it('autorise une référence datée de plus de 10 jours afin de laisser la décision au Super Admin', () => {
+    const oldRes = validateOrangeMoneyReference('PP261001.1015.C54321', refNow);
+    assert.equal(oldRes.valid, true);
+    if (oldRes.valid) {
+      assert.equal(oldRes.formattedDateFr, '01/10/2026');
+      assert.ok(oldRes.ageDays > 10);
+    }
+  });
+
+  it('rejette les formats invalides, dates impossibles, heures fausses ou mauvais bloc final', () => {
+    const invalids = [
+      '123456',
+      'OM-261205',
+      'SM261205.0831',
+      'SM261205.0831.B20963.EXTRA',
+      '12261205.0831.B20963', // préfixe numérique
+      'SM261305.0831.B20963', // mois 13
+      'SM260230.0831.B20963', // 30 février
+      'SM281205.0831.B20963', // date future
+      'SM261205.2431.B20963', // heure 24
+      'SM261205.0865.B20963', // minute 65
+      'SM261205.0831.123456', // 3e bloc sans lettre initiale
+      'SM261205.0831.AB1234', // 3e bloc 2 lettres + 4 chiffres
+      'SM261205.0831.B2096',  // 3e bloc trop court
+    ];
+
+    for (const bad of invalids) {
+      const res = validateOrangeMoneyReference(bad, refNow);
+      assert.equal(res.valid, false, `Aurait dû être rejetée : ${bad}`);
+    }
+  });
+
+  it('applique la règle sur registerMerchantSchema et requestSubscriptionRenewalSchema pour ORANGE_MONEY uniquement', () => {
+    assert.throws(() =>
+      requestSubscriptionRenewalSchema.parse({
+        billingCycle: 'MONTHLY',
+        paymentMethodCode: 'ORANGE_MONEY',
+        reference: 'TEST-1234',
+      }),
+    );
+
+    const validRenewal = requestSubscriptionRenewalSchema.parse({
+      billingCycle: 'MONTHLY',
+      paymentMethodCode: 'ORANGE_MONEY',
+      reference: 'PP261225.0910.B20963',
+    });
+    assert.equal(validRenewal.reference, 'PP261225.0910.B20963');
+
+    const waveRenewal = requestSubscriptionRenewalSchema.parse({
+      billingCycle: 'MONTHLY',
+      paymentMethodCode: 'WAVE',
+      reference: 'W-987654321',
+    });
+    assert.equal(waveRenewal.reference, 'W-987654321');
+
+    assert.throws(() =>
+      registerMerchantSchema.parse({
+        ownerFullName: 'Moussa Test',
+        ownerEmail: 'moussa@test.ml',
+        ownerPhone: '70000001',
+        ownerPassword: 'Password123',
+        shopName: 'Boutique Test',
+        subscriptionPaymentMethod: 'ORANGE_MONEY',
+        subscriptionPaymentReference: 'FAUX-REF',
+      }),
+    );
+  });
+});

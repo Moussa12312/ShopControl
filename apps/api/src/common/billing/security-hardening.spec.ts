@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { createAllPermissions, createDefaultAgentPermissions } from '@shopcontrol/shared';
 import {
   assertAgentQuotaAvailable,
@@ -206,5 +206,109 @@ describe('Durcissement sécurité & quotas SaaS (Quotas, Analytics, Renouvelleme
     expect(
       cancelOrderByTokenSchema.safeParse({ token: 'tok-123', reason: 'Changement d’avis' }).success,
     ).toBe(true);
+  });
+
+  it('valide le format Orange Money dans requestRenewal, normalise en majuscules et alerte Super Admin avec la date', async () => {
+    const notifyCreate = jest.fn(async () => ({}));
+    const reqCreate = jest.fn(async ({ data }: any) => ({
+      id: 'ren-1',
+      ...data,
+      createdAt: new Date('2026-12-25T10:00:00.000Z'),
+    }));
+
+    const controlPrisma = {
+      merchantSubscription: {
+        findUnique: jest.fn(async () => ({
+          id: 'sub-1',
+          merchantId: 'merch-1',
+          planCode: 'PRO',
+          billingCycle: 'MONTHLY',
+          currentPeriodStart: new Date('2026-12-01T00:00:00.000Z'),
+          currentPeriodEnd: new Date('2027-01-01T00:00:00.000Z'),
+          trialEndsAt: null,
+          guaranteeEndsAt: null,
+          cancelledAt: null,
+          refundedAt: null,
+          createdAt: new Date('2026-12-01T00:00:00.000Z'),
+          updatedAt: new Date('2026-12-01T00:00:00.000Z'),
+        })),
+      },
+      platformPlanConfig: {
+        count: jest.fn(async () => 1),
+        findUnique: jest.fn(async () => ({
+          code: 'PRO',
+          isActive: true,
+          allowMonthly: true,
+          allowYearly: true,
+          allowDirectSale: true,
+          monthlyPriceXof: 25000,
+          yearlyPriceXof: 250000,
+          directSalePriceXof: 600000,
+        })),
+      },
+      subscriptionRenewalRequest: {
+        findFirst: jest.fn(async () => null),
+        create: reqCreate,
+      },
+      platformPayment: {
+        findFirst: jest.fn(async () => null),
+      },
+      user: {
+        findMany: jest.fn(async () => [{ id: 'admin-1' }]),
+      },
+    };
+
+    const service = new PlatformService(
+      controlPrisma as any,
+      { recordControl: jest.fn() } as any,
+      { create: notifyCreate } as any,
+      { creditCommissionForPayment: jest.fn() } as any,
+    );
+
+    const ownerActor: AuthenticatedUser = {
+      userId: 'owner-1',
+      sessionId: 's-owner',
+      email: 'owner@shop.ml',
+      fullName: 'Oumar Koné',
+      role: 'OWNER',
+      merchantId: 'merch-1',
+      merchantStatus: 'ACTIVE',
+      totpEnabled: false,
+      shopAccesses: [],
+    };
+
+    await expect(
+      service.requestRenewal(
+        { billingCycle: 'MONTHLY', paymentMethodCode: 'ORANGE_MONEY', reference: 'FAUSSE-REF' },
+        ownerActor,
+        {},
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await service.requestRenewal(
+      {
+        billingCycle: 'MONTHLY',
+        paymentMethodCode: 'ORANGE_MONEY',
+        reference: 'sm261205.0831.b20963',
+      },
+      ownerActor,
+      {},
+    );
+
+    expect(reqCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          paymentMethodCode: 'ORANGE_MONEY',
+          reference: 'SM261205.0831.B20963',
+        }),
+      }),
+    );
+    expect(notifyCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipientUserId: 'admin-1',
+        priority: 'URGENT',
+        message: expect.stringContaining('05/12/2026 à 08:31'),
+      }),
+    );
   });
 });

@@ -19,6 +19,7 @@ import {
 import {
   formatDateTimeInTimezone,
   formatXof,
+  parseOrangeMoneyReference,
   SHOP_TYPE_SHORT_LABELS,
   ShopType,
   SUBSCRIPTION_BILLING_CYCLE_LABELS,
@@ -808,7 +809,12 @@ export default function AdminMerchantsPage() {
                         </p>
                       ) : (
                         <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 text-xs">
-                          {detailMerchant.platformPayments.map((p) => (
+                          {detailMerchant.platformPayments.map((p) => {
+                            const omInfo =
+                              p.paymentMethodCode === 'ORANGE_MONEY'
+                                ? parseOrangeMoneyReference(p.reference)
+                                : null;
+                            return (
                             <div key={p.id} className="flex items-center justify-between gap-2 px-3 py-2">
                               <div>
                                 <p className="font-semibold text-slate-800">{p.periodLabel}</p>
@@ -816,12 +822,18 @@ export default function AdminMerchantsPage() {
                                   {p.paymentMethodCode} {p.reference ? `· réf. ${p.reference}` : ''} ·{' '}
                                   {formatDateTimeInTimezone(p.paidAt)}
                                 </p>
+                                {omInfo ? (
+                                  <p className="mt-0.5 text-[10.5px] font-semibold text-amber-800">
+                                    SMS Orange Money daté du {omInfo.formattedDateFr} à {omInfo.timeStr}
+                                  </p>
+                                ) : null}
                               </div>
                               <span className="font-bold text-slate-900 tabular">
                                 {formatXof(p.amountXof)}
                               </span>
                             </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                     </section>

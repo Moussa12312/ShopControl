@@ -16,6 +16,8 @@ import {
   DEFAULT_PAYMENT_METHODS,
   formatDateTimeInTimezone,
   formatXof,
+  parseOrangeMoneyReference,
+  ParsedOrangeMoneyReference,
   PLATFORM_MODULE_LABELS,
   PLATFORM_MODULES,
   PlatformModuleKey,
@@ -117,6 +119,7 @@ interface RenewalReq {
   amountXof: number;
   paymentMethodCode: string;
   reference: string;
+  orangeMoneyInfo?: ParsedOrangeMoneyReference | null;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   reviewNote: string | null;
   createdAt: string;
@@ -168,6 +171,13 @@ export default function AdminPlatformPage() {
 
   // Demandes d'activation / renouvellement d'abonnement
   const [renewals, setRenewals] = useState<RenewalReq[]>([]);
+  const [rejectModal, setRejectModal] = useState<{
+    id: string;
+    merchantName: string;
+    reference: string;
+    omSummary: string | null;
+    note: string;
+  } | null>(null);
 
   // Réponse ticket
   const [replyMap, setReplyMap] = useState<Record<string, string>>({});
@@ -304,18 +314,16 @@ export default function AdminPlatformPage() {
     }
   };
 
-  const handleReviewRenewal = async (id: string, decision: 'approve' | 'reject') => {
-    const note =
-      decision === 'reject'
-        ? (window.prompt('Motif du refus (visible par le commerçant) :') ?? '').trim()
-        : undefined;
-    if (decision === 'reject' && note === '') return;
+  const handleReviewRenewal = async (id: string, decision: 'approve' | 'reject', customNote?: string) => {
+    const note = decision === 'reject' ? (customNote ?? '').trim() : undefined;
+    if (decision === 'reject' && !note) return;
     setBusy(true);
     setMsg(null);
     setError(null);
     try {
       await apiFetch(`/admin/renewal-requests/${id}/${decision}`, { method: 'POST', body: { note } });
       setMsg(decision === 'approve' ? 'Abonnement activé et période prolongée.' : 'Demande refusée.');
+      setRejectModal(null);
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Traitement impossible.');
@@ -709,16 +717,46 @@ export default function AdminPlatformPage() {
                 <p className="mt-2 text-sm text-slate-500">Aucune demande.</p>
               ) : (
                 <ul className="mt-3 divide-y divide-slate-100">
-                  {renewals.slice(0, 20).map((r) => (
+                  {renewals.slice(0, 20).map((r) => {
+                    const omInfo =
+                      r.orangeMoneyInfo ??
+                      (r.paymentMethodCode === 'ORANGE_MONEY'
+                        ? parseOrangeMoneyReference(r.reference)
+                        : null);
+                    return (
                     <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm">
-                      <div className="min-w-0">
+                      <div className="min-w-0 space-y-1">
                         <p className="font-semibold text-slate-900">
                           {r.merchant.name} — {r.planCode} ({r.billingCycle}) · {r.amountXof.toLocaleString('fr-FR')} FCFA
                         </p>
                         <p className="text-xs text-slate-500">
-                          {r.paymentMethodCode} · réf. <span className="font-mono">{r.reference}</span> ·{' '}
-                          {r.merchant.phone} · {new Date(r.createdAt).toLocaleString('fr-FR')}
+                          {r.paymentMethodCode} · réf. <span className="font-mono font-semibold text-slate-800">{r.reference}</span> ·{' '}
+                          {r.merchant.phone} · soumis le {new Date(r.createdAt).toLocaleString('fr-FR')}
                         </p>
+                        {omInfo ? (
+                          <p
+                            className={`inline-flex flex-wrap items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                              omInfo.ageDays >= 2
+                                ? 'border-amber-300 bg-amber-50 text-amber-900'
+                                : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                            }`}
+                          >
+                            <span>
+                              Alerte date SMS Orange Money : paiement daté du{' '}
+                              <strong>{omInfo.formattedDateFr}</strong> à{' '}
+                              <strong>{omInfo.timeStr}</strong>
+                            </span>
+                            {omInfo.ageDays > 0 ? (
+                              <span className="rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-bold">
+                                il y a {omInfo.ageDays} j
+                              </span>
+                            ) : (
+                              <span className="rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-bold">
+                                aujourd’hui
+                              </span>
+                            )}
+                          </p>
+                        ) : null}
                         {r.reviewNote ? <p className="text-xs text-slate-600">Note : {r.reviewNote}</p> : null}
                       </div>
                       {r.status === 'PENDING' ? (
@@ -734,8 +772,18 @@ export default function AdminPlatformPage() {
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => void handleReviewRenewal(r.id, 'reject')}
-                            className="sc-btn-ghost text-xs disabled:opacity-50"
+                            onClick={() =>
+                              setRejectModal({
+                                id: r.id,
+                                merchantName: r.merchant.name,
+                                reference: r.reference,
+                                omSummary: omInfo
+                                  ? `Paiement Orange Money daté du ${omInfo.formattedDateFr} à ${omInfo.timeStr}${omInfo.ageDays > 0 ? ` (il y a ${omInfo.ageDays} j)` : ''}`
+                                  : null,
+                                note: '',
+                              })
+                            }
+                            className="sc-btn-ghost text-xs text-rose-700 hover:bg-rose-50 disabled:opacity-50"
                           >
                             Refuser
                           </button>
@@ -750,7 +798,8 @@ export default function AdminPlatformPage() {
                         </span>
                       )}
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               )}
             </section>
@@ -1136,6 +1185,65 @@ export default function AdminPlatformPage() {
                 </button>
                 <button type="submit" disabled={busy} className="sc-btn-primary w-full sm:w-auto">
                   Enregistrer
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : null}
+
+        {rejectModal ? (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleReviewRenewal(rejectModal.id, 'reject', rejectModal.note);
+              }}
+              className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-xl"
+            >
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900">
+                  Refuser la demande — {rejectModal.merchantName}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Réf. : <span className="font-mono font-bold">{rejectModal.reference}</span>
+                </p>
+                {rejectModal.omSummary ? (
+                  <p className="mt-1 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900">
+                    {rejectModal.omSummary}
+                  </p>
+                ) : null}
+              </div>
+
+              <div>
+                <label htmlFor="reject-note" className="block text-xs font-bold text-slate-700">
+                  Motif du refus (visible par le commerçant) *
+                </label>
+                <textarea
+                  id="reject-note"
+                  required
+                  rows={3}
+                  maxLength={300}
+                  value={rejectModal.note}
+                  onChange={(e) => setRejectModal({ ...rejectModal, note: e.target.value })}
+                  placeholder="Ex. SMS Orange Money non reçu sur notre numéro, ou référence datée d'un ancien paiement."
+                  className="sc-input mt-1 text-sm"
+                />
+              </div>
+
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setRejectModal(null)}
+                  className="sc-btn-ghost w-full sm:w-auto"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy || rejectModal.note.trim().length < 2}
+                  className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+                >
+                  {busy ? 'Envoi…' : 'Confirmer le refus'}
                 </button>
               </div>
             </form>

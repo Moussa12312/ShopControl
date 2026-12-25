@@ -9,6 +9,7 @@ import {
   SUBSCRIPTION_PAYMENT_METHODS,
   SubscriptionBillingCycle,
   SubscriptionPaymentMethod,
+  validateOrangeMoneyReference,
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { AppShell } from '@/components/layout/AppShell';
@@ -135,15 +136,36 @@ export default function OwnerSubscriptionPage() {
     }
   }, [selectedPlan, billingCycle, allowedCycles]);
 
+  const omCheck = useMemo(
+    () =>
+      method === 'ORANGE_MONEY' && reference.trim().length > 0
+        ? validateOrangeMoneyReference(reference)
+        : null,
+    [method, reference],
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (method === 'ORANGE_MONEY') {
+      const check = validateOrangeMoneyReference(reference);
+      if (!check.valid) {
+        setError(check.error);
+        return;
+      }
+    }
     setBusy(true);
     setError(null);
     setSuccess(null);
     try {
       await apiFetch('/merchant/subscription/renew', {
         method: 'POST',
-        body: { planCode, billingCycle, paymentMethodCode: method, reference: reference.trim() },
+        body: {
+          planCode,
+          billingCycle,
+          paymentMethodCode: method,
+          reference:
+            method === 'ORANGE_MONEY' && omCheck?.valid ? omCheck.normalized : reference.trim(),
+        },
       });
       setReference('');
       setSuccess('Demande envoyée. Votre compte sera activé dès que le paiement aura été vérifié.');
@@ -359,10 +381,34 @@ export default function OwnerSubscriptionPage() {
                     minLength={4}
                     maxLength={120}
                     value={reference}
-                    onChange={(e) => setReference(e.target.value)}
-                    placeholder="ex. OM261119.123456"
+                    onChange={(e) =>
+                      setReference(
+                        method === 'ORANGE_MONEY' ? e.target.value.toUpperCase() : e.target.value,
+                      )
+                    }
+                    placeholder={
+                      method === 'ORANGE_MONEY' ? 'ex. PP261205.0831.B20963' : 'ex. W-9283748291'
+                    }
                     className="sc-input mt-1 font-mono"
                   />
+                  {method === 'ORANGE_MONEY' ? (
+                    omCheck ? (
+                      omCheck.valid ? (
+                        <p className="mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                          ✓ Format valide — Paiement du <strong>{omCheck.formattedDateFr}</strong> à{' '}
+                          <strong>{omCheck.timeStr}</strong>
+                        </p>
+                      ) : (
+                        <p className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">
+                          {omCheck.error}
+                        </p>
+                      )
+                    ) : (
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Format SMS : 2 lettres + AAMMJJ.HHMM.1 lettre + 5 chiffres (ex. PP261205.0831.B20963).
+                      </p>
+                    )
+                  ) : null}
                 </div>
               </div>
 
@@ -374,7 +420,12 @@ export default function OwnerSubscriptionPage() {
 
               <button
                 type="submit"
-                disabled={busy || pending || reference.trim().length < 4}
+                disabled={
+                  busy ||
+                  pending ||
+                  reference.trim().length < 4 ||
+                  (method === 'ORANGE_MONEY' && (!omCheck || !omCheck.valid))
+                }
                 className="sc-hero-btn-primary w-full justify-center disabled:opacity-50 sm:w-auto"
               >
                 {pending ? 'Demande en cours de vérification' : busy ? 'Envoi…' : 'Envoyer ma demande'}

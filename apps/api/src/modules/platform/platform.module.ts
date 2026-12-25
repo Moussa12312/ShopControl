@@ -23,6 +23,7 @@ import {
   createAnnouncementSchema,
   createPlatformExpenseSchema,
   createSupportTicketSchema,
+  parseOrangeMoneyReference,
   PLATFORM_MODULES,
   recordPlatformPaymentSchema,
   replySupportTicketSchema,
@@ -32,6 +33,7 @@ import {
   updatePlatformPlanConfigSchema,
   updateSupportTicketStatusSchema,
   upsertSubscriptionSchema,
+  validateOrangeMoneyReference,
 } from '@shopcontrol/shared';
 import { AllowSuspendedWrite, CurrentUser, Public, Roles } from '../../common/auth/auth.decorators';
 import { AuthenticatedUser, RequestWithAuth } from '../../common/auth/request-context.types';
@@ -506,6 +508,36 @@ export class PlatformService {
       });
     }
 
+    const methodCode = (input.paymentMethodCode || '').trim().toUpperCase();
+    let normalizedRef = (input.reference || '').trim();
+    const omCheck = methodCode === 'ORANGE_MONEY' ? validateOrangeMoneyReference(normalizedRef) : null;
+    if (omCheck && !omCheck.valid) {
+      throw new BadRequestException({
+        code: 'INVALID_ORANGE_MONEY_REFERENCE',
+        message: omCheck.error,
+      });
+    }
+    if (omCheck?.valid) {
+      normalizedRef = omCheck.normalized;
+    }
+
+    const [dupReq, dupPaid] = await Promise.all([
+      this.controlPrisma.subscriptionRenewalRequest.findFirst({
+        where: { reference: { equals: normalizedRef, mode: 'insensitive' } },
+        select: { id: true },
+      }),
+      this.controlPrisma.platformPayment.findFirst({
+        where: { reference: { equals: normalizedRef, mode: 'insensitive' } },
+        select: { id: true },
+      }),
+    ]);
+    if (dupReq || dupPaid) {
+      throw new ConflictException({
+        code: 'DUPLICATE_PAYMENT_REFERENCE',
+        message: 'Cette référence de transfert a déjà été utilisée.',
+      });
+    }
+
     // Le montant est TOUJOURS recalculé côté serveur à partir de la grille tarifaire.
     const amountXof = this.cyclePrice(plan, cycle);
     let created;
@@ -516,8 +548,8 @@ export class PlatformService {
           planCode,
           billingCycle: cycle,
           amountXof,
-          paymentMethodCode: input.paymentMethodCode,
-          reference: input.reference,
+          paymentMethodCode: methodCode,
+          reference: normalizedRef,
           requestedByUserId: actor.userId,
         },
       });
@@ -538,7 +570,7 @@ export class PlatformService {
       action: 'SUBSCRIPTION_RENEWAL_REQUESTED',
       entityType: 'SubscriptionRenewalRequest',
       entityId: created.id,
-      afterData: { planCode, billingCycle: cycle, amountXof, paymentMethodCode: input.paymentMethodCode },
+      afterData: { planCode, billingCycle: cycle, amountXof, paymentMethodCode: methodCode, reference: normalizedRef },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
       correlationId: meta.correlationId,
@@ -548,14 +580,18 @@ export class PlatformService {
       where: { role: 'SUPER_ADMIN', isActive: true },
       select: { id: true },
     });
+    const omDateNotice =
+      omCheck && omCheck.valid
+        ? ` · Paiement daté du ${omCheck.formattedDateFr} à ${omCheck.timeStr}${omCheck.ageDays > 0 ? ` (il y a ${omCheck.ageDays} j)` : ''} — à vérifier avant validation`
+        : '';
     for (const a of admins) {
       await this.notificationsService.create({
         merchantId: actor.merchantId,
         recipientUserId: a.id,
         type: 'PLATFORM',
-        priority: 'WARNING',
+        priority: omCheck && omCheck.valid && omCheck.ageDays >= 3 ? 'URGENT' : 'WARNING',
         title: 'Demande d’activation d’abonnement',
-        message: `${actor.fullName} — ${amountXof} FCFA (${input.paymentMethodCode}), réf. ${input.reference}. À vérifier.`,
+        message: `${actor.fullName} — ${amountXof} FCFA (${methodCode}), réf. ${normalizedRef}${omDateNotice}.`,
         targetPath: '/admin/platform',
       });
     }
@@ -571,6 +607,10 @@ export class PlatformService {
     });
     return items.map((r) => ({
       ...r,
+      orangeMoneyInfo:
+        r.paymentMethodCode?.toUpperCase() === 'ORANGE_MONEY'
+          ? parseOrangeMoneyReference(r.reference)
+          : null,
       reviewedAt: r.reviewedAt?.toISOString() ?? null,
       createdAt: r.createdAt.toISOString(),
     }));

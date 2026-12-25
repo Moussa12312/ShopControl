@@ -10,6 +10,7 @@ import { PERMISSION_KEYS } from './permissions';
 import { SUBSCRIPTION_BILLING_CYCLES, SUBSCRIPTION_PLANS } from './platform.enums';
 import { deliveryConfigSchema, receiptSettingsSchema } from './platform.schemas';
 import { businessProfileSchema, SHOP_TYPES } from './shop-profiles';
+import { validateOrangeMoneyReference } from './orange-money';
 
 const strongPasswordSchema = z
   .string()
@@ -363,6 +364,17 @@ export const registerMerchantSchema = z.object({
     .max(120),
   referralCode: z.string().trim().max(40).optional(),
   deviceName: z.string().trim().max(100).optional(),
+}).superRefine((data, ctx) => {
+  if (data.subscriptionPaymentMethod === 'ORANGE_MONEY') {
+    const check = validateOrangeMoneyReference(data.subscriptionPaymentReference);
+    if (!check.valid) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['subscriptionPaymentReference'],
+        message: check.error,
+      });
+    }
+  }
 });
 
 export type RegisterMerchantInput = z.infer<typeof registerMerchantSchema>;

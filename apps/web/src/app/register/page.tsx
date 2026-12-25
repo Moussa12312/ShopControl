@@ -31,6 +31,7 @@ import {
   SubscriptionBillingCycle,
   SubscriptionPaymentMethod,
   SubscriptionPlan,
+  validateOrangeMoneyReference,
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/components/providers/AuthProvider';
@@ -194,6 +195,11 @@ export default function RegisterMerchantPage() {
     : visibleCycles[0] || 'MONTHLY';
   const activePriceXof = selectedPlan ? priceForCycle(selectedPlan, activeCycle) : 0;
   const trialDays = selectedPlan?.trialDays ?? 7;
+  const omCheck =
+    form.subscriptionPaymentMethod === 'ORANGE_MONEY' &&
+    form.subscriptionPaymentReference.trim().length > 0
+      ? validateOrangeMoneyReference(form.subscriptionPaymentReference)
+      : null;
 
   const toggleShopPaymentMethod = (code: ShopPaymentCode) => {
     setForm((prev) => {
@@ -243,6 +249,13 @@ export default function RegisterMerchantPage() {
         'Veuillez saisir la référence de votre paiement d’abonnement pour valider votre inscription.',
       );
       return;
+    }
+    if (form.subscriptionPaymentMethod === 'ORANGE_MONEY') {
+      const check = validateOrangeMoneyReference(form.subscriptionPaymentReference);
+      if (!check.valid) {
+        setError(check.error);
+        return;
+      }
     }
     setStep(3);
     scrollToTop();
@@ -296,7 +309,10 @@ export default function RegisterMerchantPage() {
           billingCycle: activeCycle,
           startFreeTrial: false,
           subscriptionPaymentMethod: form.subscriptionPaymentMethod,
-          subscriptionPaymentReference: form.subscriptionPaymentReference.trim(),
+          subscriptionPaymentReference:
+            form.subscriptionPaymentMethod === 'ORANGE_MONEY' && omCheck?.valid
+              ? omCheck.normalized
+              : form.subscriptionPaymentReference.trim(),
           referralCode: referralCode.trim() || undefined,
           deviceName: typeof navigator !== 'undefined' ? navigator.platform : 'Navigateur',
         },
@@ -716,18 +732,49 @@ export default function RegisterMerchantPage() {
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-700">
-                Référence de transaction / transfert Mobile Money ou Virement *
+                {form.subscriptionPaymentMethod === 'ORANGE_MONEY'
+                  ? 'Référence SMS Orange Money (ex. PP261205.0831.B20963) *'
+                  : 'Référence de transaction / transfert Mobile Money ou Virement *'}
               </label>
               <input
                 required
                 minLength={3}
                 value={form.subscriptionPaymentReference}
                 onChange={(e) =>
-                  setForm({ ...form, subscriptionPaymentReference: e.target.value })
+                  setForm({
+                    ...form,
+                    subscriptionPaymentReference:
+                      form.subscriptionPaymentMethod === 'ORANGE_MONEY'
+                        ? e.target.value.toUpperCase()
+                        : e.target.value,
+                  })
                 }
-                placeholder="Ex. Réf SMS Orange Money / Wave…"
+                placeholder={
+                  form.subscriptionPaymentMethod === 'ORANGE_MONEY'
+                    ? 'Ex. PP261205.0831.B20963'
+                    : 'Ex. Réf SMS Wave / Moov / Virement…'
+                }
                 className="sc-input mt-1 bg-white py-2 text-xs font-mono"
               />
+              {form.subscriptionPaymentMethod === 'ORANGE_MONEY' ? (
+                omCheck ? (
+                  omCheck.valid ? (
+                    <p className="mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
+                      ✓ Format Orange Money valide — Paiement du{' '}
+                      <strong>{omCheck.formattedDateFr}</strong> à{' '}
+                      <strong>{omCheck.timeStr}</strong> (code {omCheck.randomSuffix}).
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700">
+                      {omCheck.error}
+                    </p>
+                  )
+                ) : (
+                  <p className="mt-1 text-[10.5px] text-slate-500">
+                    Format attendu sur votre SMS : <span className="font-mono font-semibold">2 lettres + AAMMJJ.HHMM.1 lettre + 5 chiffres</span> (ex. <span className="font-mono">PP261205.0831.B20963</span>).
+                  </p>
+                )
+              ) : null}
             </div>
           </div>
 

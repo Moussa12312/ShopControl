@@ -28,6 +28,7 @@ import {
   SubscriptionPlan,
   TenantStatus,
   UserRole,
+  validateOrangeMoneyReference,
 } from '@shopcontrol/shared';
 import { getEnv } from '../../common/config/env.config';
 import { ControlPrismaService } from '../../common/database/control-prisma.service';
@@ -172,7 +173,8 @@ export class AuthService {
           : planConfig.monthlyPriceXof;
 
     const trialDays = Math.max(0, planConfig.trialDays ?? 7);
-    const paymentRef = input.subscriptionPaymentReference?.trim();
+    const selectedMethod = input.subscriptionPaymentMethod || 'ORANGE_MONEY';
+    let paymentRef = input.subscriptionPaymentReference?.trim() || '';
     if (!paymentRef || paymentRef.length < 3) {
       throw new BadRequestException({
         code: 'PAYMENT_REFERENCE_REQUIRED',
@@ -180,11 +182,29 @@ export class AuthService {
       });
     }
 
-    const dupRef = await this.controlPrisma.subscriptionRenewalRequest.findFirst({
-      where: { reference: paymentRef },
-      select: { id: true },
-    });
-    if (dupRef) {
+    const omCheck =
+      selectedMethod === 'ORANGE_MONEY' ? validateOrangeMoneyReference(paymentRef) : null;
+    if (omCheck && !omCheck.valid) {
+      throw new BadRequestException({
+        code: 'INVALID_ORANGE_MONEY_REFERENCE',
+        message: omCheck.error,
+      });
+    }
+    if (omCheck?.valid) {
+      paymentRef = omCheck.normalized;
+    }
+
+    const [dupRef, dupPaid] = await Promise.all([
+      this.controlPrisma.subscriptionRenewalRequest.findFirst({
+        where: { reference: { equals: paymentRef, mode: 'insensitive' } },
+        select: { id: true },
+      }),
+      this.controlPrisma.platformPayment.findFirst({
+        where: { reference: { equals: paymentRef, mode: 'insensitive' } },
+        select: { id: true },
+      }),
+    ]);
+    if (dupRef || dupPaid) {
       throw new ConflictException({
         code: 'DUPLICATE_PAYMENT_REFERENCE',
         message: 'Cette référence de transaction a déjà été soumise.',
@@ -196,7 +216,6 @@ export class AuthService {
     const isFreeTrial = false;
     const nowMs = Date.now();
     const nowDate = new Date(nowMs);
-    const selectedMethod = input.subscriptionPaymentMethod || 'ORANGE_MONEY';
 
     const { merchant, owner, initialPaidPaymentId } = await this.controlPrisma.$transaction(async (tx) => {
       const m = await tx.merchant.create({
@@ -348,14 +367,18 @@ export class AuthService {
       select: { id: true },
     });
     const billingSummary = `${priceXof.toLocaleString('fr-FR')} FCFA · ${SUBSCRIPTION_BILLING_CYCLE_LABELS[chosenCycle]} (${SUBSCRIPTION_PAYMENT_METHOD_LABELS[selectedMethod]} · réf. ${paymentRef})`;
+    const omDateNotice =
+      omCheck && omCheck.valid
+        ? ` · Paiement daté du ${omCheck.formattedDateFr} à ${omCheck.timeStr}${omCheck.ageDays > 0 ? ` (il y a ${omCheck.ageDays} j)` : ''} — vérifiez le SMS avant validation`
+        : '';
     for (const admin of admins) {
       await this.notificationsService.create({
         merchantId: merchant.id,
         recipientUserId: admin.id,
         type: 'PLATFORM',
-        priority: 'WARNING',
+        priority: omCheck && omCheck.valid && omCheck.ageDays >= 3 ? 'URGENT' : 'WARNING',
         title: `Paiement initial à valider : ${input.shopName.trim()}`,
-        message: `${owner.fullName} (${owner.email}) — ${SUBSCRIPTION_PLAN_LABELS[planCode]} · ${billingSummary}.`,
+        message: `${owner.fullName} (${owner.email}) — ${SUBSCRIPTION_PLAN_LABELS[planCode]} · ${billingSummary}${omDateNotice}.`,
         targetPath: '/admin/platform',
       });
     }
