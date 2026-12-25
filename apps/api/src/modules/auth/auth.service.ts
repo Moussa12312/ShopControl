@@ -256,7 +256,7 @@ export class AuthService {
           trialEndsAt: null,
           guaranteeEndsAt: null,
           currentPeriodEnd: nowDate,
-          autoSuspendGraceDays: 7,
+          autoSuspendGraceDays: 4,
         },
       });
 

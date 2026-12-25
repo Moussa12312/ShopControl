@@ -290,7 +290,7 @@ export class PlatformService {
           maxAgentsPerShop: 10,
           enabledModules: [...PLATFORM_MODULES] as object,
           currentPeriodEnd: nextMonth,
-          autoSuspendGraceDays: 7,
+          autoSuspendGraceDays: 4,
         },
       });
     }
@@ -342,7 +342,7 @@ export class PlatformService {
         maxAgentsPerShop: input.maxAgentsPerShop,
         enabledModules: input.enabledModules as object,
         currentPeriodEnd: periodEnd,
-        autoSuspendGraceDays: input.autoSuspendGraceDays ?? 7,
+        autoSuspendGraceDays: input.autoSuspendGraceDays ?? 4,
       },
       update: {
         planCode: input.planCode,
@@ -353,7 +353,7 @@ export class PlatformService {
         maxAgentsPerShop: input.maxAgentsPerShop,
         enabledModules: input.enabledModules as object,
         currentPeriodEnd: periodEnd,
-        autoSuspendGraceDays: input.autoSuspendGraceDays ?? 7,
+        autoSuspendGraceDays: input.autoSuspendGraceDays ?? 4,
       },
     });
 
@@ -705,7 +705,7 @@ export class PlatformService {
             currentPeriodEnd: newEnd,
             trialEndsAt,
             guaranteeEndsAt,
-            autoSuspendGraceDays: 7,
+            autoSuspendGraceDays: 4,
           },
         });
       }

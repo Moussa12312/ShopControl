@@ -84,6 +84,24 @@ export class BillingJobsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /** Passe un marchand en statut SUSPENDED et notifie ses propriétaires une fois par fenêtre. */
+  private async suspendOverdueMerchant(merchantId: string, graceEnd?: Date): Promise<void> {
+    await this.controlPrisma.merchant.update({
+      where: { id: merchantId },
+      data: {
+        status: 'SUSPENDED',
+        statusReason: 'Abonnement impayé : délai de grâce dépassé',
+        ...(graceEnd ? { gracePeriodEndsAt: graceEnd } : {}),
+      },
+    });
+    await this.notifyOwnersOnce(merchantId, {
+      title: 'Compte suspendu',
+      message:
+        'Votre compte est en lecture seule. Soumettez votre paiement (avec la référence du transfert) pour le réactiver.',
+      priority: 'URGENT',
+    });
+  }
+
   async runSubscriptionLifecycle(): Promise<void> {
     const now = new Date();
     const subs = await this.controlPrisma.merchantSubscription.findMany({
@@ -99,35 +117,30 @@ export class BillingJobsService implements OnModuleInit, OnModuleDestroy {
 
       if (m.status === 'ACTIVE' && end <= now) {
         const graceEnd = new Date(end.getTime() + sub.autoSuspendGraceDays * DAY_MS);
-        await this.controlPrisma.merchant.update({
-          where: { id: m.id },
-          data: {
-            status: 'PAST_DUE',
-            statusReason: `${label} arrivé à échéance`,
-            gracePeriodEndsAt: graceEnd,
-          },
-        });
-        await this.notifyOwnersOnce(m.id, {
-          title: `${label} terminé`,
-          message: `Renouvelez avant le ${fmtDate(graceEnd)} pour éviter la suspension de votre compte (lecture seule).`,
-          priority: 'URGENT',
-        });
+        if (graceEnd <= now) {
+          await this.suspendOverdueMerchant(m.id, graceEnd);
+        } else {
+          await this.controlPrisma.merchant.update({
+            where: { id: m.id },
+            data: {
+              status: 'PAST_DUE',
+              statusReason: `${label} arrivé à échéance`,
+              gracePeriodEndsAt: graceEnd,
+            },
+          });
+          await this.notifyOwnersOnce(m.id, {
+            title: `${label} terminé`,
+            message: `Renouvelez avant le ${fmtDate(graceEnd)} pour éviter la suspension de votre compte (lecture seule).`,
+            priority: 'URGENT',
+          });
+        }
         continue;
       }
 
       if (m.status === 'PAST_DUE') {
         const graceEnd = m.gracePeriodEndsAt ?? new Date(end.getTime() + sub.autoSuspendGraceDays * DAY_MS);
         if (graceEnd <= now) {
-          await this.controlPrisma.merchant.update({
-            where: { id: m.id },
-            data: { status: 'SUSPENDED', statusReason: 'Abonnement impayé : délai de grâce dépassé' },
-          });
-          await this.notifyOwnersOnce(m.id, {
-            title: 'Compte suspendu',
-            message:
-              'Votre compte est en lecture seule. Soumettez votre paiement (avec la référence du transfert) pour le réactiver.',
-            priority: 'URGENT',
-          });
+          await this.suspendOverdueMerchant(m.id);
         } else {
           await this.notifyOwnersOnce(m.id, {
             title: 'Abonnement impayé',
@@ -146,6 +159,19 @@ export class BillingJobsService implements OnModuleInit, OnModuleDestroy {
           priority: daysLeft <= 1 ? 'URGENT' : 'WARNING',
         });
       }
+    }
+
+    // Rattrapage pour les marchands passés manuellement en PAST_DUE sans ligne d'abonnement
+    const orphanPastDue = await this.controlPrisma.merchant.findMany({
+      where: {
+        status: 'PAST_DUE',
+        gracePeriodEndsAt: { not: null, lte: now },
+        subscription: null,
+      },
+      select: { id: true },
+    });
+    for (const orphan of orphanPastDue) {
+      await this.suspendOverdueMerchant(orphan.id);
     }
   }
 

@@ -14,6 +14,7 @@ echo "[2/5] Compilation de la nouvelle image shopcontrol-shopcontrol_app (les bo
 docker build --network=host -t shopcontrol-shopcontrol_app /opt/shopcontrol
 
 echo "[3/5] Pré-migration Control Plane & Boutiques à chaud pendant que l'ancien conteneur sert encore..."
+docker compose -f docker-compose.contabo.yml up -d shopcontrol_postgres shopcontrol_redis
 docker compose -f docker-compose.contabo.yml run --rm --no-deps --entrypoint sh shopcontrol_app -c \
   "cd /app/apps/api && npx prisma migrate deploy --schema=prisma/control/schema.prisma && node dist/prisma/shop/migrate-all-shops.js"
 

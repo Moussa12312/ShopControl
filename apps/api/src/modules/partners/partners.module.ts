@@ -647,7 +647,7 @@ export class PartnersService implements OnModuleInit, OnModuleDestroy {
           enabledModules: [...PLATFORM_MODULES] as object,
           trialEndsAt,
           currentPeriodEnd: trialEndsAt,
-          autoSuspendGraceDays: 7,
+          autoSuspendGraceDays: 4,
         },
       });
 

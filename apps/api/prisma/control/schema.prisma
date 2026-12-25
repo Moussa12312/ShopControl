@@ -465,7 +465,7 @@ model MerchantSubscription {
   refundReference      String?   @map("refund_reference") @db.VarChar(120)
   refundedAt           DateTime? @map("refunded_at") @db.Timestamptz(6)
   refundedByUserId     String?   @map("refunded_by_user_id") @db.Uuid
-  autoSuspendGraceDays Int       @default(7) @map("auto_suspend_grace_days")
+  autoSuspendGraceDays Int       @default(4) @map("auto_suspend_grace_days")
   updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)

@@ -272,7 +272,7 @@ export const upsertSubscriptionSchema = z.object({
   maxAgentsPerShop: z.number().int().min(1).max(100),
   enabledModules: z.array(z.enum(PLATFORM_MODULES)).min(1),
   currentPeriodEnd: z.string().datetime().optional(),
-  autoSuspendGraceDays: z.number().int().min(1).max(60).default(7),
+  autoSuspendGraceDays: z.number().int().min(1).max(60).default(4),
 });
 
 export const recordPlatformPaymentSchema = z.object({

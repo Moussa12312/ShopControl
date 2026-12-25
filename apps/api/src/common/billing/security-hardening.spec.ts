@@ -5,6 +5,7 @@ import {
   assertShopQuotaAvailable,
 } from './subscription-quota.util';
 import { AnalyticsService, canReadShopMargins } from '../../modules/analytics/analytics.module';
+import { BillingJobsService } from '../../modules/billing/billing-jobs.module';
 import { cancelOrderByTokenSchema } from '../../modules/orders/orders.module';
 import { PlatformService } from '../../modules/platform/platform.module';
 import { AuthenticatedUser } from '../auth/request-context.types';
@@ -308,6 +309,68 @@ describe('Durcissement sécurité & quotas SaaS (Quotas, Analytics, Renouvelleme
         recipientUserId: 'admin-1',
         priority: 'URGENT',
         message: expect.stringContaining('05/12/2026 à 08:31'),
+      }),
+    );
+  });
+
+  it('applique la grâce de 4 jours puis suspend immédiatement tout compte impayé au-delà de 4 jours', async () => {
+    const now = Date.now();
+    const dayMs = 86_400_000;
+    const merchantUpdate = jest.fn(async () => ({}));
+
+    const controlPrisma = {
+      merchantSubscription: {
+        findMany: jest.fn(async () => [
+          {
+            merchantId: 'merch-grace',
+            trialEndsAt: null,
+            currentPeriodEnd: new Date(now - 2 * dayMs),
+            autoSuspendGraceDays: 4,
+            merchant: { id: 'merch-grace', status: 'ACTIVE', gracePeriodEndsAt: null },
+          },
+          {
+            merchantId: 'merch-overdue',
+            trialEndsAt: null,
+            currentPeriodEnd: new Date(now - 5 * dayMs),
+            autoSuspendGraceDays: 4,
+            merchant: { id: 'merch-overdue', status: 'ACTIVE', gracePeriodEndsAt: null },
+          },
+        ]),
+      },
+      merchant: {
+        update: merchantUpdate,
+        findMany: jest.fn(async () => [{ id: 'merch-orphan-overdue' }]),
+      },
+      notification: {
+        findFirst: jest.fn(async () => null),
+      },
+    };
+
+    const jobs = new BillingJobsService(
+      controlPrisma as any,
+      {} as any,
+      { notifyMerchantOwners: jest.fn(async () => ({})) } as any,
+      {} as any,
+    );
+
+    await jobs.runSubscriptionLifecycle();
+
+    expect(merchantUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'merch-grace' },
+        data: expect.objectContaining({ status: 'PAST_DUE' }),
+      }),
+    );
+    expect(merchantUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'merch-overdue' },
+        data: expect.objectContaining({ status: 'SUSPENDED' }),
+      }),
+    );
+    expect(merchantUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'merch-orphan-overdue' },
+        data: expect.objectContaining({ status: 'SUSPENDED' }),
       }),
     );
   });
