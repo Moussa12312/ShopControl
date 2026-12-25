@@ -1,5 +1,5 @@
-const CACHE_NAME = 'shopcontrol-shell-v26';
-const STATIC_CACHE_NAME = 'shopcontrol-static-v26';
+const CACHE_NAME = 'shopcontrol-shell-v27';
+const STATIC_CACHE_NAME = 'shopcontrol-static-v27';
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {

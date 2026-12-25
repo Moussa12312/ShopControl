@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.shopcontrol.app",
+      "sha256_cert_fingerprints": [
+        "59:F3:08:F1:E9:6A:33:79:94:8A:1D:9C:36:F5:D6:70:CA:B2:DF:E9:03:62:62:AF:8A:43:50:E4:73:BD:4D:D9"
+      ]
+    }
+  }
+]

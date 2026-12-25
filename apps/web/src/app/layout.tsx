@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { NetworkStatusProvider } from '@/components/providers/NetworkStatusProvider';
 import { AuthProvider } from '@/components/providers/AuthProvider';
+import { PwaInstallProvider } from '@/components/pwa/PwaInstallProvider';
 
 export const metadata: Metadata = {
   title: 'Gestion Commerciale & Vitrine QR — Chakir’s Entreprise',
@@ -26,8 +27,6 @@ export const viewport: Viewport = {
   themeColor: '#0C2221',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: 'cover',
 };
 
@@ -44,7 +43,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-screen font-sans text-sm leading-relaxed">
         <NetworkStatusProvider>
-          <AuthProvider>{children}</AuthProvider>
+          <PwaInstallProvider>
+            <AuthProvider>{children}</AuthProvider>
+          </PwaInstallProvider>
         </NetworkStatusProvider>
       </body>
     </html>

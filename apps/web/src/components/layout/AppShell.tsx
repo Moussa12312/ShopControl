@@ -57,6 +57,7 @@ import {
   syncOrEnsurePushSubscription,
 } from '@/lib/push-notifications';
 import { OwnerWorkspaceMode, useAuth } from '@/components/providers/AuthProvider';
+import { InstallAppActions, usePwaInstall } from '@/components/pwa/PwaInstallProvider';
 import { AccessDeniedState, LoadingSkeleton } from '@/components/ui/StateViews';
 
 interface NavItem {
@@ -219,6 +220,7 @@ export function AppShell({
     setSupportGrantId,
     logout,
   } = useAuth();
+  const { openIosGuide } = usePwaInstall();
 
   // Obligation de modifier le mot de passe provisoire dès la première connexion (boutiques créées par partenaire/admin)
   useEffect(() => {
@@ -428,6 +430,7 @@ export function AppShell({
         setPushFeedback('Permission refusée dans votre navigateur.');
       } else if (res.status === 'ios_install_required') {
         setPushFeedback('Sur iPhone : ajoutez l’app sur l’écran d’accueil pour recevoir les alertes.');
+        openIosGuide();
       } else if (res.status === 'unsupported') {
         setPushFeedback('Ce navigateur ne supporte pas encore les alertes Web Push (utilisez HTTPS).');
       }
@@ -1023,6 +1026,9 @@ export function AppShell({
             )}
           </button>
 
+          {/* Bouton direct App Mobile (APK Android / Ajouter sur iPhone) */}
+          {showLabels ? <InstallAppActions variant="sidebar" /> : null}
+
           {/* Signe propulsé par Chakir's Entreprise tout en bas du sidebar */}
           {showLabels ? (
             <div className="mt-1.5 px-1 text-center text-[10px] text-white/35">
@@ -1514,6 +1520,14 @@ export function AppShell({
                     className="rounded-full bg-limeglow-400 px-3 py-1 text-[11px] font-extrabold text-forest-950 hover:bg-limeglow-300 disabled:opacity-60"
                   >
                     {pushBusy ? 'Activation…' : 'Activer'}
+                  </button>
+                ) : pushStatus === 'ios_install_required' ? (
+                  <button
+                    type="button"
+                    onClick={openIosGuide}
+                    className="rounded-full bg-limeglow-400 px-3 py-1 text-[11px] font-extrabold text-forest-950 hover:bg-limeglow-300"
+                  >
+                    Ajouter à l’écran
                   </button>
                 ) : null}
                 <button

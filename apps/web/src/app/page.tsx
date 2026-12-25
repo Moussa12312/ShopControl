@@ -36,6 +36,7 @@ import {
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { InstallAppActions } from '@/components/pwa/PwaInstallProvider';
 
 interface PublicPlan {
   code: SubscriptionPlan;
@@ -282,6 +283,8 @@ export default function LandingPage() {
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
+
+              <InstallAppActions variant="hero" />
 
               <div className="flex flex-wrap gap-3 pt-2 text-xs text-emerald-200/85">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1">

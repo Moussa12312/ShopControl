@@ -27,10 +27,14 @@ coverage/
 .nyc_output/
 .pgdata-dev/
 .pgdata-contabo/
-uploads/
 /uploads/
 apps/api/uploads/
 *.zip
+
+# Android APK build cache & signing keys (keep apps/web/public/downloads/ShopControl.apk tracked for server deploy)
+android-app/build/
+*.jks
+*.keystore
 
 # OS & IDE
 .DS_Store

@@ -1,12 +1,16 @@
 {
+  "id": "/",
   "name": "ShopControl — Gestion Multi-Boutiques",
   "short_name": "ShopControl",
   "description": "Plateforme SaaS de gestion commerciale multi-boutiques avec mode comptoir résilient.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#ebf2ef",
   "theme_color": "#051413",
   "lang": "fr",
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/icon-192.png",
@@ -21,10 +25,16 @@
       "purpose": "any"
     },
     {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

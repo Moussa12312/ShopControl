@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowLeft, LogIn, Sparkles, Store } from 'lucide-react';
+import { InstallAppActions } from '@/components/pwa/PwaInstallProvider';
 
 export type AuthTabKey = 'login' | 'register' | 'partner';
 
@@ -149,6 +150,7 @@ export function AuthCenteredLayout({
           {/* Pied de page discret et cohérent */}
           <footer className="mt-5 space-y-3 text-center">
             {footer}
+            <InstallAppActions variant="compact" />
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-slate-500">
               <Link
                 href="/"
