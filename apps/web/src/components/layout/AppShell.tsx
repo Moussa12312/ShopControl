@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Crown,
   Gift, Database,
   Eye,
@@ -705,10 +706,16 @@ export function AppShell({
     .map((w) => w[0]?.toUpperCase())
     .join('') || 'B';
 
+  const isPendingVerification =
+    merchant?.status === 'SUSPENDED' &&
+    (merchant.hasPendingPaymentVerification !== undefined
+      ? merchant.hasPendingPaymentVerification
+      : (merchant.statusReason ?? '').toLowerCase().includes('en attente de validation'));
   const isSuspended =
-    merchant?.status === 'SUSPENDED' ||
-    merchant?.status === 'TERMINATED' ||
-    activeShop?.status === 'SUSPENDED';
+    !isPendingVerification &&
+    (merchant?.status === 'SUSPENDED' ||
+      merchant?.status === 'TERMINATED' ||
+      activeShop?.status === 'SUSPENDED');
   const isPastDue = merchant?.status === 'PAST_DUE';
   const visibleAnnouncements = announcements.filter((a) => !dismissedAnn.includes(a.id));
 
@@ -1574,13 +1581,30 @@ export function AppShell({
             </div>
           ) : null}
 
-          {isSuspended ? (
+          {isPendingVerification ? (
+            <Link
+              href="/owner/subscription"
+              role="status"
+              className="flex items-center justify-between gap-2 border-b border-amber-200/80 bg-amber-50/95 px-4 py-1.5 text-xs font-medium text-amber-900 transition hover:bg-amber-100/80 lg:px-6"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <Clock className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                <span className="truncate">
+                  En vérification de l’abonnement — accès en lecture seule en attendant la confirmation du paiement.
+                </span>
+              </span>
+              <span className="shrink-0 text-[11px] font-bold underline">Détails</span>
+            </Link>
+          ) : isSuspended ? (
             <div
               role="alert"
               className="flex items-center gap-2 bg-rose-600 px-4 py-2 text-xs font-semibold text-white lg:px-6"
             >
               <AlertTriangle className="h-4 w-4 shrink-0" />
-              <span>Lecture seule : ce compte ou cette boutique est suspendu(e).</span>
+              <span>
+                Lecture seule : ce compte ou cette boutique est suspendu(e)
+                {merchant?.statusReason ? ` — ${merchant.statusReason}` : '.'}
+              </span>
             </div>
           ) : isPastDue ? (
             <div

@@ -1082,6 +1082,14 @@ export class PlatformService {
       data: { status: 'REJECTED', reviewedByUserId: actor.userId, reviewedAt: new Date(), reviewNote: note ?? null },
     });
     if (claim.count !== 1) throw new ConflictException('Cette demande a déjà été traitée.');
+    await this.controlPrisma.merchant.updateMany({
+      where: { id: req.merchantId, status: 'SUSPENDED' },
+      data: {
+        statusReason: note?.trim()
+          ? `Paiement non validé : ${note.trim()}`
+          : 'Paiement non validé — soumettez une nouvelle référence.',
+      },
+    });
     await this.auditService.recordControl({
       merchantId: req.merchantId,
       actorUserId: actor.userId,

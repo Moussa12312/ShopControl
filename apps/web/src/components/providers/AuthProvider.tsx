@@ -31,6 +31,7 @@ export interface AuthMerchantSummary {
   gracePeriodEndsAt: string | null;
   currency: string;
   defaultTimezone: string;
+  hasPendingPaymentVerification?: boolean;
 }
 
 export interface AuthShopAccess {

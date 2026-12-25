@@ -841,12 +841,18 @@ export class AuthService {
       gracePeriodEndsAt: string | null;
       currency: string;
       defaultTimezone: string;
+      hasPendingPaymentVerification: boolean;
     } | null = null;
 
     if (user.merchantId) {
-      const m =
-        dbUser?.merchant ??
-        (await this.controlPrisma.merchant.findUnique({ where: { id: user.merchantId } }));
+      const [m, pendingCount] = await Promise.all([
+        dbUser?.merchant
+          ? Promise.resolve(dbUser.merchant)
+          : this.controlPrisma.merchant.findUnique({ where: { id: user.merchantId } }),
+        this.controlPrisma.subscriptionRenewalRequest.count({
+          where: { merchantId: user.merchantId, status: 'PENDING' },
+        }),
+      ]);
       if (m) {
         merchantSummary = {
           id: m.id,
@@ -856,6 +862,7 @@ export class AuthService {
           gracePeriodEndsAt: m.gracePeriodEndsAt?.toISOString() ?? null,
           currency: m.currency,
           defaultTimezone: m.defaultTimezone,
+          hasPendingPaymentVerification: pendingCount > 0,
         };
       }
     }
@@ -1068,6 +1075,12 @@ export class AuthService {
             }))
           : [];
 
+    const pendingPaymentCount = user.merchantId
+      ? await this.controlPrisma.subscriptionRenewalRequest.count({
+          where: { merchantId: user.merchantId, status: 'PENDING' },
+        })
+      : 0;
+
     return {
       requiresTwoFactor: false as const,
       accessToken,
@@ -1091,6 +1104,7 @@ export class AuthService {
             gracePeriodEndsAt: user.merchant.gracePeriodEndsAt?.toISOString() ?? null,
             currency: user.merchant.currency,
             defaultTimezone: user.merchant.defaultTimezone,
+            hasPendingPaymentVerification: pendingPaymentCount > 0,
           }
         : null,
       shops,

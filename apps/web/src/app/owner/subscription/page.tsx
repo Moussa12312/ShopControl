@@ -273,7 +273,8 @@ export default function OwnerSubscriptionPage() {
                   className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                     data.merchantStatus === 'ACTIVE'
                       ? 'bg-emerald-100 text-emerald-800'
-                      : data.merchantStatus === 'PAST_DUE'
+                      : data.merchantStatus === 'PAST_DUE' ||
+                          (data.merchantStatus === 'SUSPENDED' && pending)
                         ? 'bg-amber-100 text-amber-900'
                         : 'bg-red-100 text-red-800'
                   }`}
@@ -283,7 +284,9 @@ export default function OwnerSubscriptionPage() {
                     : data.merchantStatus === 'PAST_DUE'
                       ? 'Impayé'
                       : data.merchantStatus === 'SUSPENDED'
-                        ? 'Suspendu'
+                        ? pending
+                          ? 'En vérification'
+                          : 'Suspendu'
                         : 'Résilié'}
                 </span>
               </div>
@@ -303,12 +306,17 @@ export default function OwnerSubscriptionPage() {
                 </p>
               ) : null}
               {data.merchantStatus === 'SUSPENDED' ? (
-                <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                  {pending
-                    ? 'Paiement en cours de vérification par l’équipe ShopControl. Votre semaine d’essai et votre accès complet s’activeront dès confirmation.'
-                    : 'Compte suspendu : consultation et export uniquement. Soumettez votre paiement ci-dessous pour le réactiver.'}
-                </p>
+                pending ? (
+                  <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                    En vérification de l’abonnement — votre paiement est en cours de contrôle par l’équipe ShopControl. Votre accès complet s’activera dès confirmation.
+                  </p>
+                ) : (
+                  <p className="flex items-start gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-900">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                    Compte suspendu : consultation et export uniquement. Soumettez votre paiement ci-dessous pour le réactiver.
+                  </p>
+                )
               ) : null}
               {withinGuarantee && data.subscription.guaranteeEndsAt ? (
                 <p className="rounded-lg bg-emerald-50 p-3 text-xs font-semibold text-emerald-900">
