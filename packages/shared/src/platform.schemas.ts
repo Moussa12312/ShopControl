@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { SALE_PRICE_TIERS } from './commerce.schemas';
-import { validateSubscriptionPaymentReference } from './orange-money';
+import { resolveSubscriptionPaymentInput } from './orange-money';
 import {
   FULFILLMENT_MODES,
   ONLINE_ORDER_STATUSES,
@@ -298,19 +298,22 @@ export const requestSubscriptionRenewalSchema = z
         errorMap: () => ({ message: 'Choisissez Orange Money ou Wave.' }),
       }),
     ),
-    reference: z
-      .string()
-      .trim()
-      .min(4, 'La référence du transfert est obligatoire pour activer ou renouveler l’abonnement.')
-      .max(120),
+    reference: z.string().trim().max(120).optional().default(''),
+    paymentProofText: z.string().trim().max(800).optional(),
+    isExternalPayment: z.boolean().default(false),
   })
   .superRefine((data, ctx) => {
-    const check = validateSubscriptionPaymentReference(data.paymentMethodCode, data.reference);
-    if (!check.valid) {
+    const resolved = resolveSubscriptionPaymentInput({
+      methodCode: data.paymentMethodCode,
+      reference: data.reference,
+      rawSms: data.paymentProofText,
+      isExternalPayment: data.isExternalPayment,
+    });
+    if (!resolved.valid) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ['reference'],
-        message: check.error,
+        path: [resolved.field === 'sms' ? 'paymentProofText' : 'reference'],
+        message: resolved.error,
       });
     }
   });

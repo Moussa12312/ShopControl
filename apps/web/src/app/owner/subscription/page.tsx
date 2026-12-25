@@ -4,12 +4,12 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, CreditCard, XCircle } from 'lucide-react';
 import {
   formatXof,
+  resolveSubscriptionPaymentInput,
   SUBSCRIPTION_BILLING_CYCLE_LABELS,
   SUBSCRIPTION_PAYMENT_METHOD_LABELS,
   SUBSCRIPTION_PAYMENT_METHODS,
   SubscriptionBillingCycle,
   SubscriptionPaymentMethod,
-  validateSubscriptionPaymentReference,
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { AppShell } from '@/components/layout/AppShell';
@@ -97,6 +97,8 @@ export default function OwnerSubscriptionPage() {
   const [billingCycle, setBillingCycle] = useState<SubscriptionBillingCycle>('MONTHLY');
   const [method, setMethod] = useState<SubscriptionPaymentMethod>('ORANGE_MONEY');
   const [reference, setReference] = useState('');
+  const [paymentProofText, setPaymentProofText] = useState('');
+  const [isExternalPayment, setIsExternalPayment] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [refundPhone, setRefundPhone] = useState('');
@@ -139,15 +141,25 @@ export default function OwnerSubscriptionPage() {
 
   const refCheck = useMemo(
     () =>
-      reference.trim().length > 0
-        ? validateSubscriptionPaymentReference(method, reference)
+      reference.trim().length > 0 || paymentProofText.trim().length > 0
+        ? resolveSubscriptionPaymentInput({
+            methodCode: method,
+            reference,
+            rawSms: paymentProofText,
+            isExternalPayment,
+          })
         : null,
-    [method, reference],
+    [method, reference, paymentProofText, isExternalPayment],
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const check = validateSubscriptionPaymentReference(method, reference);
+    const check = resolveSubscriptionPaymentInput({
+      methodCode: method,
+      reference,
+      rawSms: paymentProofText,
+      isExternalPayment,
+    });
     if (!check.valid) {
       setError(check.error);
       return;
@@ -162,10 +174,14 @@ export default function OwnerSubscriptionPage() {
           planCode,
           billingCycle,
           paymentMethodCode: method,
-          reference: refCheck?.valid ? refCheck.normalized : reference.trim().toUpperCase(),
+          reference: check.normalizedReference,
+          paymentProofText: paymentProofText.trim() || undefined,
+          isExternalPayment,
         },
       });
       setReference('');
+      setPaymentProofText('');
+      setIsExternalPayment(false);
       setSuccess(
         res.autoActivated
           ? 'Paiement Orange Money reconnu : votre abonnement est activé immédiatement !'
@@ -375,41 +391,69 @@ export default function OwnerSubscriptionPage() {
                 </div>
                 <div>
                   <label htmlFor="sub-ref" className="block text-xs font-medium text-slate-700">
-                    Référence du transfert *
+                    Référence du transfert
                   </label>
                   <input
                     id="sub-ref"
-                    required
-                    minLength={4}
                     maxLength={120}
                     value={reference}
                     onChange={(e) => setReference(e.target.value.toUpperCase())}
                     placeholder={
-                      method === 'ORANGE_MONEY'
-                        ? 'ex. PP261205.0831.B20963'
-                        : 'ex. TXWYXYG6UUKGCR3FB'
+                      isExternalPayment
+                        ? 'ex. Réf kiosque / opérateur externe'
+                        : method === 'ORANGE_MONEY'
+                          ? 'ex. PP261205.0831.B20963'
+                          : 'ex. TXWYXYG6UUKGCR3FB'
                     }
                     className="sc-input mt-1 font-mono"
                   />
-                  {refCheck ? (
-                    refCheck.valid ? (
-                      <p className="mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
-                        ✓ Référence {SUBSCRIPTION_PAYMENT_METHOD_LABELS[method]} valide
-                      </p>
-                    ) : (
-                      <p className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">
-                        {refCheck.error}
-                      </p>
-                    )
-                  ) : (
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      {method === 'ORANGE_MONEY'
-                        ? 'Copiez la référence exacte reçue par SMS Orange Money (ex. PP261205.0831.B20963).'
-                        : 'Copiez l’identifiant exact de votre transfert Wave (ex. TXWYXYG6UUKGCR3FB).'}
-                    </p>
-                  )}
                 </div>
               </div>
+
+              <div>
+                <label htmlFor="sub-sms" className="block text-xs font-medium text-slate-700">
+                  Ou collez le SMS complet de la transaction
+                </label>
+                <textarea
+                  id="sub-sms"
+                  rows={2}
+                  maxLength={800}
+                  value={paymentProofText}
+                  onChange={(e) => setPaymentProofText(e.target.value)}
+                  placeholder="Collez ici tout le SMS de confirmation (remplir un des deux champs suffit)."
+                  className="sc-input mt-1 text-xs"
+                />
+              </div>
+
+              <label className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={isExternalPayment}
+                  onChange={(e) => setIsExternalPayment(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-brand-700"
+                />
+                <span>
+                  J’ai payé via un kiosque / agent ou un autre opérateur externe (validation manuelle requise)
+                </span>
+              </label>
+
+              {refCheck ? (
+                refCheck.valid ? (
+                  <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800">
+                    ✓ {refCheck.isExternalPayment
+                      ? 'Justificatif externe prêt pour envoi.'
+                      : `Référence ${SUBSCRIPTION_PAYMENT_METHOD_LABELS[method]} reconnue (${refCheck.normalizedReference}).`}
+                  </p>
+                ) : (
+                  <p className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700">
+                    {refCheck.error}
+                  </p>
+                )
+              ) : (
+                <p className="text-xs text-slate-500">
+                  Renseignez la référence ou collez le SMS complet reçu après paiement.
+                </p>
+              )}
 
               {selectedPlan ? (
                 <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-800">

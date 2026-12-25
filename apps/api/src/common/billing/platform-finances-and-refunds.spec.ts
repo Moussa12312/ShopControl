@@ -53,6 +53,7 @@ describe('Option 1 (Essai 7j remboursable), Résiliation & Finances SuperAdmin',
           amountXof: 25_000,
           isRefundedOrCancelled: false,
         }),
+        count: jest.fn().mockResolvedValue(1),
       },
       shop: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       subscriptionRenewalRequest: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
@@ -125,6 +126,7 @@ describe('Option 1 (Essai 7j remboursable), Résiliation & Finances SuperAdmin',
           amountXof: 150_000,
           isRefundedOrCancelled: false,
         }),
+        count: jest.fn().mockResolvedValue(1),
       },
       shop: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       subscriptionRenewalRequest: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
@@ -143,6 +145,61 @@ describe('Option 1 (Essai 7j remboursable), Résiliation & Finances SuperAdmin',
     );
 
     const res = await service.cancelMySubscription({ reason: 'Arrêt' }, ownerActor, {});
+    expect(res).toEqual({
+      ok: true,
+      refundEligible: false,
+      refundStatus: 'NON_REFUNDABLE',
+      refundAmountXof: 0,
+      refundAccountPhone: null,
+    });
+    expect(cancelCommissionMock).not.toHaveBeenCalled();
+  });
+
+  it('refuse le remboursement sur tout renouvellement (2e paiement ou plus), même si guaranteeEndsAt n’est pas dépassé', async () => {
+    const cancelCommissionMock = jest.fn();
+    const tx = {
+      merchant: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'merch-1',
+          name: 'Boutique Test',
+          phone: '+22370000001',
+          status: 'ACTIVE',
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      merchantSubscription: {
+        findUnique: jest.fn().mockResolvedValue({
+          merchantId: 'merch-1',
+          guaranteeEndsAt: new Date(Date.now() + 3 * 86_400_000),
+          cancelledAt: null,
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      platformPayment: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'pay-2',
+          amountXof: 25_000,
+          isRefundedOrCancelled: false,
+        }),
+        count: jest.fn().mockResolvedValue(2),
+      },
+      shop: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      subscriptionRenewalRequest: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    };
+
+    const controlPrisma = {
+      $transaction: jest.fn(async (cb: (client: typeof tx) => unknown) => cb(tx)),
+      user: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+
+    const service = new PlatformService(
+      controlPrisma as any,
+      { recordControl: jest.fn() } as any,
+      { create: jest.fn(), notifyMerchantOwners: jest.fn() } as any,
+      { cancelUnpaidCommissionForPaymentInTx: cancelCommissionMock } as any,
+    );
+
+    const res = await service.cancelMySubscription({ reason: 'Arrêt au 2e mois' }, ownerActor, {});
     expect(res).toEqual({
       ok: true,
       refundEligible: false,

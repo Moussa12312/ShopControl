@@ -120,6 +120,9 @@ interface RenewalReq {
   amountXof: number;
   paymentMethodCode: string;
   reference: string;
+  paymentProofText?: string | null;
+  isExternalPayment?: boolean;
+  smsAmountXof?: number | null;
   orangeMoneyInfo?: ParsedOrangeMoneyReference | null;
   status: 'PENDING' | 'AUTO_APPROVED' | 'APPROVED' | 'REJECTED';
   reviewNote: string | null;
@@ -756,11 +759,26 @@ export default function AdminPlatformPage() {
                               ⚡ ACTIVÉ AUTO — SMS À VÉRIFIER
                             </span>
                           ) : null}
+                          {r.isExternalPayment ? (
+                            <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-extrabold text-indigo-900">
+                              DÉPÔT KIOSQUE / EXTERNE
+                            </span>
+                          ) : null}
                         </div>
                         <p className="text-xs text-slate-500">
                           {r.paymentMethodCode} · réf. <span className="font-mono font-semibold text-slate-800">{r.reference}</span> ·{' '}
                           {r.merchant.phone} · soumis le {new Date(r.createdAt).toLocaleString('fr-FR')}
                         </p>
+                        {r.smsAmountXof != null && r.smsAmountXof !== r.amountXof ? (
+                          <p className="inline-flex items-center rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-800">
+                            ⚠️ Montant lu dans le SMS ({r.smsAmountXof.toLocaleString('fr-FR')} FCFA) différent de l’offre ({r.amountXof.toLocaleString('fr-FR')} FCFA) !
+                          </p>
+                        ) : null}
+                        {r.paymentProofText ? (
+                          <p className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700 break-words">
+                            <strong>SMS collé :</strong> {r.paymentProofText}
+                          </p>
+                        ) : null}
                         {omInfo ? (
                           <p
                             className={`inline-flex flex-wrap items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold ${

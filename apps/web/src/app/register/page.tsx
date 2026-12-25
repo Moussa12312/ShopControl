@@ -21,6 +21,7 @@ import {
   CATEGORY_SELLING_MODE_SPECS,
   formatXof,
   getSuggestedCategoriesForShopTypes,
+  resolveSubscriptionPaymentInput,
   SHOP_TYPE_SHORT_LABELS,
   ShopType,
   SUBSCRIPTION_BILLING_CYCLE_LABELS,
@@ -31,7 +32,6 @@ import {
   SubscriptionBillingCycle,
   SubscriptionPaymentMethod,
   SubscriptionPlan,
-  validateSubscriptionPaymentReference,
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/components/providers/AuthProvider';
@@ -112,6 +112,8 @@ export default function RegisterMerchantPage() {
     startFreeTrial: true,
     subscriptionPaymentMethod: 'ORANGE_MONEY' as SubscriptionPaymentMethod,
     subscriptionPaymentReference: '',
+    subscriptionPaymentSms: '',
+    isExternalPayment: false,
     // Étape 3 : Compte Propriétaire
     ownerFullName: '',
     ownerEmail: '',
@@ -195,13 +197,17 @@ export default function RegisterMerchantPage() {
     : visibleCycles[0] || 'MONTHLY';
   const activePriceXof = selectedPlan ? priceForCycle(selectedPlan, activeCycle) : 0;
   const trialDays = selectedPlan?.trialDays ?? 7;
-  const refCheck =
-    form.subscriptionPaymentReference.trim().length > 0
-      ? validateSubscriptionPaymentReference(
-          form.subscriptionPaymentMethod,
-          form.subscriptionPaymentReference,
-        )
-      : null;
+  const hasPaymentInput =
+    form.subscriptionPaymentReference.trim().length > 0 ||
+    form.subscriptionPaymentSms.trim().length > 0;
+  const refCheck = hasPaymentInput
+    ? resolveSubscriptionPaymentInput({
+        methodCode: form.subscriptionPaymentMethod,
+        reference: form.subscriptionPaymentReference,
+        rawSms: form.subscriptionPaymentSms,
+        isExternalPayment: form.isExternalPayment,
+      })
+    : null;
 
   const toggleShopPaymentMethod = (code: ShopPaymentCode) => {
     setForm((prev) => {
@@ -246,10 +252,12 @@ export default function RegisterMerchantPage() {
       setError('Sélectionnez au moins un mode de paiement pour votre boutique.');
       return;
     }
-    const check = validateSubscriptionPaymentReference(
-      form.subscriptionPaymentMethod,
-      form.subscriptionPaymentReference,
-    );
+    const check = resolveSubscriptionPaymentInput({
+      methodCode: form.subscriptionPaymentMethod,
+      reference: form.subscriptionPaymentReference,
+      rawSms: form.subscriptionPaymentSms,
+      isExternalPayment: form.isExternalPayment,
+    });
     if (!check.valid) {
       setError(check.error);
       return;
@@ -307,8 +315,10 @@ export default function RegisterMerchantPage() {
           startFreeTrial: false,
           subscriptionPaymentMethod: form.subscriptionPaymentMethod,
           subscriptionPaymentReference: refCheck?.valid
-            ? refCheck.normalized
+            ? refCheck.normalizedReference
             : form.subscriptionPaymentReference.trim(),
+          subscriptionPaymentSms: form.subscriptionPaymentSms.trim() || undefined,
+          isExternalPayment: form.isExternalPayment,
           referralCode: referralCode.trim() || undefined,
           deviceName: typeof navigator !== 'undefined' ? navigator.platform : 'Navigateur',
         },
@@ -728,13 +738,14 @@ export default function RegisterMerchantPage() {
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-700">
-                {form.subscriptionPaymentMethod === 'ORANGE_MONEY'
-                  ? 'Référence SMS Orange Money (ex. PP261205.0831.B20963) *'
-                  : 'Référence de transfert Wave (ex. TXWYXYG6UUKGCR3FB) *'}
+                {form.isExternalPayment
+                  ? 'Référence du dépôt externe / kiosque (si disponible)'
+                  : form.subscriptionPaymentMethod === 'ORANGE_MONEY'
+                    ? 'Référence SMS Orange Money (ex. PP261205.0831.B20963)'
+                    : 'Référence de transfert Wave (ex. TXWYXYG6UUKGCR3FB)'}
               </label>
               <input
-                required
-                minLength={3}
+                maxLength={120}
                 value={form.subscriptionPaymentReference}
                 onChange={(e) =>
                   setForm({
@@ -743,38 +754,59 @@ export default function RegisterMerchantPage() {
                   })
                 }
                 placeholder={
-                  form.subscriptionPaymentMethod === 'ORANGE_MONEY'
-                    ? 'Ex. PP261205.0831.B20963'
-                    : 'Ex. TXWYXYG6UUKGCR3FB'
+                  form.isExternalPayment
+                    ? 'Ex. Réf reçu kiosque, Djamo, Sama…'
+                    : form.subscriptionPaymentMethod === 'ORANGE_MONEY'
+                      ? 'Ex. PP261205.0831.B20963'
+                      : 'Ex. TXWYXYG6UUKGCR3FB'
                 }
                 className="sc-input mt-1 bg-white py-2 text-xs font-mono"
               />
-              {refCheck ? (
-                refCheck.valid ? (
-                  <p className="mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
-                    ✓ Référence {SUBSCRIPTION_PAYMENT_METHOD_LABELS[form.subscriptionPaymentMethod]} valide — prête pour vérification.
-                  </p>
-                ) : (
-                  <p className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700">
-                    {refCheck.error}
-                  </p>
-                )
-              ) : (
-                <p className="mt-1 text-[10.5px] text-slate-500">
-                  {form.subscriptionPaymentMethod === 'ORANGE_MONEY' ? (
-                    <>
-                      Copiez et collez l’ID exact figurant dans le SMS Orange Money (ex.{' '}
-                      <span className="font-mono">PP261205.0831.B20963</span>).
-                    </>
-                  ) : (
-                    <>
-                      Copiez et collez l’identifiant exact de votre transfert Wave (ex.{' '}
-                      <span className="font-mono">TXWYXYG6UUKGCR3FB</span>).
-                    </>
-                  )}
-                </p>
-              )}
             </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700">
+                Ou collez le SMS complet de la transaction
+              </label>
+              <textarea
+                rows={2}
+                maxLength={800}
+                value={form.subscriptionPaymentSms}
+                onChange={(e) => setForm({ ...form, subscriptionPaymentSms: e.target.value })}
+                placeholder="Vous pouvez coller ici tout le message SMS de confirmation (l’un des deux champs suffit)."
+                className="sc-input mt-1 bg-white py-2 text-xs"
+              />
+            </div>
+
+            <label className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={form.isExternalPayment}
+                onChange={(e) => setForm({ ...form, isExternalPayment: e.target.checked })}
+                className="mt-0.5 h-3.5 w-3.5 accent-forest-900"
+              />
+              <span>
+                J’ai payé via un kiosque / agent physique ou un autre opérateur externe (validation manuelle requise)
+              </span>
+            </label>
+
+            {refCheck ? (
+              refCheck.valid ? (
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
+                  ✓ {refCheck.isExternalPayment
+                    ? 'Justificatif externe enregistré — vérification manuelle après inscription.'
+                    : `Référence ${SUBSCRIPTION_PAYMENT_METHOD_LABELS[form.subscriptionPaymentMethod]} reconnue (${refCheck.normalizedReference}).`}
+                </p>
+              ) : (
+                <p className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700">
+                  {refCheck.error}
+                </p>
+              )
+            ) : (
+              <p className="text-[10.5px] text-slate-500">
+                Remplissez soit la référence, soit le SMS complet reçu après votre transfert.
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:items-center sm:justify-between">

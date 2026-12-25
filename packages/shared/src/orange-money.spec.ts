@@ -2,9 +2,12 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   checkOrangeMoneyRecentness,
+  extractAmountXofFromSms,
+  extractPaymentReferenceFromSms,
   parseOrangeMoneyReference,
   registerMerchantSchema,
   requestSubscriptionRenewalSchema,
+  resolveSubscriptionPaymentInput,
   SUBSCRIPTION_PAYMENT_METHODS,
   validateOrangeMoneyReference,
   validateWaveReference,
@@ -153,5 +156,55 @@ describe('Validation référence Orange Money', () => {
     });
     assert.equal(checkDouala.diffMinutes, 10);
     assert.equal(checkDouala.isRecent, true);
+  });
+
+  it('extrait automatiquement référence et montant d’un SMS complet, et gère les dépôts externes', () => {
+    const refNow = new Date('2026-12-25T18:00:00.000Z');
+    const omSms =
+      'Transfert de 25 000 F reussi vers 70112233. Frais: 250 F. ID transaction : PP261225.1750.B20963. Nouveau solde: 85 000 F.';
+    assert.equal(
+      extractPaymentReferenceFromSms('ORANGE_MONEY', omSms, refNow),
+      'PP261225.1750.B20963',
+    );
+    assert.equal(extractAmountXofFromSms(omSms), 25000);
+
+    const waveSms =
+      'Vous avez envoye 15 000 FCFA a Moussa. Frais: 150 FCFA. Transaction ID: TXWYXYG6UUKGCR3FB. Nouveau solde: 40 000 FCFA.';
+    assert.equal(extractPaymentReferenceFromSms('WAVE', waveSms, refNow), 'TXWYXYG6UUKGCR3FB');
+    assert.equal(extractAmountXofFromSms(waveSms), 15000);
+
+    // Résolution via SMS complet uniquement
+    const resolvedSmsOnly = resolveSubscriptionPaymentInput({
+      methodCode: 'ORANGE_MONEY',
+      rawSms: omSms,
+      referenceNow: refNow,
+    });
+    assert.equal(resolvedSmsOnly.valid, true);
+    if (resolvedSmsOnly.valid) {
+      assert.equal(resolvedSmsOnly.normalizedReference, 'PP261225.1750.B20963');
+      assert.equal(resolvedSmsOnly.smsAmountXof, 25000);
+      assert.equal(resolvedSmsOnly.isExternalPayment, false);
+    }
+
+    // Dépôt via kiosque / opérateur externe : accepté sans bloquer sur PP.../TX...
+    const ext = resolveSubscriptionPaymentInput({
+      methodCode: 'ORANGE_MONEY',
+      reference: 'DJAMO-994812',
+      isExternalPayment: true,
+      referenceNow: refNow,
+    });
+    assert.equal(ext.valid, true);
+    if (ext.valid) {
+      assert.equal(ext.normalizedReference, 'DJAMO-994812');
+      assert.equal(ext.isExternalPayment, true);
+    }
+
+    // Schema accepte SMS complet seul sans champ reference
+    const parsedRenewal = requestSubscriptionRenewalSchema.parse({
+      billingCycle: 'MONTHLY',
+      paymentMethodCode: 'ORANGE_MONEY',
+      paymentProofText: omSms,
+    });
+    assert.equal(parsedRenewal.paymentProofText, omSms);
   });
 });

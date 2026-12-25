@@ -14,7 +14,7 @@ import {
 } from './platform.enums';
 import { deliveryConfigSchema, receiptSettingsSchema } from './platform.schemas';
 import { businessProfileSchema, SHOP_TYPES } from './shop-profiles';
-import { validateSubscriptionPaymentReference } from './orange-money';
+import { resolveSubscriptionPaymentInput } from './orange-money';
 
 const strongPasswordSchema = z
   .string()
@@ -344,23 +344,25 @@ export const registerMerchantSchema = z.object({
   billingCycle: z.enum(SUBSCRIPTION_BILLING_CYCLES).default('MONTHLY'),
   startFreeTrial: z.boolean().default(false),
   subscriptionPaymentMethod: z.enum(SUBSCRIPTION_PAYMENT_METHODS).default('ORANGE_MONEY'),
-  subscriptionPaymentReference: z
-    .string()
-    .trim()
-    .min(3, 'La référence du paiement de votre abonnement est obligatoire.')
-    .max(120),
+  subscriptionPaymentReference: z.string().trim().max(120).optional().default(''),
+  subscriptionPaymentSms: z.string().trim().max(800).optional(),
+  isExternalPayment: z.boolean().default(false),
   referralCode: z.string().trim().max(40).optional(),
   deviceName: z.string().trim().max(100).optional(),
 }).superRefine((data, ctx) => {
-  const check = validateSubscriptionPaymentReference(
-    data.subscriptionPaymentMethod,
-    data.subscriptionPaymentReference,
-  );
-  if (!check.valid) {
+  const resolved = resolveSubscriptionPaymentInput({
+    methodCode: data.subscriptionPaymentMethod,
+    reference: data.subscriptionPaymentReference,
+    rawSms: data.subscriptionPaymentSms,
+    isExternalPayment: data.isExternalPayment,
+  });
+  if (!resolved.valid) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      path: ['subscriptionPaymentReference'],
-      message: check.error,
+      path: [
+        resolved.field === 'sms' ? 'subscriptionPaymentSms' : 'subscriptionPaymentReference',
+      ],
+      message: resolved.error,
     });
   }
 });

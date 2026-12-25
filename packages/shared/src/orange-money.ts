@@ -183,7 +183,7 @@ export function checkOrangeMoneyRecentness(
   return { isRecent, diffMinutes };
 }
 
-const WAVE_REFERENCE_REGEX = /^T[A-Z0-9]{12,24}$/;
+const WAVE_REFERENCE_REGEX = /^T(?=[A-Z0-9]*\d)[A-Z0-9]{12,24}$/;
 
 /**
  * Valide une référence de transfert Wave (identifiant aléatoire commençant par T, ex. TXWYXYG6UUKGCR3FB).
@@ -229,5 +229,201 @@ export function validateSubscriptionPaymentReference(
     error: 'Moyen de paiement non supporté : utilisez Orange Money ou Wave.',
   };
 }
+
+/**
+ * Extrait automatiquement la référence de transaction à l'intérieur d'un SMS complet.
+ */
+export function extractPaymentReferenceFromSms(
+  methodCode: string | null | undefined,
+  smsText: string,
+  referenceNow: Date = new Date(),
+): string | null {
+  const text = (smsText ?? '').toUpperCase();
+  if (!text.trim()) return null;
+  const method = (methodCode ?? '').trim().toUpperCase();
+
+  if (method === 'ORANGE_MONEY') {
+    const matches = text.match(/(?<![A-Z0-9])[A-Z]{2}\d{6}\.\d{4}\.[A-Z]\d{5}(?![A-Z0-9])/g) ?? [];
+    for (const candidate of matches) {
+      const check = validateOrangeMoneyReference(candidate, referenceNow);
+      if (check.valid) return check.normalized;
+    }
+    return null;
+  }
+
+  if (method === 'WAVE') {
+    const matches = text.match(/(?<![A-Z0-9])T[A-Z0-9]{12,24}(?![A-Z0-9])/g) ?? [];
+    for (const candidate of matches) {
+      const check = validateWaveReference(candidate);
+      if (check.valid) return check.normalized;
+    }
+    return null;
+  }
+
+  return null;
+}
+
+/**
+ * Extrait le montant envoyé (en FCFA / XOF) depuis un SMS de transaction si identifiable,
+ * en ignorant les montants de solde ou de frais.
+ */
+export function extractAmountXofFromSms(smsText: string): number | null {
+  const clean = (smsText ?? '').trim();
+  if (!clean) return null;
+  const regex = /(\d[\d\s.,\u00a0\u202f]{1,12}\d|\d{3,8})\s*(?:F(?:CFA)?|FCFA|XOF)\b/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(clean)) !== null) {
+    const before = clean.slice(Math.max(0, match.index - 24), match.index).toLowerCase();
+    if (/(solde|frais|commission|balance|nouveau solde|total frais)/.test(before)) {
+      continue;
+    }
+    const digits = match[1].replace(/[^\d]/g, '');
+    const amount = Number(digits);
+    if (Number.isFinite(amount) && amount >= 100 && amount <= 50_000_000) {
+      return amount;
+    }
+  }
+  return null;
+}
+
+function stableShortHash(input: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i += 1) {
+    const c = input.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= c + i;
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return `${h1.toString(36).toUpperCase()}${h2.toString(36).toUpperCase()}`.slice(0, 12);
+}
+
+export type ResolvedSubscriptionPayment =
+  | {
+      valid: true;
+      normalizedReference: string;
+      isExternalPayment: boolean;
+      orangeMoney: ParsedOrangeMoneyReference | null;
+      smsAmountXof: number | null;
+      rawSmsText: string | null;
+    }
+  | {
+      valid: false;
+      error: string;
+      field: 'reference' | 'sms';
+    };
+
+/**
+ * Résout et valide le paiement saisi par le commerçant (soit par référence directe,
+ * soit par SMS complet collé, soit via paiement externe / kiosque).
+ */
+export function resolveSubscriptionPaymentInput(input: {
+  methodCode: string | null | undefined;
+  reference?: string | null;
+  rawSms?: string | null;
+  isExternalPayment?: boolean;
+  referenceNow?: Date;
+}): ResolvedSubscriptionPayment {
+  const referenceNow = input.referenceNow ?? new Date();
+  const method = (input.methodCode ?? '').trim().toUpperCase();
+  if (method !== 'ORANGE_MONEY' && method !== 'WAVE') {
+    return {
+      valid: false,
+      error: 'Moyen de paiement non supporté : choisissez Orange Money ou Wave.',
+      field: 'reference',
+    };
+  }
+
+  const refTrim = (input.reference ?? '').trim();
+  const smsTrim = (input.rawSms ?? '').trim();
+  const isExternal = Boolean(input.isExternalPayment);
+  const smsAmountXof = smsTrim ? extractAmountXofFromSms(smsTrim) : null;
+
+  if (!refTrim && !smsTrim) {
+    return {
+      valid: false,
+      error: 'Saisissez la référence de transaction ou collez le SMS complet de paiement.',
+      field: 'reference',
+    };
+  }
+
+  if (isExternal) {
+    if (refTrim) {
+      if (refTrim.length < 4) {
+        return {
+          valid: false,
+          error: 'Indiquez une référence valide (au moins 4 caractères) ou collez le message reçu.',
+          field: 'reference',
+        };
+      }
+      return {
+        valid: true,
+        normalizedReference: refTrim.toUpperCase().slice(0, 120),
+        isExternalPayment: true,
+        orangeMoney: null,
+        smsAmountXof,
+        rawSmsText: smsTrim || null,
+      };
+    }
+
+    if (smsTrim.length < 6) {
+      return {
+        valid: false,
+        error: 'Collez le message ou reçu complet de votre paiement externe.',
+        field: 'sms',
+      };
+    }
+    const maybeRef = extractPaymentReferenceFromSms(method, smsTrim, referenceNow);
+    const derivedRef = maybeRef || `EXT-${stableShortHash(smsTrim.toUpperCase().replace(/\s+/g, ' '))}`;
+    return {
+      valid: true,
+      normalizedReference: derivedRef,
+      isExternalPayment: true,
+      orangeMoney: null,
+      smsAmountXof,
+      rawSmsText: smsTrim,
+    };
+  }
+
+  if (refTrim) {
+    const check = validateSubscriptionPaymentReference(method, refTrim, referenceNow);
+    if (!check.valid) {
+      return { valid: false, error: check.error, field: 'reference' };
+    }
+    const om = method === 'ORANGE_MONEY' ? parseOrangeMoneyReference(check.normalized, referenceNow) : null;
+    return {
+      valid: true,
+      normalizedReference: check.normalized,
+      isExternalPayment: false,
+      orangeMoney: om,
+      smsAmountXof,
+      rawSmsText: smsTrim || null,
+    };
+  }
+
+  const extracted = extractPaymentReferenceFromSms(method, smsTrim, referenceNow);
+  if (!extracted) {
+    return {
+      valid: false,
+      error:
+        method === 'ORANGE_MONEY'
+          ? 'Référence introuvable dans ce message. Vérifiez le SMS collé ou saisissez directement l’ID de transaction.'
+          : 'Référence introuvable dans ce message. Vérifiez le reçu collé ou saisissez directement l’ID Wave.',
+      field: 'sms',
+    };
+  }
+
+  const om = method === 'ORANGE_MONEY' ? parseOrangeMoneyReference(extracted, referenceNow) : null;
+  return {
+    valid: true,
+    normalizedReference: extracted,
+    isExternalPayment: false,
+    orangeMoney: om,
+    smsAmountXof,
+    rawSmsText: smsTrim,
+  };
+}
+
 
 

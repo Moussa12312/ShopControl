@@ -595,4 +595,126 @@ describe('Durcissement sécurité & quotas SaaS (Quotas, Analytics, Renouvelleme
       }),
     );
   });
+
+  it('bloque l’activation auto si le SMS complet mentionne un autre montant ou si c’est un dépôt externe', async () => {
+    const fiveMinAgo = new Date(Date.now() - 5 * 60_000);
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Bamako',
+      year: '2-digit',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    const parts = fmt.formatToParts(fiveMinAgo);
+    const p = (t: string) => parts.find((x) => x.type === t)?.value ?? '00';
+    const freshRef = `PP${p('year')}${p('month')}${p('day')}.${p('hour')}${p('minute')}.B20963`;
+    const mismatchSms = `Transfert de 1 000 F reussi vers 70000000. ID transaction : ${freshRef}. Nouveau solde: 5 000 F.`;
+
+    const reqCreate = jest.fn(async ({ data }: any) => ({
+      id: 'ren-pending-1',
+      ...data,
+      createdAt: new Date(),
+    }));
+    const notifyCreate = jest.fn(async () => ({}));
+
+    const controlPrisma = {
+      merchantSubscription: {
+        findUnique: jest.fn(async () => ({
+          merchantId: 'merch-1',
+          planCode: 'PRO',
+          currentPeriodStart: new Date(Date.now() - 31 * 86_400_000),
+          currentPeriodEnd: new Date(Date.now() - 86_400_000),
+          trialEndsAt: null,
+          guaranteeEndsAt: null,
+          cancelledAt: null,
+          refundedAt: null,
+          updatedAt: new Date(Date.now() - 31 * 86_400_000),
+        })),
+      },
+      platformPlanConfig: {
+        count: jest.fn(async () => 1),
+        findUnique: jest.fn(async () => ({
+          code: 'PRO',
+          isActive: true,
+          allowMonthly: true,
+          allowYearly: true,
+          allowDirectSale: true,
+          monthlyPriceXof: 25_000,
+          yearlyPriceXof: 250_000,
+          directSalePriceXof: 600_000,
+        })),
+      },
+      subscriptionRenewalRequest: {
+        findFirst: jest.fn(async () => null),
+        create: reqCreate,
+      },
+      platformPayment: {
+        findFirst: jest.fn(async () => null),
+      },
+      merchant: {
+        findUnique: jest.fn(async () => ({ defaultTimezone: 'Africa/Bamako' })),
+      },
+      user: {
+        findMany: jest.fn(async () => [{ id: 'admin-1' }]),
+      },
+    };
+
+    const service = new PlatformService(
+      controlPrisma as any,
+      { recordControl: jest.fn() } as any,
+      { create: notifyCreate } as any,
+      { creditCommissionForPayment: jest.fn() } as any,
+    );
+
+    const ownerActor: AuthenticatedUser = {
+      userId: 'owner-1',
+      sessionId: 's-owner',
+      email: 'owner@shop.ml',
+      fullName: 'Oumar Koné',
+      role: 'OWNER',
+      merchantId: 'merch-1',
+      merchantStatus: 'SUSPENDED',
+      totpEnabled: false,
+      shopAccesses: [],
+    };
+
+    const resMismatch = await service.requestRenewal(
+      {
+        billingCycle: 'MONTHLY',
+        paymentMethodCode: 'ORANGE_MONEY',
+        paymentProofText: mismatchSms,
+      },
+      ownerActor,
+      {},
+    );
+    expect(resMismatch.autoActivated).toBe(false);
+    expect(notifyCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        priority: 'URGENT',
+        message: expect.stringMatching(/1[\s\u00a0\u202f]000 F/),
+      }),
+    );
+
+    const resExt = await service.requestRenewal(
+      {
+        billingCycle: 'MONTHLY',
+        paymentMethodCode: 'ORANGE_MONEY',
+        reference: 'KIOSK-88221',
+        isExternalPayment: true,
+      },
+      ownerActor,
+      {},
+    );
+    expect(resExt.autoActivated).toBe(false);
+    expect(reqCreate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          reference: 'KIOSK-88221',
+          isExternalPayment: true,
+        }),
+      }),
+    );
+  });
 });

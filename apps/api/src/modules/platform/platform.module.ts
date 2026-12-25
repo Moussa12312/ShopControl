@@ -24,19 +24,19 @@ import {
   createAnnouncementSchema,
   createPlatformExpenseSchema,
   createSupportTicketSchema,
+  extractAmountXofFromSms,
   flagFraudRenewalSchema,
   parseOrangeMoneyReference,
   PLATFORM_MODULES,
   recordPlatformPaymentSchema,
   replySupportTicketSchema,
   requestSubscriptionRenewalSchema,
+  resolveSubscriptionPaymentInput,
   reviewSubscriptionRenewalSchema,
   SubscriptionBillingCycle,
   updatePlatformPlanConfigSchema,
   updateSupportTicketStatusSchema,
   upsertSubscriptionSchema,
-  validateOrangeMoneyReference,
-  validateSubscriptionPaymentReference,
 } from '@shopcontrol/shared';
 import { AllowSuspendedWrite, CurrentUser, Public, Roles } from '../../common/auth/auth.decorators';
 import { AuthenticatedUser, RequestWithAuth } from '../../common/auth/request-context.types';
@@ -512,19 +512,23 @@ export class PlatformService {
     }
 
     const methodCode = (input.paymentMethodCode || '').trim().toUpperCase();
-    let normalizedRef = (input.reference || '').trim();
-    const refCheck = validateSubscriptionPaymentReference(methodCode, normalizedRef);
-    if (!refCheck.valid) {
+    const resolvedPayment = resolveSubscriptionPaymentInput({
+      methodCode,
+      reference: input.reference,
+      rawSms: input.paymentProofText,
+      isExternalPayment: input.isExternalPayment,
+    });
+    if (!resolvedPayment.valid) {
       throw new BadRequestException({
         code:
           methodCode === 'ORANGE_MONEY'
             ? 'INVALID_ORANGE_MONEY_REFERENCE'
             : 'INVALID_PAYMENT_REFERENCE',
-        message: refCheck.error,
+        message: resolvedPayment.error,
       });
     }
-    normalizedRef = refCheck.normalized;
-    const omCheck = methodCode === 'ORANGE_MONEY' ? validateOrangeMoneyReference(normalizedRef) : null;
+    const normalizedRef = resolvedPayment.normalizedReference;
+    const omCheck = resolvedPayment.orangeMoney;
 
     const [dupReq, dupPaid] = await Promise.all([
       this.controlPrisma.subscriptionRenewalRequest.findFirst({
@@ -545,13 +549,16 @@ export class PlatformService {
 
     // Le montant est TOUJOURS recalculé côté serveur à partir de la grille tarifaire.
     const amountXof = this.cyclePrice(plan, cycle);
+    const amountMismatch = Boolean(
+      resolvedPayment.smsAmountXof && resolvedPayment.smsAmountXof !== amountXof,
+    );
     const merchantInfo = await this.controlPrisma.merchant.findUnique({
       where: { id: actor.merchantId },
       select: { defaultTimezone: true },
     });
     const now = new Date();
     const omRecent =
-      omCheck && omCheck.valid
+      !resolvedPayment.isExternalPayment && !amountMismatch && omCheck
         ? checkOrangeMoneyRecentness(omCheck, {
             now,
             timeZone: merchantInfo?.defaultTimezone || 'Africa/Bamako',
@@ -571,6 +578,8 @@ export class PlatformService {
               amountXof,
               paymentMethodCode: methodCode,
               reference: normalizedRef,
+              paymentProofText: resolvedPayment.rawSmsText,
+              isExternalPayment: false,
               status: 'AUTO_APPROVED',
               reviewedAt: now,
               reviewNote: 'Activation automatique (réf. Orange Money récente) — SMS à confirmer.',
@@ -639,7 +648,7 @@ export class PlatformService {
           type: 'PLATFORM',
           priority: 'WARNING',
           title: '⚡ Paiement auto activé (à vérifier)',
-          message: `${actor.fullName} — ${amountXof} FCFA (Orange Money), réf. ${normalizedRef} · Datée du ${omCheck!.valid ? `${omCheck!.formattedDateFr} à ${omCheck!.timeStr}` : ''} (écart ${Math.max(0, omRecent?.diffMinutes ?? 0)} min). Vérifiez votre SMS et confirmez ou suspendez si faux.`,
+          message: `${actor.fullName} — ${amountXof} FCFA (Orange Money), réf. ${normalizedRef} · Datée du ${omCheck ? `${omCheck.formattedDateFr} à ${omCheck.timeStr}` : ''} (écart ${Math.max(0, omRecent?.diffMinutes ?? 0)} min). Vérifiez votre SMS et confirmez ou suspendez si faux.`,
           targetPath: '/admin/platform',
         });
       }
@@ -670,6 +679,11 @@ export class PlatformService {
           amountXof,
           paymentMethodCode: methodCode,
           reference: normalizedRef,
+          paymentProofText: resolvedPayment.rawSmsText,
+          isExternalPayment: resolvedPayment.isExternalPayment,
+          reviewNote: resolvedPayment.isExternalPayment
+            ? 'Dépôt kiosque / opérateur externe — validation manuelle requise.'
+            : null,
           requestedByUserId: actor.userId,
         },
       });
@@ -690,7 +704,14 @@ export class PlatformService {
       action: 'SUBSCRIPTION_RENEWAL_REQUESTED',
       entityType: 'SubscriptionRenewalRequest',
       entityId: created.id,
-      afterData: { planCode, billingCycle: cycle, amountXof, paymentMethodCode: methodCode, reference: normalizedRef },
+      afterData: {
+        planCode,
+        billingCycle: cycle,
+        amountXof,
+        paymentMethodCode: methodCode,
+        reference: normalizedRef,
+        isExternalPayment: resolvedPayment.isExternalPayment,
+      },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
       correlationId: meta.correlationId,
@@ -700,18 +721,22 @@ export class PlatformService {
       where: { role: 'SUPER_ADMIN', isActive: true },
       select: { id: true },
     });
-    const omDateNotice =
-      omCheck && omCheck.valid
-        ? ` · Paiement daté du ${omCheck.formattedDateFr} à ${omCheck.timeStr}${omCheck.ageDays > 0 ? ` (il y a ${omCheck.ageDays} j)` : ''} — à vérifier avant validation`
+    const omDateNotice = omCheck
+      ? ` · Paiement daté du ${omCheck.formattedDateFr} à ${omCheck.timeStr}${omCheck.ageDays > 0 ? ` (il y a ${omCheck.ageDays} j)` : ''} — à vérifier avant validation`
+      : resolvedPayment.isExternalPayment
+        ? ' · Dépôt kiosque / opérateur externe — vérification manuelle requise'
         : '';
+    const mismatchNotice = amountMismatch
+      ? ` · ⚠️ Montant lu dans le SMS (${resolvedPayment.smsAmountXof?.toLocaleString('fr-FR')} F) ≠ offre`
+      : '';
     for (const a of admins) {
       await this.notificationsService.create({
         merchantId: actor.merchantId,
         recipientUserId: a.id,
         type: 'PLATFORM',
-        priority: omCheck && omCheck.valid && omCheck.ageDays >= 3 ? 'URGENT' : 'WARNING',
+        priority: amountMismatch || (omCheck && omCheck.ageDays >= 3) ? 'URGENT' : 'WARNING',
         title: 'Demande d’activation d’abonnement',
-        message: `${actor.fullName} — ${amountXof} FCFA (${methodCode}), réf. ${normalizedRef}${omDateNotice}.`,
+        message: `${actor.fullName} — ${amountXof} FCFA (${methodCode}), réf. ${normalizedRef}${omDateNotice}${mismatchNotice}.`,
         targetPath: '/admin/platform',
       });
     }
@@ -753,12 +778,13 @@ export class PlatformService {
         ? new Date('2099-12-31T23:59:59.000Z')
         : new Date(base.getTime() + (billingCycle === 'YEARLY' ? 365 : 30) * 86_400_000);
 
+    // La semaine d'essai remboursable (7 jours) s'applique UNIQUEMENT au 1er paiement (jamais aux renouvellements).
     const guaranteeDays = Math.max(0, plan?.trialDays ?? 7);
     const isInitialPayment = priorPaymentsCount === 0;
     const guaranteeEndsAt =
       isInitialPayment && guaranteeDays > 0
         ? new Date(now.getTime() + guaranteeDays * 86_400_000)
-        : existingSub?.guaranteeEndsAt ?? null;
+        : null;
     const trialEndsAt = isInitialPayment ? guaranteeEndsAt : null;
 
     const createdPayment = await tx.platformPayment.create({
@@ -843,9 +869,10 @@ export class PlatformService {
     return items.map((r) => ({
       ...r,
       orangeMoneyInfo:
-        r.paymentMethodCode?.toUpperCase() === 'ORANGE_MONEY'
+        !r.isExternalPayment && r.paymentMethodCode?.toUpperCase() === 'ORANGE_MONEY'
           ? parseOrangeMoneyReference(r.reference)
           : null,
+      smsAmountXof: r.paymentProofText ? extractAmountXofFromSms(r.paymentProofText) : null,
       reviewedAt: r.reviewedAt?.toISOString() ?? null,
       createdAt: r.createdAt.toISOString(),
     }));
@@ -1093,12 +1120,15 @@ export class PlatformService {
     const now = new Date();
 
     const outcome = await this.controlPrisma.$transaction(async (tx) => {
-      const [merchant, sub, latestPaid] = await Promise.all([
+      const [merchant, sub, latestPaid, confirmedPaymentsCount] = await Promise.all([
         tx.merchant.findUnique({ where: { id: merchantId }, select: { id: true, name: true, phone: true, status: true } }),
         tx.merchantSubscription.findUnique({ where: { merchantId } }),
         tx.platformPayment.findFirst({
           where: { merchantId, isRefundedOrCancelled: false },
           orderBy: { paidAt: 'desc' },
+        }),
+        tx.platformPayment.count({
+          where: { merchantId, isRefundedOrCancelled: false },
         }),
       ]);
       if (!merchant || !sub) throw new NotFoundException('Abonnement introuvable.');
@@ -1118,8 +1148,10 @@ export class PlatformService {
             })
           : null;
 
+      // Remboursable uniquement sur le tout premier paiement (1er mois) dans la semaine d'essai
       const withinGuarantee = Boolean(
         !unconfirmedAuto &&
+          confirmedPaymentsCount === 1 &&
           sub.guaranteeEndsAt &&
           now.getTime() <= sub.guaranteeEndsAt.getTime() &&
           latestPaid &&

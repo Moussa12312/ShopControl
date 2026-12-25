@@ -20,6 +20,7 @@ import {
   PaymentMethodConfig,
   PLATFORM_MODULES,
   RegisterMerchantInput,
+  resolveSubscriptionPaymentInput,
   SHOP_TYPE_SHORT_LABELS,
   ShopType,
   SUBSCRIPTION_BILLING_CYCLE_LABELS,
@@ -29,8 +30,6 @@ import {
   SubscriptionPlan,
   TenantStatus,
   UserRole,
-  validateOrangeMoneyReference,
-  validateSubscriptionPaymentReference,
 } from '@shopcontrol/shared';
 import { getEnv } from '../../common/config/env.config';
 import { ControlPrismaService } from '../../common/database/control-prisma.service';
@@ -176,27 +175,26 @@ export class AuthService {
 
     const trialDays = Math.max(0, planConfig.trialDays ?? 7);
     const selectedMethod = input.subscriptionPaymentMethod || 'ORANGE_MONEY';
-    let paymentRef = input.subscriptionPaymentReference?.trim() || '';
-    if (!paymentRef || paymentRef.length < 3) {
-      throw new BadRequestException({
-        code: 'PAYMENT_REFERENCE_REQUIRED',
-        message: 'La référence du paiement de votre abonnement est obligatoire pour créer votre boutique.',
-      });
-    }
-
-    const refCheck = validateSubscriptionPaymentReference(selectedMethod, paymentRef);
-    if (!refCheck.valid) {
+    const resolvedPayment = resolveSubscriptionPaymentInput({
+      methodCode: selectedMethod,
+      reference: input.subscriptionPaymentReference,
+      rawSms: input.subscriptionPaymentSms,
+      isExternalPayment: input.isExternalPayment,
+    });
+    if (!resolvedPayment.valid) {
       throw new BadRequestException({
         code:
           selectedMethod === 'ORANGE_MONEY'
             ? 'INVALID_ORANGE_MONEY_REFERENCE'
             : 'INVALID_PAYMENT_REFERENCE',
-        message: refCheck.error,
+        message: resolvedPayment.error,
       });
     }
-    paymentRef = refCheck.normalized;
-    const omCheck =
-      selectedMethod === 'ORANGE_MONEY' ? validateOrangeMoneyReference(paymentRef) : null;
+    const paymentRef = resolvedPayment.normalizedReference;
+    const omCheck = resolvedPayment.orangeMoney;
+    const amountMismatch = Boolean(
+      resolvedPayment.smsAmountXof && resolvedPayment.smsAmountXof !== priceXof,
+    );
 
     const [dupRef, dupPaid] = await Promise.all([
       this.controlPrisma.subscriptionRenewalRequest.findFirst({
@@ -215,14 +213,14 @@ export class AuthService {
       });
     }
 
-    // Option 1 : si la référence Orange Money est très récente (<= 45 min), activation immédiate
-    // avec statut AUTO_APPROVED pour vérification SMS Super Admin ; sinon en attente (SUSPENDED).
+    // Option 1 : si la référence Orange Money standard (non externe, sans écart de montant) date de <= 45 min,
+    // activation immédiate avec statut AUTO_APPROVED pour vérification SMS Super Admin ; sinon en attente (SUSPENDED).
     const isFreeTrial = false;
     const nowMs = Date.now();
     const nowDate = new Date(nowMs);
     const merchantTimeZone = input.defaultTimezone || 'Africa/Bamako';
     const omRecentness =
-      omCheck && omCheck.valid
+      !resolvedPayment.isExternalPayment && !amountMismatch && omCheck
         ? checkOrangeMoneyRecentness(omCheck, { now: nowDate, timeZone: merchantTimeZone })
         : null;
     const autoActivate = Boolean(omRecentness?.isRecent);
@@ -287,11 +285,15 @@ export class AuthService {
           amountXof: priceXof,
           paymentMethodCode: selectedMethod,
           reference: paymentRef,
+          paymentProofText: resolvedPayment.rawSmsText,
+          isExternalPayment: resolvedPayment.isExternalPayment,
           status: autoActivate ? 'AUTO_APPROVED' : 'PENDING',
           reviewedAt: autoActivate ? nowDate : null,
           reviewNote: autoActivate
             ? 'Activation automatique (réf. Orange Money récente) — SMS à confirmer.'
-            : null,
+            : resolvedPayment.isExternalPayment
+              ? 'Dépôt via kiosque / opérateur externe — validation manuelle requise.'
+              : null,
           requestedByUserId: u.id,
         },
       });
@@ -406,22 +408,26 @@ export class AuthService {
       select: { id: true },
     });
     const billingSummary = `${priceXof.toLocaleString('fr-FR')} FCFA · ${SUBSCRIPTION_BILLING_CYCLE_LABELS[chosenCycle]} (${SUBSCRIPTION_PAYMENT_METHOD_LABELS[selectedMethod]} · réf. ${paymentRef})`;
-    const omDateNotice =
-      omCheck && omCheck.valid
-        ? autoActivate
-          ? ` · Paiement daté du ${omCheck.formattedDateFr} à ${omCheck.timeStr} (écart ${Math.max(0, omRecentness?.diffMinutes ?? 0)} min) — ACTIVÉ AUTO, vérifiez votre SMS et confirmez ou suspendez si faux`
-          : ` · Paiement daté du ${omCheck.formattedDateFr} à ${omCheck.timeStr}${omCheck.ageDays > 0 ? ` (il y a ${omCheck.ageDays} j)` : ''} — vérifiez le SMS avant validation`
+    const omDateNotice = omCheck
+      ? autoActivate
+        ? ` · Paiement daté du ${omCheck.formattedDateFr} à ${omCheck.timeStr} (écart ${Math.max(0, omRecentness?.diffMinutes ?? 0)} min) — ACTIVÉ AUTO, vérifiez votre SMS et confirmez ou suspendez si faux`
+        : ` · Paiement daté du ${omCheck.formattedDateFr} à ${omCheck.timeStr}${omCheck.ageDays > 0 ? ` (il y a ${omCheck.ageDays} j)` : ''} — vérifiez le SMS avant validation`
+      : resolvedPayment.isExternalPayment
+        ? ' · Dépôt kiosque / opérateur externe — vérification manuelle requise'
         : '';
+    const mismatchNotice = amountMismatch
+      ? ` · ⚠️ Montant SMS (${resolvedPayment.smsAmountXof?.toLocaleString('fr-FR')} F) ≠ offre`
+      : '';
     for (const admin of admins) {
       await this.notificationsService.create({
         merchantId: merchant.id,
         recipientUserId: admin.id,
         type: 'PLATFORM',
-        priority: omCheck && omCheck.valid && omCheck.ageDays >= 3 ? 'URGENT' : 'WARNING',
+        priority: amountMismatch || (omCheck && omCheck.ageDays >= 3) ? 'URGENT' : 'WARNING',
         title: autoActivate
           ? `⚡ Activation auto (à vérifier) : ${input.shopName.trim()}`
           : `Paiement initial à valider : ${input.shopName.trim()}`,
-        message: `${owner.fullName} (${owner.email}) — ${SUBSCRIPTION_PLAN_LABELS[planCode]} · ${billingSummary}${omDateNotice}.`,
+        message: `${owner.fullName} (${owner.email}) — ${SUBSCRIPTION_PLAN_LABELS[planCode]} · ${billingSummary}${omDateNotice}${mismatchNotice}.`,
         targetPath: '/admin/platform',
       });
     }

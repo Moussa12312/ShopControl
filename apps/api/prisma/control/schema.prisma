@@ -496,6 +496,8 @@ model SubscriptionRenewalRequest {
   amountXof         Int       @map("amount_xof")
   paymentMethodCode String    @map("payment_method_code") @db.VarChar(32)
   reference         String    @db.VarChar(120)
+  paymentProofText  String?   @map("payment_proof_text") @db.VarChar(800)
+  isExternalPayment Boolean   @default(false) @map("is_external_payment")
   status            String    @default("PENDING") @db.VarChar(16)
   requestedByUserId String    @map("requested_by_user_id") @db.Uuid
   reviewedByUserId  String?   @map("reviewed_by_user_id") @db.Uuid
