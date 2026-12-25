@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { SALE_PRICE_TIERS } from './commerce.schemas';
-import { validateOrangeMoneyReference } from './orange-money';
+import { validateSubscriptionPaymentReference } from './orange-money';
 import {
   FULFILLMENT_MODES,
   ONLINE_ORDER_STATUSES,
   PLATFORM_MODULES,
   SUBSCRIPTION_BILLING_CYCLES,
+  SUBSCRIPTION_PAYMENT_METHODS,
   SUBSCRIPTION_PLANS,
   SUPPORT_TICKET_STATUSES,
 } from './platform.enums';
@@ -291,7 +292,12 @@ export const requestSubscriptionRenewalSchema = z
   .object({
     planCode: z.enum(SUBSCRIPTION_PLANS).optional(),
     billingCycle: z.enum(SUBSCRIPTION_BILLING_CYCLES).default('MONTHLY'),
-    paymentMethodCode: z.string().trim().min(2).max(32),
+    paymentMethodCode: z.preprocess(
+      (v) => (typeof v === 'string' ? v.trim().toUpperCase() : v),
+      z.enum(SUBSCRIPTION_PAYMENT_METHODS, {
+        errorMap: () => ({ message: 'Choisissez Orange Money ou Wave.' }),
+      }),
+    ),
     reference: z
       .string()
       .trim()
@@ -299,15 +305,13 @@ export const requestSubscriptionRenewalSchema = z
       .max(120),
   })
   .superRefine((data, ctx) => {
-    if (data.paymentMethodCode?.trim().toUpperCase() === 'ORANGE_MONEY') {
-      const check = validateOrangeMoneyReference(data.reference);
-      if (!check.valid) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['reference'],
-          message: check.error,
-        });
-      }
+    const check = validateSubscriptionPaymentReference(data.paymentMethodCode, data.reference);
+    if (!check.valid) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['reference'],
+        message: check.error,
+      });
     }
   });
 

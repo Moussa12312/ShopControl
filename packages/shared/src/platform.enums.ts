@@ -164,3 +164,11 @@ export const SUBSCRIPTION_REFUND_STATUS_LABELS: Record<SubscriptionRefundStatus,
   REFUNDED: 'Remboursé',
   NON_REFUNDABLE: 'Résilié sans remboursement',
 };
+
+export const SUBSCRIPTION_PAYMENT_METHODS = ['ORANGE_MONEY', 'WAVE'] as const;
+export type SubscriptionPaymentMethod = (typeof SUBSCRIPTION_PAYMENT_METHODS)[number];
+
+export const SUBSCRIPTION_PAYMENT_METHOD_LABELS: Record<SubscriptionPaymentMethod, string> = {
+  ORANGE_MONEY: 'Orange Money',
+  WAVE: 'Wave',
+};

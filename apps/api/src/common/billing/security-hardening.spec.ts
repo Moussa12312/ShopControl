@@ -283,11 +283,45 @@ describe('Durcissement sécurité & quotas SaaS (Quotas, Analytics, Renouvelleme
 
     await expect(
       service.requestRenewal(
+        { billingCycle: 'MONTHLY', paymentMethodCode: 'CASH', reference: '123456' },
+        ownerActor,
+        {},
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.requestRenewal(
+        { billingCycle: 'MONTHLY', paymentMethodCode: 'WAVE', reference: 'W-92837' },
+        ownerActor,
+        {},
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.requestRenewal(
         { billingCycle: 'MONTHLY', paymentMethodCode: 'ORANGE_MONEY', reference: 'FAUSSE-REF' },
         ownerActor,
         {},
       ),
     ).rejects.toThrow(BadRequestException);
+
+    await service.requestRenewal(
+      {
+        billingCycle: 'MONTHLY',
+        paymentMethodCode: 'WAVE',
+        reference: 'txwyxyg6uukgcr3fb',
+      },
+      ownerActor,
+      {},
+    );
+    expect(reqCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          paymentMethodCode: 'WAVE',
+          reference: 'TXWYXYG6UUKGCR3FB',
+        }),
+      }),
+    );
 
     await service.requestRenewal(
       {

@@ -13,7 +13,6 @@ import {
   Sliders,
 } from 'lucide-react';
 import {
-  DEFAULT_PAYMENT_METHODS,
   formatDateTimeInTimezone,
   formatXof,
   parseOrangeMoneyReference,
@@ -24,6 +23,8 @@ import {
   SUBSCRIPTION_BILLING_CYCLE_LABELS,
   SUBSCRIPTION_BILLING_CYCLE_SUFFIX,
   SUBSCRIPTION_BILLING_CYCLES,
+  SUBSCRIPTION_PAYMENT_METHOD_LABELS,
+  SUBSCRIPTION_PAYMENT_METHODS,
   SUBSCRIPTION_PLAN_LABELS,
   SUBSCRIPTION_PLANS,
   SubscriptionBillingCycle,
@@ -33,10 +34,10 @@ import {
   SupportTicketStatus,
 } from '@shopcontrol/shared';
 
-const PLATFORM_PAYMENT_OPTIONS = [
-  ...DEFAULT_PAYMENT_METHODS.map((m) => ({ code: m.code, label: m.label })),
-  { code: 'BANK_TRANSFER', label: 'Virement bancaire' },
-];
+const PLATFORM_PAYMENT_OPTIONS = SUBSCRIPTION_PAYMENT_METHODS.map((code) => ({
+  code,
+  label: SUBSCRIPTION_PAYMENT_METHOD_LABELS[code],
+}));
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { AppShell } from '@/components/layout/AppShell';
 import { EmptyState, ErrorState, LoadingSkeleton, StatusBadge } from '@/components/ui/StateViews';
@@ -906,8 +907,12 @@ export default function AdminPlatformPage() {
               />
               <input
                 value={payForm.reference}
-                onChange={(e) => setPayForm({ ...payForm, reference: e.target.value })}
-                placeholder="Référence transaction"
+                onChange={(e) => setPayForm({ ...payForm, reference: e.target.value.toUpperCase() })}
+                placeholder={
+                  payForm.paymentMethodCode === 'ORANGE_MONEY'
+                    ? 'Ex. PP261205.0831.B20963'
+                    : 'Ex. TXWYXYG6UUKGCR3FB'
+                }
                 className="sc-input font-mono text-xs"
               />
               <label className="flex items-center gap-2 text-xs text-slate-700">

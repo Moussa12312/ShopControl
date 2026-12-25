@@ -7,10 +7,14 @@ import {
   TENANT_STATUSES,
 } from './enums';
 import { PERMISSION_KEYS } from './permissions';
-import { SUBSCRIPTION_BILLING_CYCLES, SUBSCRIPTION_PLANS } from './platform.enums';
+import {
+  SUBSCRIPTION_BILLING_CYCLES,
+  SUBSCRIPTION_PAYMENT_METHODS,
+  SUBSCRIPTION_PLANS,
+} from './platform.enums';
 import { deliveryConfigSchema, receiptSettingsSchema } from './platform.schemas';
 import { businessProfileSchema, SHOP_TYPES } from './shop-profiles';
-import { validateOrangeMoneyReference } from './orange-money';
+import { validateSubscriptionPaymentReference } from './orange-money';
 
 const strongPasswordSchema = z
   .string()
@@ -309,23 +313,6 @@ export const changePasswordSchema = z.object({
   newPassword: strongPasswordSchema,
 });
 
-export const SUBSCRIPTION_PAYMENT_METHODS = [
-  'ORANGE_MONEY',
-  'WAVE',
-  'MOOV_MONEY',
-  'CASH',
-  'BANK_TRANSFER',
-] as const;
-export type SubscriptionPaymentMethod = (typeof SUBSCRIPTION_PAYMENT_METHODS)[number];
-
-export const SUBSCRIPTION_PAYMENT_METHOD_LABELS: Record<SubscriptionPaymentMethod, string> = {
-  ORANGE_MONEY: 'Orange Money',
-  WAVE: 'Wave',
-  MOOV_MONEY: 'Moov Money',
-  CASH: 'Espèces (Paiement agent)',
-  BANK_TRANSFER: 'Virement / Dépôt bancaire',
-};
-
 export const registerMerchantSchema = z.object({
   // Propriétaire
   ownerFullName: z.string().trim().min(2, 'Votre nom complet est requis.').max(120),
@@ -365,15 +352,16 @@ export const registerMerchantSchema = z.object({
   referralCode: z.string().trim().max(40).optional(),
   deviceName: z.string().trim().max(100).optional(),
 }).superRefine((data, ctx) => {
-  if (data.subscriptionPaymentMethod === 'ORANGE_MONEY') {
-    const check = validateOrangeMoneyReference(data.subscriptionPaymentReference);
-    if (!check.valid) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['subscriptionPaymentReference'],
-        message: check.error,
-      });
-    }
+  const check = validateSubscriptionPaymentReference(
+    data.subscriptionPaymentMethod,
+    data.subscriptionPaymentReference,
+  );
+  if (!check.valid) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['subscriptionPaymentReference'],
+      message: check.error,
+    });
   }
 });
 

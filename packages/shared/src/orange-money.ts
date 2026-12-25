@@ -220,3 +220,57 @@ export function checkOrangeMoneyRecentness(
   return { isRecent, diffMinutes };
 }
 
+const WAVE_REFERENCE_REGEX = /^T[A-Z0-9]{12,24}$/;
+
+/**
+ * Valide une référence de transfert Wave (identifiant aléatoire commençant par T, ex. TXWYXYG6UUKGCR3FB).
+ */
+export function validateWaveReference(
+  raw: string,
+): { valid: true; normalized: string } | { valid: false; error: string } {
+  const normalized = (raw ?? '').trim().toUpperCase();
+  if (!normalized) {
+    return {
+      valid: false,
+      error: 'La référence Wave est obligatoire (ex. TXWYXYG6UUKGCR3FB).',
+    };
+  }
+  if (/\s/.test(normalized)) {
+    return {
+      valid: false,
+      error: 'La référence Wave ne doit pas contenir d’espace (ex. TXWYXYG6UUKGCR3FB).',
+    };
+  }
+  if (!WAVE_REFERENCE_REGEX.test(normalized)) {
+    return {
+      valid: false,
+      error:
+        'Référence Wave invalide : copiez l’identifiant exact reçu sur Wave (ex. TXWYXYG6UUKGCR3FB).',
+    };
+  }
+  return { valid: true, normalized };
+}
+
+/**
+ * Valide uniformément la référence d'abonnement selon le moyen choisi (Orange Money ou Wave).
+ */
+export function validateSubscriptionPaymentReference(
+  methodCode: string | null | undefined,
+  raw: string,
+  referenceNow: Date = new Date(),
+): { valid: true; normalized: string } | { valid: false; error: string } {
+  const method = (methodCode ?? '').trim().toUpperCase();
+  if (method === 'ORANGE_MONEY') {
+    const om = validateOrangeMoneyReference(raw, referenceNow);
+    return om.valid ? { valid: true, normalized: om.normalized } : { valid: false, error: om.error };
+  }
+  if (method === 'WAVE') {
+    return validateWaveReference(raw);
+  }
+  return {
+    valid: false,
+    error: 'Moyen de paiement non supporté : utilisez Orange Money ou Wave.',
+  };
+}
+
+

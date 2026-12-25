@@ -5,7 +5,9 @@ import {
   parseOrangeMoneyReference,
   registerMerchantSchema,
   requestSubscriptionRenewalSchema,
+  SUBSCRIPTION_PAYMENT_METHODS,
   validateOrangeMoneyReference,
+  validateWaveReference,
 } from './index';
 
 describe('Validation référence Orange Money', () => {
@@ -62,7 +64,18 @@ describe('Validation référence Orange Money', () => {
     }
   });
 
-  it('applique la règle sur registerMerchantSchema et requestSubscriptionRenewalSchema pour ORANGE_MONEY uniquement', () => {
+  it('valide Wave (TX...) et restreint les moyens d’abonnement à ORANGE_MONEY et WAVE', () => {
+    assert.deepEqual([...SUBSCRIPTION_PAYMENT_METHODS], ['ORANGE_MONEY', 'WAVE']);
+
+    const waveValid = validateWaveReference('txwyxyg6uukgcr3fb');
+    assert.equal(waveValid.valid, true);
+    if (waveValid.valid) {
+      assert.equal(waveValid.normalized, 'TXWYXYG6UUKGCR3FB');
+    }
+
+    assert.equal(validateWaveReference('W-987654321').valid, false);
+    assert.equal(validateWaveReference('test123').valid, false);
+
     assert.throws(() =>
       requestSubscriptionRenewalSchema.parse({
         billingCycle: 'MONTHLY',
@@ -70,6 +83,16 @@ describe('Validation référence Orange Money', () => {
         reference: 'TEST-1234',
       }),
     );
+
+    for (const removed of ['CASH', 'MOOV_MONEY', 'BANK_TRANSFER']) {
+      assert.throws(() =>
+        requestSubscriptionRenewalSchema.parse({
+          billingCycle: 'MONTHLY',
+          paymentMethodCode: removed,
+          reference: 'TXWYXYG6UUKGCR3FB',
+        }),
+      );
+    }
 
     const validRenewal = requestSubscriptionRenewalSchema.parse({
       billingCycle: 'MONTHLY',
@@ -81,9 +104,9 @@ describe('Validation référence Orange Money', () => {
     const waveRenewal = requestSubscriptionRenewalSchema.parse({
       billingCycle: 'MONTHLY',
       paymentMethodCode: 'WAVE',
-      reference: 'W-987654321',
+      reference: 'TXWYXYG6UUKGCR3FB',
     });
-    assert.equal(waveRenewal.reference, 'W-987654321');
+    assert.equal(waveRenewal.reference, 'TXWYXYG6UUKGCR3FB');
 
     assert.throws(() =>
       registerMerchantSchema.parse({

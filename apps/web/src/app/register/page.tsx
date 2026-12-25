@@ -31,7 +31,7 @@ import {
   SubscriptionBillingCycle,
   SubscriptionPaymentMethod,
   SubscriptionPlan,
-  validateOrangeMoneyReference,
+  validateSubscriptionPaymentReference,
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/components/providers/AuthProvider';
@@ -195,10 +195,12 @@ export default function RegisterMerchantPage() {
     : visibleCycles[0] || 'MONTHLY';
   const activePriceXof = selectedPlan ? priceForCycle(selectedPlan, activeCycle) : 0;
   const trialDays = selectedPlan?.trialDays ?? 7;
-  const omCheck =
-    form.subscriptionPaymentMethod === 'ORANGE_MONEY' &&
+  const refCheck =
     form.subscriptionPaymentReference.trim().length > 0
-      ? validateOrangeMoneyReference(form.subscriptionPaymentReference)
+      ? validateSubscriptionPaymentReference(
+          form.subscriptionPaymentMethod,
+          form.subscriptionPaymentReference,
+        )
       : null;
 
   const toggleShopPaymentMethod = (code: ShopPaymentCode) => {
@@ -244,18 +246,13 @@ export default function RegisterMerchantPage() {
       setError('Sélectionnez au moins un mode de paiement pour votre boutique.');
       return;
     }
-    if (form.subscriptionPaymentReference.trim().length < 3) {
-      setError(
-        'Veuillez saisir la référence de votre paiement d’abonnement pour valider votre inscription.',
-      );
+    const check = validateSubscriptionPaymentReference(
+      form.subscriptionPaymentMethod,
+      form.subscriptionPaymentReference,
+    );
+    if (!check.valid) {
+      setError(check.error);
       return;
-    }
-    if (form.subscriptionPaymentMethod === 'ORANGE_MONEY') {
-      const check = validateOrangeMoneyReference(form.subscriptionPaymentReference);
-      if (!check.valid) {
-        setError(check.error);
-        return;
-      }
     }
     setStep(3);
     scrollToTop();
@@ -309,10 +306,9 @@ export default function RegisterMerchantPage() {
           billingCycle: activeCycle,
           startFreeTrial: false,
           subscriptionPaymentMethod: form.subscriptionPaymentMethod,
-          subscriptionPaymentReference:
-            form.subscriptionPaymentMethod === 'ORANGE_MONEY' && omCheck?.valid
-              ? omCheck.normalized
-              : form.subscriptionPaymentReference.trim(),
+          subscriptionPaymentReference: refCheck?.valid
+            ? refCheck.normalized
+            : form.subscriptionPaymentReference.trim(),
           referralCode: referralCode.trim() || undefined,
           deviceName: typeof navigator !== 'undefined' ? navigator.platform : 'Navigateur',
         },
@@ -734,7 +730,7 @@ export default function RegisterMerchantPage() {
               <label className="block text-[11px] font-semibold text-slate-700">
                 {form.subscriptionPaymentMethod === 'ORANGE_MONEY'
                   ? 'Référence SMS Orange Money (ex. PP261205.0831.B20963) *'
-                  : 'Référence de transaction / transfert Mobile Money ou Virement *'}
+                  : 'Référence de transfert Wave (ex. TXWYXYG6UUKGCR3FB) *'}
               </label>
               <input
                 required
@@ -743,36 +739,41 @@ export default function RegisterMerchantPage() {
                 onChange={(e) =>
                   setForm({
                     ...form,
-                    subscriptionPaymentReference:
-                      form.subscriptionPaymentMethod === 'ORANGE_MONEY'
-                        ? e.target.value.toUpperCase()
-                        : e.target.value,
+                    subscriptionPaymentReference: e.target.value.toUpperCase(),
                   })
                 }
                 placeholder={
                   form.subscriptionPaymentMethod === 'ORANGE_MONEY'
                     ? 'Ex. PP261205.0831.B20963'
-                    : 'Ex. Réf SMS Wave / Moov / Virement…'
+                    : 'Ex. TXWYXYG6UUKGCR3FB'
                 }
                 className="sc-input mt-1 bg-white py-2 text-xs font-mono"
               />
-              {form.subscriptionPaymentMethod === 'ORANGE_MONEY' ? (
-                omCheck ? (
-                  omCheck.valid ? (
-                    <p className="mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
-                      ✓ Référence Orange Money valide — prête pour vérification.
-                    </p>
-                  ) : (
-                    <p className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700">
-                      {omCheck.error}
-                    </p>
-                  )
+              {refCheck ? (
+                refCheck.valid ? (
+                  <p className="mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
+                    ✓ Référence {SUBSCRIPTION_PAYMENT_METHOD_LABELS[form.subscriptionPaymentMethod]} valide — prête pour vérification.
+                  </p>
                 ) : (
-                  <p className="mt-1 text-[10.5px] text-slate-500">
-                    Copiez et collez l’ID exact figurant dans le SMS Orange Money (ex. <span className="font-mono">PP261205.0831.B20963</span>).
+                  <p className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700">
+                    {refCheck.error}
                   </p>
                 )
-              ) : null}
+              ) : (
+                <p className="mt-1 text-[10.5px] text-slate-500">
+                  {form.subscriptionPaymentMethod === 'ORANGE_MONEY' ? (
+                    <>
+                      Copiez et collez l’ID exact figurant dans le SMS Orange Money (ex.{' '}
+                      <span className="font-mono">PP261205.0831.B20963</span>).
+                    </>
+                  ) : (
+                    <>
+                      Copiez et collez l’identifiant exact de votre transfert Wave (ex.{' '}
+                      <span className="font-mono">TXWYXYG6UUKGCR3FB</span>).
+                    </>
+                  )}
+                </p>
+              )}
             </div>
           </div>
 

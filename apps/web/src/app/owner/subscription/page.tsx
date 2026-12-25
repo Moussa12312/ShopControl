@@ -9,7 +9,7 @@ import {
   SUBSCRIPTION_PAYMENT_METHODS,
   SubscriptionBillingCycle,
   SubscriptionPaymentMethod,
-  validateOrangeMoneyReference,
+  validateSubscriptionPaymentReference,
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { AppShell } from '@/components/layout/AppShell';
@@ -137,22 +137,20 @@ export default function OwnerSubscriptionPage() {
     }
   }, [selectedPlan, billingCycle, allowedCycles]);
 
-  const omCheck = useMemo(
+  const refCheck = useMemo(
     () =>
-      method === 'ORANGE_MONEY' && reference.trim().length > 0
-        ? validateOrangeMoneyReference(reference)
+      reference.trim().length > 0
+        ? validateSubscriptionPaymentReference(method, reference)
         : null,
     [method, reference],
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (method === 'ORANGE_MONEY') {
-      const check = validateOrangeMoneyReference(reference);
-      if (!check.valid) {
-        setError(check.error);
-        return;
-      }
+    const check = validateSubscriptionPaymentReference(method, reference);
+    if (!check.valid) {
+      setError(check.error);
+      return;
     }
     setBusy(true);
     setError(null);
@@ -164,8 +162,7 @@ export default function OwnerSubscriptionPage() {
           planCode,
           billingCycle,
           paymentMethodCode: method,
-          reference:
-            method === 'ORANGE_MONEY' && omCheck?.valid ? omCheck.normalized : reference.trim(),
+          reference: refCheck?.valid ? refCheck.normalized : reference.trim().toUpperCase(),
         },
       });
       setReference('');
@@ -386,33 +383,31 @@ export default function OwnerSubscriptionPage() {
                     minLength={4}
                     maxLength={120}
                     value={reference}
-                    onChange={(e) =>
-                      setReference(
-                        method === 'ORANGE_MONEY' ? e.target.value.toUpperCase() : e.target.value,
-                      )
-                    }
+                    onChange={(e) => setReference(e.target.value.toUpperCase())}
                     placeholder={
-                      method === 'ORANGE_MONEY' ? 'ex. PP261205.0831.B20963' : 'ex. W-9283748291'
+                      method === 'ORANGE_MONEY'
+                        ? 'ex. PP261205.0831.B20963'
+                        : 'ex. TXWYXYG6UUKGCR3FB'
                     }
                     className="sc-input mt-1 font-mono"
                   />
-                  {method === 'ORANGE_MONEY' ? (
-                    omCheck ? (
-                      omCheck.valid ? (
-                        <p className="mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
-                          ✓ Référence Orange Money valide
-                        </p>
-                      ) : (
-                        <p className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">
-                          {omCheck.error}
-                        </p>
-                      )
+                  {refCheck ? (
+                    refCheck.valid ? (
+                      <p className="mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                        ✓ Référence {SUBSCRIPTION_PAYMENT_METHOD_LABELS[method]} valide
+                      </p>
                     ) : (
-                      <p className="mt-1 text-[11px] text-slate-500">
-                        Copiez la référence exacte reçue par SMS Orange Money (ex. PP261205.0831.B20963).
+                      <p className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">
+                        {refCheck.error}
                       </p>
                     )
-                  ) : null}
+                  ) : (
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      {method === 'ORANGE_MONEY'
+                        ? 'Copiez la référence exacte reçue par SMS Orange Money (ex. PP261205.0831.B20963).'
+                        : 'Copiez l’identifiant exact de votre transfert Wave (ex. TXWYXYG6UUKGCR3FB).'}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -424,12 +419,7 @@ export default function OwnerSubscriptionPage() {
 
               <button
                 type="submit"
-                disabled={
-                  busy ||
-                  pending ||
-                  reference.trim().length < 4 ||
-                  (method === 'ORANGE_MONEY' && (!omCheck || !omCheck.valid))
-                }
+                disabled={busy || pending || !refCheck || !refCheck.valid}
                 className="sc-hero-btn-primary w-full justify-center disabled:opacity-50 sm:w-auto"
               >
                 {pending ? 'Demande en cours de vérification' : busy ? 'Envoi…' : 'Envoyer ma demande'}

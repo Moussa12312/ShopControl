@@ -2665,9 +2665,9 @@ export function StorefrontClient({ initialData }: { initialData: StorefrontData 
                               : paymentChoice === 'WAVE'
                                 ? {
                                     name: 'Wave',
-                                    sample: 'W-9283748291',
-                                    placeholder: 'Coller la référence ID (ex : W-9283748291 ou T-849201)',
-                                    smsExample: 'Paiement Wave réussi. Transaction ID : W-9283748291',
+                                    sample: 'TXWYXYG6UUKGCR3FB',
+                                    placeholder: 'Coller la référence ID (ex : TXWYXYG6UUKGCR3FB)',
+                                    smsExample: 'Paiement Wave réussi. Transaction ID : TXWYXYG6UUKGCR3FB',
                                     logo: <WaveLogo className="h-4 w-4" />,
                                   }
                                 : {

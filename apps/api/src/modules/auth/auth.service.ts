@@ -30,6 +30,7 @@ import {
   TenantStatus,
   UserRole,
   validateOrangeMoneyReference,
+  validateSubscriptionPaymentReference,
 } from '@shopcontrol/shared';
 import { getEnv } from '../../common/config/env.config';
 import { ControlPrismaService } from '../../common/database/control-prisma.service';
@@ -183,17 +184,19 @@ export class AuthService {
       });
     }
 
-    const omCheck =
-      selectedMethod === 'ORANGE_MONEY' ? validateOrangeMoneyReference(paymentRef) : null;
-    if (omCheck && !omCheck.valid) {
+    const refCheck = validateSubscriptionPaymentReference(selectedMethod, paymentRef);
+    if (!refCheck.valid) {
       throw new BadRequestException({
-        code: 'INVALID_ORANGE_MONEY_REFERENCE',
-        message: omCheck.error,
+        code:
+          selectedMethod === 'ORANGE_MONEY'
+            ? 'INVALID_ORANGE_MONEY_REFERENCE'
+            : 'INVALID_PAYMENT_REFERENCE',
+        message: refCheck.error,
       });
     }
-    if (omCheck?.valid) {
-      paymentRef = omCheck.normalized;
-    }
+    paymentRef = refCheck.normalized;
+    const omCheck =
+      selectedMethod === 'ORANGE_MONEY' ? validateOrangeMoneyReference(paymentRef) : null;
 
     const [dupRef, dupPaid] = await Promise.all([
       this.controlPrisma.subscriptionRenewalRequest.findFirst({

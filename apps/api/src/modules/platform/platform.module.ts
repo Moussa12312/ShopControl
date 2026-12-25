@@ -36,6 +36,7 @@ import {
   updateSupportTicketStatusSchema,
   upsertSubscriptionSchema,
   validateOrangeMoneyReference,
+  validateSubscriptionPaymentReference,
 } from '@shopcontrol/shared';
 import { AllowSuspendedWrite, CurrentUser, Public, Roles } from '../../common/auth/auth.decorators';
 import { AuthenticatedUser, RequestWithAuth } from '../../common/auth/request-context.types';
@@ -512,16 +513,18 @@ export class PlatformService {
 
     const methodCode = (input.paymentMethodCode || '').trim().toUpperCase();
     let normalizedRef = (input.reference || '').trim();
-    const omCheck = methodCode === 'ORANGE_MONEY' ? validateOrangeMoneyReference(normalizedRef) : null;
-    if (omCheck && !omCheck.valid) {
+    const refCheck = validateSubscriptionPaymentReference(methodCode, normalizedRef);
+    if (!refCheck.valid) {
       throw new BadRequestException({
-        code: 'INVALID_ORANGE_MONEY_REFERENCE',
-        message: omCheck.error,
+        code:
+          methodCode === 'ORANGE_MONEY'
+            ? 'INVALID_ORANGE_MONEY_REFERENCE'
+            : 'INVALID_PAYMENT_REFERENCE',
+        message: refCheck.error,
       });
     }
-    if (omCheck?.valid) {
-      normalizedRef = omCheck.normalized;
-    }
+    normalizedRef = refCheck.normalized;
+    const omCheck = methodCode === 'ORANGE_MONEY' ? validateOrangeMoneyReference(normalizedRef) : null;
 
     const [dupReq, dupPaid] = await Promise.all([
       this.controlPrisma.subscriptionRenewalRequest.findFirst({
