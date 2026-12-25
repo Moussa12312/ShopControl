@@ -191,40 +191,266 @@ export class AdminService {
         include: {
           users: {
             where: { role: 'OWNER' },
-            select: { id: true, fullName: true, email: true, isActive: true, lastLoginAt: true },
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              phone: true,
+              isActive: true,
+              mustChangePassword: true,
+              totpEnabled: true,
+              lastLoginAt: true,
+              createdAt: true,
+            },
           },
-          _count: { select: { shops: true, users: true } },
+          shops: {
+            orderBy: { createdAt: 'asc' },
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              shopType: true,
+              status: true,
+              dbStatus: true,
+              createdAt: true,
+            },
+          },
+          subscription: {
+            select: {
+              planCode: true,
+              billingCycle: true,
+              priceXof: true,
+              maxShops: true,
+              maxAgentsPerShop: true,
+              currentPeriodEnd: true,
+              trialEndsAt: true,
+              guaranteeEndsAt: true,
+              refundStatus: true,
+              cancelledAt: true,
+            },
+          },
+          platformPayments: {
+            where: { isRefundedOrCancelled: false },
+            orderBy: { paidAt: 'desc' },
+            select: { amountXof: true, paidAt: true },
+          },
+          partnerReferral: {
+            select: {
+              acquisitionMethod: true,
+              attributedAt: true,
+              partner: { select: { id: true, partnerCode: true, fullName: true } },
+            },
+          },
+          _count: { select: { shops: true, users: true, platformPayments: true } },
         },
       }),
     ]);
 
     return {
-      items: merchants.map((m) => ({
-        id: m.id,
-        name: m.name,
-        legalName: m.legalName,
-        phone: m.phone,
-        email: m.email,
-        status: m.status,
-        statusReason: m.statusReason,
-        gracePeriodEndsAt: m.gracePeriodEndsAt?.toISOString() ?? null,
-        currency: m.currency,
-        defaultTimezone: m.defaultTimezone,
-        shopsCount: m._count.shops,
-        usersCount: m._count.users,
-        owner: m.users[0]
-          ? {
-              id: m.users[0].id,
-              fullName: m.users[0].fullName,
-              email: m.users[0].email,
-              lastLoginAt: m.users[0].lastLoginAt?.toISOString() ?? null,
-            }
-          : null,
-        createdAt: m.createdAt.toISOString(),
-      })),
+      items: merchants.map((m) => {
+        const totalPaidXof = m.platformPayments.reduce((s, p) => s + p.amountXof, 0);
+        return {
+          id: m.id,
+          name: m.name,
+          legalName: m.legalName,
+          phone: m.phone,
+          email: m.email,
+          status: m.status,
+          statusReason: m.statusReason,
+          gracePeriodEndsAt: m.gracePeriodEndsAt?.toISOString() ?? null,
+          currency: m.currency,
+          defaultTimezone: m.defaultTimezone,
+          shopsCount: m._count.shops,
+          usersCount: m._count.users,
+          paymentsCount: m._count.platformPayments,
+          totalPaidXof,
+          lastPaymentAt: m.platformPayments[0]?.paidAt?.toISOString() ?? null,
+          shops: m.shops.map((s) => ({
+            id: s.id,
+            name: s.name,
+            slug: s.slug,
+            shopType: s.shopType,
+            status: s.status,
+            dbStatus: s.dbStatus,
+            createdAt: s.createdAt.toISOString(),
+          })),
+          subscription: m.subscription
+            ? {
+                planCode: m.subscription.planCode,
+                billingCycle: m.subscription.billingCycle,
+                priceXof: m.subscription.priceXof,
+                maxShops: m.subscription.maxShops,
+                maxAgentsPerShop: m.subscription.maxAgentsPerShop,
+                currentPeriodEnd: m.subscription.currentPeriodEnd.toISOString(),
+                trialEndsAt: m.subscription.trialEndsAt?.toISOString() ?? null,
+                guaranteeEndsAt: m.subscription.guaranteeEndsAt?.toISOString() ?? null,
+                refundStatus: m.subscription.refundStatus,
+                cancelledAt: m.subscription.cancelledAt?.toISOString() ?? null,
+              }
+            : null,
+          partnerReferral: m.partnerReferral
+            ? {
+                partnerId: m.partnerReferral.partner.id,
+                partnerCode: m.partnerReferral.partner.partnerCode,
+                partnerName: m.partnerReferral.partner.fullName,
+                acquisitionMethod: m.partnerReferral.acquisitionMethod,
+                attributedAt: m.partnerReferral.attributedAt.toISOString(),
+              }
+            : null,
+          owner: m.users[0]
+            ? {
+                id: m.users[0].id,
+                fullName: m.users[0].fullName,
+                email: m.users[0].email,
+                phone: m.users[0].phone,
+                isActive: m.users[0].isActive,
+                mustChangePassword: m.users[0].mustChangePassword,
+                totpEnabled: m.users[0].totpEnabled,
+                lastLoginAt: m.users[0].lastLoginAt?.toISOString() ?? null,
+                createdAt: m.users[0].createdAt.toISOString(),
+              }
+            : null,
+          createdAt: m.createdAt.toISOString(),
+          updatedAt: m.updatedAt.toISOString(),
+        };
+      }),
       total,
       page,
       limit,
+    };
+  }
+
+  async getMerchantDetail(merchantId: string) {
+    const merchant = await this.controlPrisma.merchant.findUnique({
+      where: { id: merchantId },
+      include: {
+        users: {
+          orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            phone: true,
+            role: true,
+            isActive: true,
+            mustChangePassword: true,
+            totpEnabled: true,
+            lastLoginAt: true,
+            createdAt: true,
+          },
+        },
+        shops: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            shopType: true,
+            businessProfile: true,
+            phone: true,
+            email: true,
+            address: true,
+            status: true,
+            dbName: true,
+            dbStatus: true,
+            createdAt: true,
+          },
+        },
+        subscription: true,
+        platformPayments: {
+          orderBy: { paidAt: 'desc' },
+          take: 50,
+        },
+        renewalRequests: {
+          orderBy: { createdAt: 'desc' },
+          take: 25,
+        },
+        partnerReferral: {
+          include: {
+            partner: { select: { id: true, partnerCode: true, fullName: true, phone: true } },
+          },
+        },
+        auditLogs: {
+          orderBy: { createdAt: 'desc' },
+          take: 25,
+          include: { actor: { select: { fullName: true } } },
+        },
+      },
+    });
+    if (!merchant) {
+      throw new NotFoundException({ code: 'MERCHANT_NOT_FOUND', message: 'Marchand introuvable.' });
+    }
+
+    const totalPaidXof = merchant.platformPayments
+      .filter((p) => !p.isRefundedOrCancelled)
+      .reduce((s, p) => s + p.amountXof, 0);
+
+    return {
+      id: merchant.id,
+      name: merchant.name,
+      legalName: merchant.legalName,
+      phone: merchant.phone,
+      email: merchant.email,
+      status: merchant.status,
+      statusReason: merchant.statusReason,
+      gracePeriodEndsAt: merchant.gracePeriodEndsAt?.toISOString() ?? null,
+      currency: merchant.currency,
+      defaultTimezone: merchant.defaultTimezone,
+      createdAt: merchant.createdAt.toISOString(),
+      updatedAt: merchant.updatedAt.toISOString(),
+      totalPaidXof,
+      users: merchant.users.map((u) => ({
+        ...u,
+        lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
+        createdAt: u.createdAt.toISOString(),
+      })),
+      shops: merchant.shops.map((s) => ({
+        ...s,
+        createdAt: s.createdAt.toISOString(),
+      })),
+      subscription: merchant.subscription
+        ? {
+            ...merchant.subscription,
+            currentPeriodStart: merchant.subscription.currentPeriodStart.toISOString(),
+            currentPeriodEnd: merchant.subscription.currentPeriodEnd.toISOString(),
+            trialEndsAt: merchant.subscription.trialEndsAt?.toISOString() ?? null,
+            guaranteeEndsAt: merchant.subscription.guaranteeEndsAt?.toISOString() ?? null,
+            cancelledAt: merchant.subscription.cancelledAt?.toISOString() ?? null,
+            refundedAt: merchant.subscription.refundedAt?.toISOString() ?? null,
+            updatedAt: merchant.subscription.updatedAt.toISOString(),
+          }
+        : null,
+      platformPayments: merchant.platformPayments.map((p) => ({
+        ...p,
+        paidAt: p.paidAt.toISOString(),
+        createdAt: p.createdAt.toISOString(),
+      })),
+      renewalRequests: merchant.renewalRequests.map((r) => ({
+        ...r,
+        reviewedAt: r.reviewedAt?.toISOString() ?? null,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      partnerReferral: merchant.partnerReferral
+        ? {
+            partnerId: merchant.partnerReferral.partner.id,
+            partnerCode: merchant.partnerReferral.partner.partnerCode,
+            partnerName: merchant.partnerReferral.partner.fullName,
+            partnerPhone: merchant.partnerReferral.partner.phone,
+            acquisitionMethod: merchant.partnerReferral.acquisitionMethod,
+            prospectCity: merchant.partnerReferral.prospectCity,
+            prospectDistrict: merchant.partnerReferral.prospectDistrict,
+            attributedAt: merchant.partnerReferral.attributedAt.toISOString(),
+          }
+        : null,
+      recentAudit: merchant.auditLogs.map((a) => ({
+        id: a.id,
+        action: a.action,
+        entityType: a.entityType,
+        actorName: a.actor?.fullName ?? null,
+        reason: a.reason,
+        ipAddress: a.ipAddress,
+        createdAt: a.createdAt.toISOString(),
+      })),
     };
   }
 
@@ -845,6 +1071,12 @@ export class AdminController {
       page: page ? Number(page) : 1,
       limit: limit ? Number(limit) : 20,
     });
+  }
+
+  @Get('merchants/:merchantId')
+  @ApiOperation({ summary: 'Consulter la fiche détaillée complète d’un marchand' })
+  getMerchantDetail(@Param('merchantId') merchantId: string) {
+    return this.adminService.getMerchantDetail(merchantId);
   }
 
   @Post('merchants')
