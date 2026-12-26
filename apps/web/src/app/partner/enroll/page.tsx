@@ -15,12 +15,16 @@ import {
 import {
   calculatePartnerCommissionXof,
   formatXof,
+  resolveSubscriptionPaymentInput,
   ShopType,
   SUBSCRIPTION_BILLING_CYCLE_LABELS,
   SUBSCRIPTION_BILLING_CYCLES,
+  SUBSCRIPTION_PAYMENT_METHOD_LABELS,
+  SUBSCRIPTION_PAYMENT_METHODS,
   SUBSCRIPTION_PLAN_LABELS,
   SUBSCRIPTION_PLANS,
   SubscriptionBillingCycle,
+  SubscriptionPaymentMethod,
   SubscriptionPlan,
 } from '@shopcontrol/shared';
 import { apiFetch, ApiError } from '@/lib/api-client';
@@ -54,6 +58,9 @@ interface EnrollResult {
   billingCycleLabel: string;
   estimatedAmountXof: number;
   potentialCommissionXof: number;
+  autoActivated?: boolean;
+  merchantStatus?: 'ACTIVE' | 'SUSPENDED';
+  paymentReference?: string;
 }
 
 export default function PartnerEnrollShopPage() {
@@ -69,6 +76,10 @@ export default function PartnerEnrollShopPage() {
     plannedShopsCount: 1,
     planCode: 'STARTER' as SubscriptionPlan,
     billingCycle: 'MONTHLY' as SubscriptionBillingCycle,
+    subscriptionPaymentMethod: 'ORANGE_MONEY' as SubscriptionPaymentMethod,
+    subscriptionPaymentReference: '',
+    subscriptionPaymentSms: '',
+    isExternalPayment: false,
     confirmedByPartner: false,
   });
 
@@ -85,9 +96,30 @@ export default function PartnerEnrollShopPage() {
     () => calculatePartnerCommissionXof(estimatedPrice),
     [estimatedPrice],
   );
+  const hasPaymentInput =
+    form.subscriptionPaymentReference.trim().length > 0 ||
+    form.subscriptionPaymentSms.trim().length > 0;
+  const refCheck = hasPaymentInput
+    ? resolveSubscriptionPaymentInput({
+        methodCode: form.subscriptionPaymentMethod,
+        reference: form.subscriptionPaymentReference,
+        rawSms: form.subscriptionPaymentSms,
+        isExternalPayment: form.isExternalPayment,
+      })
+    : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const check = resolveSubscriptionPaymentInput({
+      methodCode: form.subscriptionPaymentMethod,
+      reference: form.subscriptionPaymentReference,
+      rawSms: form.subscriptionPaymentSms,
+      isExternalPayment: form.isExternalPayment,
+    });
+    if (!check.valid) {
+      setError(check.error);
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -95,6 +127,8 @@ export default function PartnerEnrollShopPage() {
         method: 'POST',
         body: {
           ...form,
+          subscriptionPaymentReference: check.normalizedReference,
+          subscriptionPaymentSms: form.subscriptionPaymentSms.trim() || undefined,
           plannedShopsCount: Number(form.plannedShopsCount) || 1,
         },
       });
@@ -126,6 +160,10 @@ export default function PartnerEnrollShopPage() {
       plannedShopsCount: 1,
       planCode: 'STARTER',
       billingCycle: 'MONTHLY',
+      subscriptionPaymentMethod: 'ORANGE_MONEY',
+      subscriptionPaymentReference: '',
+      subscriptionPaymentSms: '',
+      isExternalPayment: false,
       confirmedByPartner: false,
     });
   };
@@ -170,9 +208,9 @@ export default function PartnerEnrollShopPage() {
                   Boutique « {result.shopName} » enregistrée !
                 </h1>
                 <p className="mt-1 text-sm text-slate-600">
-                  Le dossier est rattaché à votre compte partenaire. Transmettez les accès ci-dessous
-                  au commerçant pour qu’il se connecte, change son code provisoire et confirme son
-                  paiement.
+                  {result.autoActivated
+                    ? 'Paiement reconnu immédiatement : la boutique est déjà ACTIVE et votre commission est enregistrée en attente (7j) ! Transmettez les accès ci-dessous au commerçant.'
+                    : 'Le dossier et le paiement sont enregistrés en attente de vérification par ShopControl. Transmettez les accès ci-dessous au commerçant.'}
                 </p>
               </div>
             </div>
@@ -200,8 +238,10 @@ export default function PartnerEnrollShopPage() {
               </div>
               <p className="text-xs text-amber-900">
                 <strong>Sécurité :</strong> Le commerçant devra obligatoirement définir son propre mot
-                de passe dès sa première connexion. Aucune commission n’est créditée tant que le
-                commerçant n’a pas validé et payé son abonnement.
+                de passe dès sa première connexion.{' '}
+                {result.autoActivated
+                  ? 'Le paiement a été pré-activé (réf. ' + (result.paymentReference || '') + ') et reste soumis au contrôle SMS Super Admin.'
+                  : 'La boutique passera active et la commission sera créditée dès confirmation du dépôt par ShopControl.'}
               </p>
             </div>
 
@@ -489,6 +529,120 @@ export default function PartnerEnrollShopPage() {
                     </p>
                   </div>
                 </div>
+
+                {/* Paiement immédiat obligatoire */}
+                <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                  <p className="text-xs font-extrabold text-slate-800">
+                    Paiement immédiat par le commerçant ({formatXof(estimatedPrice)}) *
+                  </p>
+                  <p className="text-[11px] text-slate-600">
+                    Demandez au commerçant d’effectuer le dépôt maintenant sur le numéro ShopControl, puis saisissez sa référence ou collez son SMS de confirmation.
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                    {SUBSCRIPTION_PAYMENT_METHODS.map((m) => {
+                      const active = form.subscriptionPaymentMethod === m;
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setForm({ ...form, subscriptionPaymentMethod: m })}
+                          className={`rounded-xl border px-3 py-2 text-center text-xs font-bold transition ${
+                            active
+                              ? 'border-forest-900 bg-forest-900 text-limeglow-400 shadow-xs'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-emerald-400'
+                          }`}
+                        >
+                          {SUBSCRIPTION_PAYMENT_METHOD_LABELS[m]}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="partner-pay-ref"
+                      className="block text-[11px] font-semibold text-slate-700"
+                    >
+                      {form.isExternalPayment
+                        ? 'Référence du dépôt externe / kiosque (si disponible)'
+                        : form.subscriptionPaymentMethod === 'ORANGE_MONEY'
+                          ? 'Référence SMS Orange Money (ex. PP261205.0831.B20963)'
+                          : 'Référence de transfert Wave (ex. TXWYXYG6UUKGCR3FB)'}
+                    </label>
+                    <input
+                      id="partner-pay-ref"
+                      maxLength={120}
+                      value={form.subscriptionPaymentReference}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          subscriptionPaymentReference: e.target.value.toUpperCase(),
+                        })
+                      }
+                      placeholder={
+                        form.isExternalPayment
+                          ? 'Ex. Réf reçu kiosque, Djamo, Sama…'
+                          : form.subscriptionPaymentMethod === 'ORANGE_MONEY'
+                            ? 'Ex. PP261205.0831.B20963'
+                            : 'Ex. TXWYXYG6UUKGCR3FB'
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 font-mono text-xs focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="partner-pay-sms"
+                      className="block text-[11px] font-semibold text-slate-700"
+                    >
+                      Ou collez le SMS complet de la transaction
+                    </label>
+                    <textarea
+                      id="partner-pay-sms"
+                      rows={2}
+                      maxLength={800}
+                      value={form.subscriptionPaymentSms}
+                      onChange={(e) =>
+                        setForm({ ...form, subscriptionPaymentSms: e.target.value })
+                      }
+                      placeholder="Collez ici tout le SMS reçu par le commerçant (remplir l’un des deux champs suffit)."
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+
+                  <label className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={form.isExternalPayment}
+                      onChange={(e) =>
+                        setForm({ ...form, isExternalPayment: e.target.checked })
+                      }
+                      className="mt-0.5 h-3.5 w-3.5 accent-forest-900"
+                    />
+                    <span>
+                      Dépôt via kiosque / agent physique ou un autre opérateur externe (validation manuelle requise)
+                    </span>
+                  </label>
+
+                  {refCheck ? (
+                    refCheck.valid ? (
+                      <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
+                        ✓ {refCheck.isExternalPayment
+                          ? 'Justificatif externe enregistré — vérification manuelle après envoi.'
+                          : `Référence ${SUBSCRIPTION_PAYMENT_METHOD_LABELS[form.subscriptionPaymentMethod]} reconnue (${refCheck.normalizedReference}).`}
+                      </p>
+                    ) : (
+                      <p className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700">
+                        {refCheck.error}
+                      </p>
+                    )
+                  ) : (
+                    <p className="text-[10.5px] text-slate-500">
+                      Remplissez soit la référence, soit le SMS complet reçu après le dépôt du commerçant.
+                    </p>
+                  )}
+                </div>
               </div>
 
               {/* Validation terrain */}
@@ -500,16 +654,14 @@ export default function PartnerEnrollShopPage() {
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
                 />
                 <span>
-                  Je confirme avoir vérifié l’identité et les coordonnées du commerçant avec lui. Je
-                  comprends que le commerçant devra confirmer son accord et régler son abonnement pour
-                  que ma commission soit créditée.
+                  Je confirme avoir vérifié l’identité, les coordonnées et le dépôt du commerçant. Je comprends qu’un faux paiement entraîne la suspension de la boutique et l’annulation de la commission.
                 </span>
               </label>
 
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  disabled={submitting || !form.confirmedByPartner}
+                  disabled={submitting || !form.confirmedByPartner || !refCheck || !refCheck.valid}
                   className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-forest-900 px-6 py-3 text-sm font-bold text-white shadow-sm hover:bg-forest-800 disabled:opacity-50 transition"
                 >
                   <PlusCircle className="h-4 w-4 text-limeglow-400" aria-hidden="true" />

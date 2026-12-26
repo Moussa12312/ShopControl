@@ -1,12 +1,17 @@
 import { z } from 'zod';
 import { DEFAULT_CURRENCY, DEFAULT_TIMEZONE } from './enums';
+import { resolveSubscriptionPaymentInput } from './orange-money';
 import {
   PARTNER_ACCOUNT_STATUSES,
   PARTNER_DISPUTE_STATUSES,
   PARTNER_KYC_ID_TYPES,
   PARTNER_PAYOUT_METHODS,
 } from './partner.enums';
-import { SUBSCRIPTION_BILLING_CYCLES, SUBSCRIPTION_PLANS } from './platform.enums';
+import {
+  SUBSCRIPTION_BILLING_CYCLES,
+  SUBSCRIPTION_PAYMENT_METHODS,
+  SUBSCRIPTION_PLANS,
+} from './platform.enums';
 import { SHOP_TYPES } from './shop-profiles';
 
 const partnerStrongPasswordSchema = z
@@ -63,12 +68,32 @@ export const partnerEnrollMerchantSchema = z.object({
   plannedShopsCount: z.coerce.number().int().min(1).max(50).default(1),
   currency: z.string().trim().min(3).max(5).default(DEFAULT_CURRENCY),
   defaultTimezone: z.string().trim().min(3).max(60).default(DEFAULT_TIMEZONE),
-  // Formule envisagée (informatif tant que le commerçant n'a pas confirmé et payé)
+  // Formule & Paiement immédiat de l'abonnement (référence ou SMS du commerçant)
   planCode: z.enum(SUBSCRIPTION_PLANS).default('STARTER'),
   billingCycle: z.enum(SUBSCRIPTION_BILLING_CYCLES).default('MONTHLY'),
+  subscriptionPaymentMethod: z.enum(SUBSCRIPTION_PAYMENT_METHODS).default('ORANGE_MONEY'),
+  subscriptionPaymentReference: z.string().trim().max(120).optional().default(''),
+  subscriptionPaymentSms: z.string().trim().max(800).optional(),
+  isExternalPayment: z.boolean().default(false),
   confirmedByPartner: z
     .boolean()
     .refine((v) => v === true, 'Confirmez l’exactitude des informations saisies avec le commerçant.'),
+}).superRefine((data, ctx) => {
+  const resolved = resolveSubscriptionPaymentInput({
+    methodCode: data.subscriptionPaymentMethod,
+    reference: data.subscriptionPaymentReference,
+    rawSms: data.subscriptionPaymentSms,
+    isExternalPayment: data.isExternalPayment,
+  });
+  if (!resolved.valid) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [
+        resolved.field === 'sms' ? 'subscriptionPaymentSms' : 'subscriptionPaymentReference',
+      ],
+      message: resolved.error,
+    });
+  }
 });
 export type PartnerEnrollMerchantInput = z.infer<typeof partnerEnrollMerchantSchema>;
 

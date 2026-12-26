@@ -225,6 +225,9 @@ describe('PartnersService — Règles commerciales et sécurité Programme Parte
           defaultTimezone: 'Africa/Bamako',
           planCode: 'STARTER',
           billingCycle: 'MONTHLY',
+          subscriptionPaymentMethod: 'ORANGE_MONEY',
+          subscriptionPaymentReference: 'PP261226.0800.B20963',
+          isExternalPayment: false,
           confirmedByPartner: true,
         },
         {},
@@ -255,11 +258,153 @@ describe('PartnersService — Règles commerciales et sécurité Programme Parte
           defaultTimezone: 'Africa/Bamako',
           planCode: 'STARTER',
           billingCycle: 'MONTHLY',
+          subscriptionPaymentMethod: 'ORANGE_MONEY',
+          subscriptionPaymentReference: 'PP261226.0800.B20963',
+          isExternalPayment: false,
           confirmedByPartner: true,
         },
         {},
       ),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('exige le dépôt immédiat avec référence lors d’une inscription partenaire et active auto si Orange Money <= 45 min', async () => {
+    const tenMinAgo = new Date(Date.now() - 10 * 60_000);
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Bamako',
+      year: '2-digit',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    const parts = fmt.formatToParts(tenMinAgo);
+    const p = (t: string) => parts.find((x) => x.type === t)?.value ?? '00';
+    const freshOmRef = `PP${p('year')}${p('month')}${p('day')}.${p('hour')}${p('minute')}.B20963`;
+
+    const merchantCreate = jest.fn(async ({ data }: any) => ({ id: 'merch-new', ...data }));
+    const renewalCreate = jest.fn(async ({ data }: any) => ({ id: 'ren-new', ...data }));
+    const paymentCreate = jest.fn(async ({ data }: any) => ({ id: 'pay-new', ...data }));
+    const prisma = createMockControlPrisma({
+      merchant: {
+        findMany: jest.fn().mockResolvedValue([]),
+        create: merchantCreate,
+      },
+      user: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([{ id: 'admin-1' }]),
+        create: jest.fn(async ({ data }: any) => ({ id: 'owner-new', ...data })),
+      },
+      platformPlanConfig: {
+        findUnique: jest.fn().mockResolvedValue({
+          code: 'STARTER',
+          monthlyPriceXof: 15_000,
+          yearlyPriceXof: 150_000,
+          directSalePriceXof: 350_000,
+          trialDays: 7,
+          maxShops: 1,
+          maxAgentsPerShop: 3,
+        }),
+      },
+      merchantSubscription: { create: jest.fn().mockResolvedValue({}) },
+      subscriptionRenewalRequest: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: renewalCreate,
+      },
+      platformPayment: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'pay-new',
+          merchantId: 'merch-new',
+          amountXof: 15_000,
+          paymentMethodCode: 'ORANGE_MONEY',
+          isRefundedOrCancelled: false,
+          paidAt: tenMinAgo,
+          merchant: {
+            name: 'Boutique Terrain',
+            users: [{ id: 'owner-new', email: 'aminata@terrain.ml', phone: '+22376998877' }],
+            subscription: { planCode: 'STARTER', billingCycle: 'MONTHLY' },
+          },
+        }),
+        create: paymentCreate,
+      },
+      partnerCommission: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+        create: jest.fn(async ({ data }: any) => ({ id: 'com-new', ...data })),
+        update: jest.fn(),
+      },
+      partnerReferral: {
+        create: jest.fn(async ({ data }: any) => ({ id: 'ref-new', ...data })),
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'ref-new',
+          partnerId: 'prt-act',
+          merchantId: 'merch-new',
+          status: 'ACTIVE',
+          partner: {
+            id: 'prt-act',
+            userId: 'u-2',
+            email: 'p@shop.ml',
+            phone: '+22370000001',
+            status: 'ACTIVE',
+          },
+        }),
+      },
+    });
+    prisma.partner.findUnique.mockResolvedValue({
+      id: 'prt-act',
+      userId: 'u-2',
+      partnerCode: 'SC-PRT-ACT1',
+      fullName: 'Ibrahima Keita',
+      status: 'ACTIVE',
+      phone: '+22370000001',
+      email: 'p@shop.ml',
+    });
+
+    const shopsService = {
+      createShopForMerchant: jest.fn().mockResolvedValue({
+        id: 'shop-new',
+        name: 'Boutique Terrain',
+        slug: 'boutique-terrain',
+      }),
+    };
+    const service = new PartnersService(prisma, shopsService as any, { create: jest.fn() } as any);
+
+    const res = await service.enrollMerchantByPartner(
+      { userId: 'u-2', role: 'PARTNER' } as any,
+      {
+        ownerFullName: 'Aminata Coulibaly',
+        ownerPhone: '+22376998877',
+        ownerEmail: '',
+        shopName: 'Boutique Terrain',
+        shopType: 'GROCERY',
+        city: 'Bamako',
+        district: 'Badalabougou',
+        plannedShopsCount: 1,
+        currency: 'XOF',
+        defaultTimezone: 'Africa/Bamako',
+        planCode: 'STARTER',
+        billingCycle: 'MONTHLY',
+        subscriptionPaymentMethod: 'ORANGE_MONEY',
+        subscriptionPaymentReference: freshOmRef,
+        isExternalPayment: false,
+        confirmedByPartner: true,
+      },
+      {},
+    );
+
+    expect(res.autoActivated).toBe(true);
+    expect(res.merchantStatus).toBe('ACTIVE');
+    expect(res.paymentReference).toBe(freshOmRef);
+    expect(merchantCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'ACTIVE' }) }),
+    );
+    expect(renewalCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'AUTO_APPROVED' }) }),
+    );
+    expect(paymentCreate).toHaveBeenCalledTimes(1);
+    expect(prisma.partnerCommission.create).toHaveBeenCalledTimes(1);
   });
 
   it('permet d’enregistrer les coordonnées de paiement sans pièce d’identité ni photo', async () => {

@@ -25,6 +25,7 @@ import {
   adminManualReferralSchema,
   adminUpdateCommissionSchema,
   calculatePartnerCommissionXof,
+  checkOrangeMoneyRecentness,
   checkPartnerWithdrawalEligibility,
   createPartnerDisputeSchema,
   CreatePartnerDisputeInput,
@@ -47,13 +48,16 @@ import {
   RequestPartnerWithdrawalInput,
   requestPartnerWithdrawalSchema,
   resolvePartnerDisputeSchema,
+  resolveSubscriptionPaymentInput,
   reviewPartnerKycSchema,
   reviewPartnerWithdrawalSchema,
   SHOP_TYPE_SHORT_LABELS,
   ShopType,
   SUBSCRIPTION_BILLING_CYCLE_LABELS,
+  SUBSCRIPTION_PAYMENT_METHOD_LABELS,
   SUBSCRIPTION_PLAN_LABELS,
   SubscriptionBillingCycle,
+  SubscriptionPaymentMethod,
   SubscriptionPlan,
   submitPartnerKycSchema,
   SubmitPartnerKycInput,
@@ -607,99 +611,199 @@ export class PartnersService implements OnModuleInit, OnModuleDestroy {
           ? directSalePriceXof
           : monthlyPriceXof;
 
+    const selectedMethod: SubscriptionPaymentMethod = input.subscriptionPaymentMethod || 'ORANGE_MONEY';
+    const resolvedPayment = resolveSubscriptionPaymentInput({
+      methodCode: selectedMethod,
+      reference: input.subscriptionPaymentReference,
+      rawSms: input.subscriptionPaymentSms,
+      isExternalPayment: input.isExternalPayment,
+    });
+    if (!resolvedPayment.valid) {
+      throw new BadRequestException({
+        code:
+          selectedMethod === 'ORANGE_MONEY'
+            ? 'INVALID_ORANGE_MONEY_REFERENCE'
+            : 'INVALID_PAYMENT_REFERENCE',
+        message: resolvedPayment.error,
+      });
+    }
+    const paymentRef = resolvedPayment.normalizedReference;
+    const omCheck = resolvedPayment.orangeMoney;
+    const amountMismatch = Boolean(
+      resolvedPayment.smsAmountXof && resolvedPayment.smsAmountXof !== estimatedPriceXof,
+    );
+
+    const [dupReq, dupPaid] = await Promise.all([
+      this.controlPrisma.subscriptionRenewalRequest.findFirst({
+        where: { reference: { equals: paymentRef, mode: 'insensitive' } },
+        select: { id: true },
+      }),
+      this.controlPrisma.platformPayment.findFirst({
+        where: { reference: { equals: paymentRef, mode: 'insensitive' } },
+        select: { id: true },
+      }),
+    ]);
+    if (dupReq || dupPaid) {
+      throw new ConflictException({
+        code: 'DUPLICATE_PAYMENT_REFERENCE',
+        message: 'Cette référence de transaction a déjà été utilisée.',
+      });
+    }
+
     const nowMs = Date.now();
-    const trialEndsAt = new Date(nowMs + Math.max(7, trialDays) * 86_400_000);
+    const nowDate = new Date(nowMs);
+    const merchantTimeZone = input.defaultTimezone || 'Africa/Bamako';
+    const omRecentness =
+      !resolvedPayment.isExternalPayment && !amountMismatch && omCheck
+        ? checkOrangeMoneyRecentness(omCheck, { now: nowDate, timeZone: merchantTimeZone })
+        : null;
+    const autoActivate = Boolean(omRecentness?.isRecent);
+    const autoPeriodEnd =
+      billingCycle === 'DIRECT_SALE'
+        ? new Date('2099-12-31T23:59:59.000Z')
+        : new Date(nowMs + (billingCycle === 'YEARLY' ? 365 : 30) * 86_400_000);
+    const autoGuaranteeEndsAt =
+      autoActivate && trialDays > 0 ? new Date(nowMs + Math.max(0, trialDays) * 86_400_000) : null;
 
-    const { merchant, owner, referral } = await this.controlPrisma.$transaction(async (tx) => {
-      const m = await tx.merchant.create({
-        data: {
-          name: input.shopName.trim(),
-          phone: ownerPhone,
-          email: loginEmail,
-          currency: input.currency || 'XOF',
-          defaultTimezone: input.defaultTimezone || 'Africa/Bamako',
-          status: 'ACTIVE',
-        },
-      });
+    const { merchant, owner, referral, initialPaidPaymentId } = await this.controlPrisma.$transaction(
+      async (tx) => {
+        const m = await tx.merchant.create({
+          data: {
+            name: input.shopName.trim(),
+            phone: ownerPhone,
+            email: loginEmail,
+            currency: input.currency || 'XOF',
+            defaultTimezone: merchantTimeZone,
+            status: autoActivate ? 'ACTIVE' : 'SUSPENDED',
+            statusReason: autoActivate
+              ? null
+              : 'Paiement initial en attente de validation par l’équipe ShopControl.',
+          },
+        });
 
-      const u = await tx.user.create({
-        data: {
-          merchantId: m.id,
-          role: 'OWNER',
-          email: loginEmail,
-          phone: ownerPhone,
-          fullName: input.ownerFullName.trim(),
-          passwordHash,
-          mustChangePassword: true,
-          isActive: true,
-        },
-      });
+        const u = await tx.user.create({
+          data: {
+            merchantId: m.id,
+            role: 'OWNER',
+            email: loginEmail,
+            phone: ownerPhone,
+            fullName: input.ownerFullName.trim(),
+            passwordHash,
+            mustChangePassword: true,
+            isActive: true,
+          },
+        });
 
-      await tx.merchantSubscription.create({
-        data: {
-          merchantId: m.id,
-          planCode,
-          billingCycle,
-          priceXof: estimatedPriceXof,
-          monthlyPriceXof,
-          maxShops,
-          maxAgentsPerShop,
-          enabledModules: [...PLATFORM_MODULES] as object,
-          trialEndsAt,
-          currentPeriodEnd: trialEndsAt,
-          autoSuspendGraceDays: 4,
-        },
-      });
-
-      const ref = await tx.partnerReferral.create({
-        data: {
-          partnerId: partner.id,
-          merchantId: m.id,
-          acquisitionMethod: 'PARTNER_FORM',
-          referralCodeUsed: partner.partnerCode,
-          status: 'ACTIVE',
-          prospectCity: input.city.trim(),
-          prospectDistrict: input.district.trim(),
-          plannedShopsCount: input.plannedShopsCount || 1,
-          attributionProof: {
-            source: 'PARTNER_FIELD_ENROLLMENT',
-            partnerId: partner.id,
-            partnerCode: partner.partnerCode,
-            ownerFullName: input.ownerFullName.trim(),
-            ownerPhone,
-            ownerEmailProvided: Boolean(providedEmail),
-            city: input.city.trim(),
-            district: input.district.trim(),
-            plannedShopsCount: input.plannedShopsCount || 1,
+        await tx.merchantSubscription.create({
+          data: {
+            merchantId: m.id,
             planCode,
             billingCycle,
-            ipAddress: meta.ipAddress ?? null,
-            attributedAt: new Date().toISOString(),
+            priceXof: estimatedPriceXof,
+            monthlyPriceXof,
+            maxShops,
+            maxAgentsPerShop,
+            enabledModules: [...PLATFORM_MODULES] as object,
+            trialEndsAt: autoGuaranteeEndsAt,
+            guaranteeEndsAt: autoGuaranteeEndsAt,
+            currentPeriodStart: nowDate,
+            currentPeriodEnd: autoActivate ? autoPeriodEnd : nowDate,
+            autoSuspendGraceDays: 4,
           },
-          lockedForever: true,
-        },
-      });
+        });
 
-      await this.logPartnerAudit(tx, {
-        partnerId: partner.id,
-        actorUserId: actor.userId,
-        actorRole: actor.role,
-        action: 'MERCHANT_ENROLLED_BY_PARTNER',
-        entityType: 'PartnerReferral',
-        entityId: ref.id,
-        afterData: {
-          merchantId: m.id,
-          shopName: input.shopName.trim(),
-          city: input.city.trim(),
-          district: input.district.trim(),
-          planCode,
-          billingCycle,
-        },
-        ipAddress: meta.ipAddress ?? null,
-      });
+        await tx.subscriptionRenewalRequest.create({
+          data: {
+            merchantId: m.id,
+            planCode,
+            billingCycle,
+            amountXof: estimatedPriceXof,
+            paymentMethodCode: selectedMethod,
+            reference: paymentRef,
+            paymentProofText: resolvedPayment.rawSmsText,
+            isExternalPayment: resolvedPayment.isExternalPayment,
+            status: autoActivate ? 'AUTO_APPROVED' : 'PENDING',
+            reviewedAt: autoActivate ? nowDate : null,
+            reviewNote: autoActivate
+              ? 'Activation automatique (inscription partenaire · réf. Orange Money récente) — SMS à confirmer.'
+              : resolvedPayment.isExternalPayment
+                ? 'Dépôt kiosque / opérateur externe (inscription partenaire) — validation manuelle requise.'
+                : null,
+            requestedByUserId: u.id,
+          },
+        });
 
-      return { merchant: m, owner: u, referral: ref };
-    });
+        let paidId: string | null = null;
+        if (autoActivate) {
+          const createdPayment = await tx.platformPayment.create({
+            data: {
+              merchantId: m.id,
+              amountXof: estimatedPriceXof,
+              paymentMethodCode: selectedMethod,
+              reference: paymentRef,
+              periodLabel: `Abonnement ${planCode} (${billingCycle}) jusqu’au ${autoPeriodEnd.toLocaleDateString('fr-FR')}`,
+              notes: `Activation automatique Orange Money (inscription partenaire · ${trialDays}j d’essai) — SMS à confirmer`,
+              recordedByUserId: u.id,
+            },
+          });
+          paidId = createdPayment.id;
+        }
+
+        const ref = await tx.partnerReferral.create({
+          data: {
+            partnerId: partner.id,
+            merchantId: m.id,
+            acquisitionMethod: 'PARTNER_FORM',
+            referralCodeUsed: partner.partnerCode,
+            status: 'ACTIVE',
+            prospectCity: input.city.trim(),
+            prospectDistrict: input.district.trim(),
+            plannedShopsCount: input.plannedShopsCount || 1,
+            attributionProof: {
+              source: 'PARTNER_FIELD_ENROLLMENT',
+              partnerId: partner.id,
+              partnerCode: partner.partnerCode,
+              ownerFullName: input.ownerFullName.trim(),
+              ownerPhone,
+              ownerEmailProvided: Boolean(providedEmail),
+              city: input.city.trim(),
+              district: input.district.trim(),
+              plannedShopsCount: input.plannedShopsCount || 1,
+              planCode,
+              billingCycle,
+              paymentMethod: selectedMethod,
+              paymentReference: paymentRef,
+              ipAddress: meta.ipAddress ?? null,
+              attributedAt: new Date().toISOString(),
+            },
+            lockedForever: true,
+          },
+        });
+
+        await this.logPartnerAudit(tx, {
+          partnerId: partner.id,
+          actorUserId: actor.userId,
+          actorRole: actor.role,
+          action: 'MERCHANT_ENROLLED_BY_PARTNER',
+          entityType: 'PartnerReferral',
+          entityId: ref.id,
+          afterData: {
+            merchantId: m.id,
+            shopName: input.shopName.trim(),
+            city: input.city.trim(),
+            district: input.district.trim(),
+            planCode,
+            billingCycle,
+            paymentMethod: selectedMethod,
+            paymentReference: paymentRef,
+            autoActivate,
+          },
+          ipAddress: meta.ipAddress ?? null,
+        });
+
+        return { merchant: m, owner: u, referral: ref, initialPaidPaymentId: paidId };
+      },
+    );
 
     const shopType: ShopType = normalizeShopType(input.shopType);
     const enabledShopTypes: ShopType[] =
@@ -725,19 +829,39 @@ export class PartnersService implements OnModuleInit, OnModuleDestroy {
       meta,
     );
 
+    if (initialPaidPaymentId) {
+      await this.creditCommissionForPayment(
+        initialPaidPaymentId,
+        { planCode, billingCycle },
+        meta,
+      );
+    }
+
     const admins = await this.controlPrisma.user.findMany({
       where: { role: 'SUPER_ADMIN', isActive: true },
       select: { id: true },
     });
+    const omDateNotice = omCheck
+      ? autoActivate
+        ? ` · Paiement daté du ${omCheck.formattedDateFr} à ${omCheck.timeStr} (écart ${Math.max(0, omRecentness?.diffMinutes ?? 0)} min) — ACTIVÉ AUTO, vérifiez le SMS`
+        : ` · Paiement daté du ${omCheck.formattedDateFr} à ${omCheck.timeStr}${omCheck.ageDays > 0 ? ` (il y a ${omCheck.ageDays} j)` : ''} — à vérifier`
+      : resolvedPayment.isExternalPayment
+        ? ' · Dépôt kiosque / opérateur externe — vérification manuelle'
+        : '';
+    const mismatchNotice = amountMismatch
+      ? ` · ⚠️ Montant SMS (${resolvedPayment.smsAmountXof?.toLocaleString('fr-FR')} F) ≠ offre`
+      : '';
     for (const admin of admins) {
       await this.notificationsService.create({
         merchantId: merchant.id,
         recipientUserId: admin.id,
         type: 'PLATFORM',
-        priority: 'INFO',
-        title: `Boutique inscrite par partenaire (${partner.partnerCode})`,
-        message: `${partner.fullName} a inscrit « ${input.shopName.trim()} » (${input.city.trim()}, ${SHOP_TYPE_SHORT_LABELS[shopType]}). En attente de confirmation/paiement du commerçant.`,
-        targetPath: '/admin/partners',
+        priority: amountMismatch || (omCheck && omCheck.ageDays >= 3) ? 'URGENT' : 'WARNING',
+        title: autoActivate
+          ? `⚡ Activation auto (partenaire ${partner.partnerCode}) : ${input.shopName.trim()}`
+          : `Paiement à valider (partenaire ${partner.partnerCode}) : ${input.shopName.trim()}`,
+        message: `${partner.fullName} a inscrit « ${input.shopName.trim()} » — ${estimatedPriceXof.toLocaleString('fr-FR')} FCFA (${SUBSCRIPTION_PAYMENT_METHOD_LABELS[selectedMethod]} · réf. ${paymentRef})${omDateNotice}${mismatchNotice}.`,
+        targetPath: '/admin/platform',
       });
     }
 
@@ -758,6 +882,9 @@ export class PartnersService implements OnModuleInit, OnModuleDestroy {
       billingCycleLabel: SUBSCRIPTION_BILLING_CYCLE_LABELS[billingCycle],
       estimatedAmountXof: estimatedPriceXof,
       potentialCommissionXof: calculatePartnerCommissionXof(estimatedPriceXof),
+      autoActivated: autoActivate,
+      merchantStatus: autoActivate ? ('ACTIVE' as const) : ('SUSPENDED' as const),
+      paymentReference: paymentRef,
     };
   }
 

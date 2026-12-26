@@ -115,6 +115,21 @@ test('schémas Zod inscription partenaire & fiche terrain (e-mail commerçant fa
   });
   assert.equal(partnerValid.success, true);
 
+  const enrollWithoutPayment = partnerEnrollMerchantSchema.safeParse({
+    ownerFullName: 'Fatoumata Diallo',
+    ownerPhone: '+22376554433',
+    ownerEmail: '',
+    shopName: 'Boutique Espoir',
+    shopType: 'GROCERY',
+    city: 'Sikasso',
+    district: 'Lafiabougou',
+    plannedShopsCount: 1,
+    planCode: 'STARTER',
+    billingCycle: 'MONTHLY',
+    confirmedByPartner: true,
+  });
+  assert.equal(enrollWithoutPayment.success, false);
+
   const enrollNoEmail = partnerEnrollMerchantSchema.safeParse({
     ownerFullName: 'Fatoumata Diallo',
     ownerPhone: '+22376554433',
@@ -126,6 +141,8 @@ test('schémas Zod inscription partenaire & fiche terrain (e-mail commerçant fa
     plannedShopsCount: 1,
     planCode: 'STARTER',
     billingCycle: 'MONTHLY',
+    subscriptionPaymentMethod: 'ORANGE_MONEY',
+    subscriptionPaymentReference: 'PP261226.0800.B20963',
     confirmedByPartner: true,
   });
   assert.equal(enrollNoEmail.success, true);
